@@ -71,8 +71,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { goos: linux, goarch: 386 }
           - { goos: linux, goarch: amd64 }
           - { goos: linux, goarch: arm64 }
+          - { goos: windows, goarch: 386 }
           - { goos: windows, goarch: amd64 }
           - { goos: windows, goarch: arm64 }
     steps:
@@ -85,6 +87,12 @@ jobs:
         run: cd server && go vet ./...
       - name: Test
         run: cd server && go test ./...
+      - name: Test Linux/386 on the x64 runner
+        if: matrix.goos == 'linux' && matrix.goarch == '386'
+        env:
+          GOARCH: '386'
+          CGO_ENABLED: '0'
+        run: cd server && go test -count=1 ./...
       - name: Build
         env:
           CGO_ENABLED: '0'
