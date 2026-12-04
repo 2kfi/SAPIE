@@ -68,6 +68,8 @@ The Compose file serves the built web UI on host loopback port 8081.
 
 ## Server options
 
+The launcher has Windows-x86 and Linux-x86 client builds for both the legacy and modern Steam interface eras. Server release binaries include Linux/386 and Windows/386 alongside amd64 and arm64.
+
 Every flag has a default; pass one only to change it. `--port` sets the game protocol port (default
 `47584`), `--admin-listen` the admin API (default `127.0.0.1:8080`, requires a `Bearer` token),
 `--ui-listen` the web UI (default `0.0.0.0:8081`), `--ui-dir` the built SPA (default `./web/dist`),
