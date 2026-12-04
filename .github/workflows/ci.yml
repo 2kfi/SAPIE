@@ -12,7 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Reusable workflows inherit the caller's github.workflow value.
+  # Use a separate group from the top-level build workflow to avoid deadlocks.
+  group: sapie-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
