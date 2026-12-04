@@ -1,0 +1,21 @@
+name: Dispatch SAPIE 0.5.3 build
+
+on:
+  push:
+    branches:
+      - "dispatch-sapie-0-5-3-build"
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch fixed 0.5.3 build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run build.yml --repo 2kfi/SAPIE --ref 0.5.3
