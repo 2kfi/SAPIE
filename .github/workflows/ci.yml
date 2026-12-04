@@ -37,7 +37,7 @@ jobs:
             case "$file" in
               client/src-tauri/resources/steamless/*) continue ;;
             esac
-            if printf '%s\\n' "$file" | grep -Eiq '\\.(dll|so|dylib|exe|a|lib|o|obj|pdb)$'; then
+            if printf '%s\n' "$file" | grep -Eiq '\.(dll|so|dylib|exe|a|lib|o|obj|pdb)$'; then
               echo "ERROR: tracked build product: $file" >&2
               status=1
             fi
@@ -64,10 +64,10 @@ jobs:
         run: bash tools/build-protobuf.sh ${{ matrix.target }}
       - name: Configure and build
         run: |
-          cmake -S client -B build/${{ matrix.target }}-${{ matrix.era }} -G Ninja \\
-            -DCMAKE_TOOLCHAIN_FILE="$PWD/client/cmake/toolchains/${{ matrix.target }}.cmake" \\
-            -DSAPIE_INTERFACE_ERA=${{ matrix.era }} \\
-            -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/out/${{ matrix.target }}-${{ matrix.era }}" \\
+          cmake -S client -B build/${{ matrix.target }}-${{ matrix.era }} -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/client/cmake/toolchains/${{ matrix.target }}.cmake" \
+            -DSAPIE_INTERFACE_ERA=${{ matrix.era }} \
+            -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/out/${{ matrix.target }}-${{ matrix.era }}" \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build/${{ matrix.target }}-${{ matrix.era }} --parallel
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -122,7 +122,7 @@ jobs:
       - name: Native launcher dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libdbus-1-dev libglib2.0-dev libxkbcommon-dev \\
+          sudo apt-get install -y libdbus-1-dev libglib2.0-dev libxkbcommon-dev \
             libwayland-dev libx11-dev libxi-dev libxrandr-dev libgl1-mesa-dev
       - name: Cargo check
         run: cd launcher && cargo check
@@ -149,13 +149,13 @@ jobs:
       - name: Install Qt build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libdbus-1-dev librsvg2-dev \\
-            libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxrandr-dev \\
+          sudo apt-get install -y cmake ninja-build libdbus-1-dev librsvg2-dev \
+            libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxrandr-dev \
             libgl1-mesa-dev
       - name: Configure and build Qt launcher
         run: |
-          cmake -S launcher -B build/qt-ci -G Ninja \\
-            -DCMAKE_BUILD_TYPE=Release \\
+          cmake -S launcher -B build/qt-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
           cmake --build build/qt-ci --parallel
       - name: Qt launcher tests
