@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 sapie-core = { path = "../core" }
-rune = { git = "https://github.com/anomalyco/rune", rev = "2210fdf574ee5f4e71e437c795dcda77dce5b8fa", default-features = true }
+rune = { git = "https://github.com/anomalyco/rune", rev = "2210fdf574ee5f4e71e437c795dcda77dce5b8fa", default-features = false, features = ["accessibility", "devtools", "full-runtime", "metal-backend", "png", "svg", "text-edit", "text-full", "x11"] }
 rfd = { version = "0.15.4", default-features = false, features = ["xdg-portal", "async-std"] }
 fs2 = "0.4"
 serde_json = "1"

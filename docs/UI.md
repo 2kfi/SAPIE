@@ -69,7 +69,7 @@ The UI has no gradients, glow, glass effects or decorative motion. Linux CI expo
 
 ## Native Rust launcher
 
-The desktop entry point is `launcher/native/src/main.rs`. `app.rs` implements the egui application
+The desktop entry point is `launcher/native/src/main.rs`. `app.rs` implements the Rune application
 and its views; `service.rs` is the task boundary to the existing `sapie-core` crate in
 `launcher/core`. The native frontend links the Rust core directly. It does not use the C ABI bridge.
 
