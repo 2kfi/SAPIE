@@ -115,6 +115,7 @@ pub struct SapieApp {
     busy: bool,
     busy_label: String,
     offline: bool,
+    preview_mode: bool,
     error: Option<String>,
     notice: Option<String>,
     log_cache: String,
@@ -171,6 +172,7 @@ impl SapieApp {
             busy: false,
             busy_label: String::new(),
             offline: false,
+            preview_mode: false,
             error: initial_error,
             notice: None,
             log_cache: service::read_log(),
@@ -444,33 +446,101 @@ pub fn spec() -> AppSpec<SapieApp> {
         scenes: &[
             ("signed-out", scene_signed_out),
             ("library-empty", scene_library_empty),
+            ("game-details", scene_game_details),
+            ("add-game", scene_add_game),
+            ("friends", scene_friends),
+            ("requests", scene_requests),
+            ("blocked", scene_blocked),
+            ("lobbies", scene_lobbies),
+            ("activity", scene_activity),
+            ("settings", scene_settings),
             ("about", scene_about),
+            ("logs", scene_logs),
         ],
         ..AppSpec::new("SAPIE", (1240.0, 780.0), SapieApp::new, view)
     }
 }
 
-fn scene_signed_out(s: &mut SapieApp) {
+const PREVIEW_NOTICE: &str =
+    "Snapshot preview only. No live account, game records, or server data are included.";
+
+fn prepare_preview_scene(s: &mut SapieApp, page: Page) {
     s.state = LauncherState::default();
-    s.page = Page::SignIn;
+    if page != Page::SignIn {
+        s.state.username = Some("preview".to_owned());
+        s.state.persona_name = Some("Preview account".to_owned());
+    }
+    s.page = page;
+    s.selected_game = None;
+    s.pending_remove = None;
+    s.search.clear();
+    s.detection = None;
+    s.social = None;
+    s.social_page = None;
+    s.friend_name.clear();
+    s.game_arguments.clear();
+    s.game_preload.clear();
+    s.busy = false;
+    s.busy_label.clear();
+    s.offline = matches!(
+        page,
+        Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies | Page::Activity
+    );
+    s.preview_mode = true;
     s.error = None;
-    s.notice = None;
+    s.notice = Some(PREVIEW_NOTICE.to_owned());
+    s.log_cache.clear();
+}
+
+fn scene_signed_out(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::SignIn);
+    s.server.clear();
+    s.username.clear();
+    s.password.clear();
 }
 
 fn scene_library_empty(s: &mut SapieApp) {
-    s.state = LauncherState::default();
-    s.page = Page::Library;
-    s.search.clear();
-    s.selected_game = None;
-    s.social = None;
-    s.error = None;
-    s.notice = None;
+    prepare_preview_scene(s, Page::Library);
+}
+
+fn scene_game_details(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game);
+}
+
+fn scene_add_game(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::AddGame);
+}
+
+fn scene_friends(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Friends);
+}
+
+fn scene_requests(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Requests);
+}
+
+fn scene_blocked(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Blocked);
+}
+
+fn scene_lobbies(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Lobbies);
+}
+
+fn scene_activity(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Activity);
+}
+
+fn scene_settings(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Settings);
 }
 
 fn scene_about(s: &mut SapieApp) {
-    s.page = Page::About;
-    s.error = None;
-    s.notice = None;
+    prepare_preview_scene(s, Page::About);
+}
+
+fn scene_logs(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Logs);
 }
 
 fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
@@ -497,6 +567,13 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
             vec![
                 text("●").font(type_::LABEL).color(tokens::info()),
                 text(s.busy_label.clone())
+                    .font(type_::LABEL)
+                    .color(tokens::secondary()),
+            ]
+        } else if s.preview_mode {
+            vec![
+                text("●").font(type_::LABEL).color(tokens::info()),
+                text("Preview only")
                     .font(type_::LABEL)
                     .color(tokens::secondary()),
             ]
@@ -638,13 +715,19 @@ fn sidebar(s: &SapieApp) -> El {
                     .color(tokens::text_color()),
             )
             .child(
-                text(if s.offline { "Server offline" } else { "Session stored" })
-                    .font(type_::LABEL)
-                    .color(if s.offline {
-                        tokens::warning()
-                    } else {
-                        tokens::secondary()
-                    }),
+                text(if s.preview_mode {
+                    "Preview only"
+                } else if s.offline {
+                    "Server offline"
+                } else {
+                    "Session stored"
+                })
+                .font(type_::LABEL)
+                .color(if s.offline && !s.preview_mode {
+                    tokens::warning()
+                } else {
+                    tokens::secondary()
+                }),
             )
     } else {
         col().key("account-status").w_full()
@@ -2165,6 +2248,7 @@ mod tests {
             busy: false,
             busy_label: String::new(),
             offline: false,
+            preview_mode: false,
             error: None,
             notice: None,
             log_cache: String::new(),
@@ -2208,6 +2292,49 @@ mod tests {
                 runtime.find("sapie-root").is_some(),
                 "root missing on page {}",
                 page.key()
+            );
+        }
+    }
+
+    #[test]
+    fn every_page_has_a_headless_snapshot_scene() {
+        let scenes = [
+            ("signed-out", scene_signed_out, Page::SignIn),
+            ("library-empty", scene_library_empty, Page::Library),
+            ("game-details", scene_game_details, Page::Game),
+            ("add-game", scene_add_game, Page::AddGame),
+            ("friends", scene_friends, Page::Friends),
+            ("requests", scene_requests, Page::Requests),
+            ("blocked", scene_blocked, Page::Blocked),
+            ("lobbies", scene_lobbies, Page::Lobbies),
+            ("activity", scene_activity, Page::Activity),
+            ("settings", scene_settings, Page::Settings),
+            ("about", scene_about, Page::About),
+            ("logs", scene_logs, Page::Logs),
+        ];
+
+        for (name, scene, expected_page) in scenes {
+            let mut state = test_state();
+            scene(&mut state);
+            assert_eq!(state.page, expected_page, "{name} scene selects the right page");
+            assert!(state.preview_mode, "{name} scene is clearly marked as preview-only");
+            if expected_page != Page::SignIn {
+                assert_eq!(state.state.username.as_deref(), Some("preview"));
+            }
+
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (1240.0, 780.0),
+                Env {
+                    system_dark: true,
+                    scale: 1.0,
+                },
+            );
+            runtime.frame(0.0);
+            assert!(
+                runtime.find("sapie-root").is_some(),
+                "root missing in {name} snapshot scene"
             );
         }
     }

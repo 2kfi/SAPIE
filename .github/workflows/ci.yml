@@ -184,9 +184,22 @@ jobs:
           set -euo pipefail
           snapshots="launcher/native/target/ui-snapshots"
           mkdir -p "$snapshots"
-          cargo run --release --manifest-path launcher/native/Cargo.toml -- --snap "$snapshots/signed-out.png" --scene signed-out
-          cargo run --manifest-path launcher/native/Cargo.toml -- --snap "$snapshots/library-empty.png" --scene library-empty
-          cargo run --manifest-path launcher/native/Cargo.toml -- --snap "$snapshots/about.png" --scene about
+          app="launcher/native/target/release/sapie-launcher"
+          for scene in \
+            signed-out \
+            library-empty \
+            game-details \
+            add-game \
+            friends \
+            requests \
+            blocked \
+            lobbies \
+            activity \
+            settings \
+            about \
+            logs; do
+            "$app" --snap "$snapshots/$scene.png" --scene "$scene"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'Linux'
         with:

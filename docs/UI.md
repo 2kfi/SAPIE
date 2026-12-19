@@ -65,7 +65,7 @@ license notices are bundled under `launcher/native/assets/fonts`; no remote font
 
 Type is Manrope for interface text and IBM Plex Mono for paths, app IDs, Steam IDs and log values.
 The font scale is 12/13/14/16/20/24, spacing is 4/8/12/16/20/24/32, and corner radii are 4/6px.
-The UI has no gradients, glow, glass effects or decorative motion. Linux CI exports real `signed-out`, `library-empty`, and `about` scenes as PNG snapshots using Rune's headless `--snap` mode.
+The UI has no gradients, glow, glass effects or decorative motion. Linux CI exports all twelve launcher pages as real PNG snapshots using Rune's headless `--snap` mode. The scenes are explicitly preview-only: they contain no real account, game, friend, lobby, activity, or log data.
 
 ## Native Rust launcher
 
