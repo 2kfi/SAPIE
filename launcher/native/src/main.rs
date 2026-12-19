@@ -6,7 +6,7 @@ mod tokens;
 
 use eframe::egui;
 use fs2::FileExt;
-use sapie_core::platform::{Paths, Platform, SystemPlatform};
+use sapie_core::platform::{Platform, SystemPlatform};
 use std::fs::{File, OpenOptions};
 use std::path::PathBuf;
 

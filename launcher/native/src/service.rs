@@ -1,7 +1,7 @@
 use sapie_core::auth;
 use sapie_core::error::ErrorKind;
 use sapie_core::game;
-use sapie_core::platform::{Keychain, Platform, SystemPlatform};
+use sapie_core::platform::{Platform, SystemPlatform};
 use sapie_core::state::{self, GameRecord, LauncherState};
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};

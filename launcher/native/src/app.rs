@@ -4,7 +4,7 @@ use crate::tokens::{
     secondary, sidebar, success, text_color, warning,
 };
 use eframe::egui::{self, Align, Color32, FontData, FontFamily, FontId, Layout, RichText, Stroke, Vec2};
-use sapie_core::platform::{Keychain, Platform, SystemPlatform};
+use sapie_core::platform::{Platform, SystemPlatform};
 use sapie_core::state::{GameRecord, LauncherState};
 use serde_json::{json, Value};
 use std::fs::File;
@@ -136,7 +136,7 @@ impl SapieApp {
             .preferences
             .get("reduced_motion")
             .is_some_and(|value| value == "true");
-        cc.egui_ctx.style_mut(|style| {
+        cc.egui_ctx.global_style_mut(|style| {
             style.animation_time = if reduced_motion { 0.0 } else { 0.12 };
         });
 
@@ -722,8 +722,8 @@ impl SapieApp {
                 key_value(ui, "Architecture", detected["arch"].as_str().unwrap_or("unknown"), false);
                 key_value(ui, "Interface era", detected["era"].as_str().unwrap_or("unknown"), false);
                 key_value(ui, "Original library", detected["original_library"].as_str().unwrap_or("Not detected"), true);
-                if let Some(warning) = detected["warning"].as_str() {
-                    inline_banner(ui, warning(), "Runtime note", warning);
+                if let Some(runtime_warning) = detected["warning"].as_str() {
+                    inline_banner(ui, warning(), "Runtime note", runtime_warning);
                 }
                 let interfaces = detected["interfaces"].as_array().cloned().unwrap_or_default();
                 key_value(ui, "Interfaces found", &interfaces.len().to_string(), false);
@@ -1007,11 +1007,7 @@ impl SapieApp {
             });
             ui.add_space(12.0);
             section(ui, "Appearance");
-            if ui.checkbox(&mut self.reduced_motion, "Reduced motion").changed() {
-                ui.ctx().style_mut(|style| {
-                    style.animation_time = if self.reduced_motion { 0.0 } else { 0.12 };
-                });
-            }
+            ui.checkbox(&mut self.reduced_motion, "Reduced motion");
             ui.label(RichText::new("Disables egui's animated transitions. The launcher does not use looping decorative motion.").size(10.5).color(muted()));
             if ui.add_enabled(!self.busy, egui::Button::new("Save settings")).clicked() {
                 let channel = self.update_channel.clone();
@@ -1120,22 +1116,26 @@ impl SapieApp {
 }
 
 impl eframe::App for SapieApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll_work(ctx);
-        egui::SidePanel::left("sapie-sidebar")
-            .resizable(false)
-            .exact_width(SIDEBAR_WIDTH)
-            .frame(egui::Frame::new().fill(sidebar()).inner_margin(egui::Margin::same(8)))
-            .show(ctx, |ui| self.draw_sidebar(ui));
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.poll_work(&ctx);
 
-        egui::TopBottomPanel::top("sapie-toolbar")
-            .exact_height(48.0)
+        // egui 0.38 composes panels inside the root Ui.
+        egui::Panel::left("sapie-sidebar")
+            .resizable(false)
+            .exact_size(SIDEBAR_WIDTH)
+            .frame(egui::Frame::new().fill(sidebar()).inner_margin(egui::Margin::same(8)))
+            .show(ui, |ui| self.draw_sidebar(ui));
+
+        egui::Panel::top("sapie-toolbar")
+            .resizable(false)
+            .exact_size(48.0)
             .frame(egui::Frame::new().fill(panel()).stroke(Stroke::new(1.0, border())).inner_margin(egui::Margin::symmetric(16, 4)))
-            .show(ctx, |ui| self.draw_toolbar(ui));
+            .show(ui, |ui| self.draw_toolbar(ui));
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(bg()).inner_margin(egui::Margin::same(16)))
-            .show(ctx, |ui| self.draw_content(ui, ctx));
+            .show(ui, |ui| self.draw_content(ui, &ctx));
     }
 }
 
@@ -1155,7 +1155,7 @@ fn configure_fonts(ctx: &egui::Context) {
 }
 
 fn configure_style(ctx: &egui::Context) {
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.global_style()).clone();
     style.visuals = egui::Visuals::dark();
     style.visuals.panel_fill = bg();
     style.visuals.window_fill = panel();
@@ -1175,7 +1175,7 @@ fn configure_style(ctx: &egui::Context) {
     style.visuals.widgets.active.fg_stroke = Stroke::new(1.0, text_color());
     style.spacing.item_spacing = Vec2::new(12.0, 8.0);
     style.spacing.button_padding = Vec2::new(12.0, 8.0);
-    ctx.set_style(style);
+    ctx.set_global_style(style);
 }
 
 fn nav_group(ui: &mut egui::Ui, label: &str) {
@@ -1457,13 +1457,14 @@ mod tests {
             app.page = page;
             app.social = None;
             app.social_page = None;
-            let _ = context.run(Default::default(), |ctx| {
-                egui::SidePanel::left("test-sidebar")
-                    .show(ctx, |ui| app.draw_sidebar(ui));
-                egui::TopBottomPanel::top("test-toolbar")
-                    .show(ctx, |ui| app.draw_toolbar(ui));
+            let _ = context.run_ui(Default::default(), |ui| {
+                let ctx = ui.ctx().clone();
+                egui::Panel::left("test-sidebar")
+                    .show(ui, |ui| app.draw_sidebar(ui));
+                egui::Panel::top("test-toolbar")
+                    .show(ui, |ui| app.draw_toolbar(ui));
                 egui::CentralPanel::default()
-                    .show(ctx, |ui| app.draw_content(ui, ctx));
+                    .show(ui, |ui| app.draw_content(ui, &ctx));
             });
         }
     }
