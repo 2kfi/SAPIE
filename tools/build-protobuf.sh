@@ -29,6 +29,9 @@ tmp="$(mktemp -d /tmp/sapie-protobuf.XXXXXX)"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Building protobuf-lite ($PROTOBUF_TAG) for $target into $prefix"
+git clone --depth 1 --branch "$PROTOBUF_TAG" https://github.com/protocolbuffers/protobuf.git "$tmp/src" \
+  || { echo "error: git clone of protobuf $PROTOBUF_TAG failed" >&2; exit 1; }
+
 # Use the upstream prebuilt compiler from the same pinned Protobuf release as
 # the cross-compiled headers/runtime. SHA-256 values are from the v36.1
 # GitHub release metadata; never accept an unverified compiler archive.
