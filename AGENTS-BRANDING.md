@@ -3,7 +3,7 @@
 This guide governs changes to SAPIE's visual identity and brand assets. Read
 `design/identity.md` first; it is the source of truth for the name, mark concept, palette, type,
 voice, motion and artwork rules. Also read `AGENTS-UI.md` for the application visual language and
-`docs/verification/0.5-identity-gate.md` for the current evidence and remaining G1 review.
+`docs/verification/0.5-identity-gate.md` for the current G1 sign-off and evidence.
 
 ## Current status
 
@@ -47,6 +47,5 @@ release or core-functionality gates.
 ## G1 evidence
 
 Update `docs/verification/0.5-identity-gate.md` when evidence changes. Record the exact commit,
-verification method, screenshots and any limitations. G1 can only be marked passed after the owner
-decisions and all criteria in `plan.md` section 13.8 are satisfied. Never sign off the gate in an
-implementation change.
+verification method, screenshots and any limitations. Only the user can sign off G1. Never infer
+approval from implementation or CI alone; record the user's explicit approval and date.
