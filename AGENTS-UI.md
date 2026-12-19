@@ -60,7 +60,7 @@ Use a restrained dark palette. Avoid pure black backgrounds and overly bright ne
 | `--text-secondary` | `#A0A5AE` | Secondary text |
 | `--text-muted` | `#969DA8` | Muted metadata with WCAG AA normal-text contrast on the dark surfaces |
 | `--text-disabled` | `#555B65` | Disabled controls |
-| `--accent` | `#C5A4FF` | Primary accent; muted violet |
+| `--accent` | `#B18AF0` | Primary accent; saturated violet |
 | `--accent-hover` | `#D2B8FF` | Accent hover |
 | `--accent-pressed` | `#A986E8` | Accent pressed |
 | `--accent-soft` | `#342A46` | Accent tint / selected background |

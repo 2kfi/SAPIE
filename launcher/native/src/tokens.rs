@@ -2,136 +2,85 @@
 use rune::Color;
 
 pub(crate) fn bg() -> Color {
-    Color {
-        r: 23.0 / 255.0,
-        g: 25.0 / 255.0,
-        b: 29.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(23, 25, 29)
 }
 
 pub(crate) fn sidebar() -> Color {
-    Color {
-        r: 20.0 / 255.0,
-        g: 22.0 / 255.0,
-        b: 26.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(20, 22, 26)
 }
 
 pub(crate) fn panel() -> Color {
-    Color {
-        r: 29.0 / 255.0,
-        g: 32.0 / 255.0,
-        b: 37.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(29, 32, 37)
 }
 
 pub(crate) fn panel_hover() -> Color {
-    Color {
-        r: 37.0 / 255.0,
-        g: 41.0 / 255.0,
-        b: 48.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(37, 41, 48)
 }
 
 pub(crate) fn elevated() -> Color {
-    Color {
-        r: 41.0 / 255.0,
-        g: 45.0 / 255.0,
-        b: 52.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(41, 45, 52)
 }
 
 pub(crate) fn border() -> Color {
-    Color {
-        r: 42.0 / 255.0,
-        g: 46.0 / 255.0,
-        b: 53.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(42, 46, 53)
 }
 
 pub(crate) fn text_color() -> Color {
-    Color {
-        r: 230.0 / 255.0,
-        g: 232.0 / 255.0,
-        b: 235.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(230, 232, 235)
 }
 
 pub(crate) fn secondary() -> Color {
-    Color {
-        r: 160.0 / 255.0,
-        g: 165.0 / 255.0,
-        b: 174.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(160, 165, 174)
 }
 
 pub(crate) fn muted() -> Color {
-    Color {
-        r: 150.0 / 255.0,
-        g: 157.0 / 255.0,
-        b: 168.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(150, 157, 168)
 }
 
 pub(crate) fn accent() -> Color {
-    Color {
-        r: 197.0 / 255.0,
-        g: 164.0 / 255.0,
-        b: 1.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(177, 138, 240)
 }
 
 pub(crate) fn accent_soft() -> Color {
-    Color {
-        r: 52.0 / 255.0,
-        g: 42.0 / 255.0,
-        b: 70.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(52, 42, 70)
 }
 
 pub(crate) fn success() -> Color {
-    Color {
-        r: 115.0 / 255.0,
-        g: 201.0 / 255.0,
-        b: 145.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(115, 201, 145)
 }
 
 pub(crate) fn warning() -> Color {
-    Color {
-        r: 230.0 / 255.0,
-        g: 184.0 / 255.0,
-        b: 108.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(230, 184, 108)
 }
 
 pub(crate) fn danger() -> Color {
-    Color {
-        r: 225.0 / 255.0,
-        g: 123.0 / 255.0,
-        b: 123.0 / 255.0,
-        a: 1.0,
-    }
+    Color::srgb_u8(225, 123, 123)
 }
 
 pub(crate) fn info() -> Color {
-    Color {
-        r: 130.0 / 255.0,
-        g: 184.0 / 255.0,
-        b: 232.0 / 255.0,
-        a: 1.0,
+    Color::srgb_u8(130, 184, 232)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_tokens_match_the_canonical_srgb_hex_values() {
+        assert_eq!(bg().hex(), "#17191dff");
+        assert_eq!(sidebar().hex(), "#14161aff");
+        assert_eq!(panel().hex(), "#1d2025ff");
+        assert_eq!(panel_hover().hex(), "#252930ff");
+        assert_eq!(elevated().hex(), "#292d34ff");
+        assert_eq!(border().hex(), "#2a2e35ff");
+        assert_eq!(text_color().hex(), "#e6e8ebff");
+        assert_eq!(secondary().hex(), "#a0a5aeff");
+        assert_eq!(muted().hex(), "#969da8ff");
+        assert_eq!(accent().hex(), "#b18af0ff");
+        assert_eq!(accent_soft().hex(), "#342a46ff");
+        assert_eq!(success().hex(), "#73c991ff");
+        assert_eq!(warning().hex(), "#e6b86cff");
+        assert_eq!(danger().hex(), "#e17b7bff");
+        assert_eq!(info().hex(), "#82b8e8ff");
     }
 }

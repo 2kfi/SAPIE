@@ -31,11 +31,6 @@ TOKENS = {
 }
 
 
-def channel(value: int) -> str:
-    """Return a normalized f32 expression without triggering clippy::eq_op."""
-    return "1.0" if value == 255 else f"{value}.0 / 255.0"
-
-
 def generate() -> str:
     css = SOURCE.read_text(encoding="utf-8")
     colors: dict[str, str] = {}
@@ -58,16 +53,24 @@ def generate() -> str:
         lines.extend(
             [
                 f"pub(crate) fn {rust_name}() -> Color {{",
-                "    Color {",
-                f"        r: {channel(red)},",
-                f"        g: {channel(green)},",
-                f"        b: {channel(blue)},",
-                "        a: 1.0,",
-                "    }",
+                f"    Color::srgb_u8({red}, {green}, {blue})",
                 "}",
                 "",
             ]
         )
+    lines.extend(
+        [
+            "#[cfg(test)]",
+            "mod tests {",
+            "    use super::*;",
+            "",
+            "    #[test]",
+            "    fn generated_tokens_match_the_canonical_srgb_hex_values() {",
+        ]
+    )
+    for rust_name, hex_color in colors.items():
+        lines.append(f'        assert_eq!({rust_name}().hex(), "{hex_color}ff");')
+    lines.extend(["    }", "}", ""])
     return "\n".join(lines)
 
 

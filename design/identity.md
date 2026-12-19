@@ -50,7 +50,7 @@ Values live in `design/tokens.css`. The table names the job of each choice.
 | `--text-primary` | `#E6E8EB` | Near-white stays legible at 12px on every dark surface. |
 | `--text-secondary` | `#A0A5AE` | One dimmer step separates labels from values without a new accent. |
 | `--text-muted` | `#969DA8` | Muted metadata remains subordinate while meeting WCAG AA normal-text contrast on dark surfaces. |
-| `--accent` | `#C5A4FF` | Violet marks active navigation, focus, selection and the primary action. |
+| `--accent` | `#B18AF0` | Violet marks active navigation, focus, selection and the primary action. |
 | `--accent-soft` | `#342A46` | A quiet violet fill marks a selected row without a wash. |
 | `--on-accent` | `#17191D` | Dark ink on violet keeps primary action text readable. |
 | `--success` | `#73C991` | Green is reserved for a real online or success state. |

@@ -2184,7 +2184,7 @@ fn monogram_svg(appid: Option<u32>) -> Option<String> {
     let spec = monogram_spec(appid)?;
     let bg = monogram_colour(spec.background);
     let shade = monogram_colour(spec.shade);
-    let accent = "#C5A4FF";
+    let accent = "#B18AF0";
     let motif = match spec.motif {
         0 => format!(
             r#"<circle cx="32" cy="30" r="16" fill="{accent}"/><rect x="42" y="42" width="12" height="12" rx="2" fill="{shade}"/>"#
