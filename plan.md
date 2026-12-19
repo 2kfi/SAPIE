@@ -1072,8 +1072,8 @@ The current ember `S` square is a placeholder. 0.5 replaces it with a mark that 
   which is the product. It is not a gamepad, a robot, a sparkle or a diamond.
 - Construction: one rounded square field, one keyhole cut, one triangle cut. Works at 16px as a
   solid silhouette and at 512px as a detailed icon.
-- Wordmark: `SAPIE` set in Manrope ExtraBold, tight tracking, with the mark to the left. The wordmark
-  is text, not custom lettering, until a type designer says otherwise.
+- Wordmark: `SAPIE` set in Manrope at weight 700, tight tracking, with the mark to the left. The
+  wordmark is text, not custom lettering, until a type designer says otherwise.
 - App icon: the mark on the brand background, one accent, no gradient, no glow.
 - Tray icon: the silhouette at 16/22px, monochrome on Linux where the desktop asks for it.
 - Monogram fallback for game covers: a deterministic geometric tile derived from the appid, not a
@@ -1096,7 +1096,7 @@ The 0.5 palette follows `AGENTS-UI.md`, with the ember retired as the brand acce
 | `--border-strong` | `#383E47` | Strong boundaries and focus containers |
 | `--text-primary` | `#E6E8EB` | Main text |
 | `--text-secondary` | `#A0A5AE` | Secondary text |
-| `--text-muted` | `#737984` | Metadata |
+| `--text-muted` | `#969DA8` | Muted metadata with WCAG AA normal-text contrast on dark surfaces |
 | `--accent` | `#C5A4FF` | Brand accent, active nav, focus, primary action |
 | `--accent-soft` | `#342A46` | Selected background |
 | `--success` | `#73C991` | Online and success |
@@ -1411,12 +1411,93 @@ two palettes or two font sets.
 - The Rust core stays under the repository licence. Qt stays a separate, replaceable shared
   library.
 
+
+#### 13.4.7 Architectural amendment: Rust-native desktop GUI
+
+This amendment supersedes the Qt Quick and C++ GUI decisions in 13.4.1 through 13.4.6. The product
+requirement has changed: the desktop launcher is a genuinely Rust-native application, not a C++/Qt
+frontend over Rust.
+
+- **GUI framework:** use stable `egui/eframe` for the shared Windows/Linux desktop UI. Keep the
+  rendering and interaction code in Rust. Do not use Qt, QML, C++, Tauri, React, WebView2, WebKitGTK
+  or any embedded browser in the desktop executable.
+- **Core boundary:** `launcher/native` depends directly on `launcher/core` as a Rust library.
+  The existing core remains the authority for game detection, installation, repair, restoration,
+  process launch, persistent state, update checks and credential storage. The versioned C ABI may
+  remain for external consumers but is not the GUI transport.
+- **Platform services:** use the core's `SystemPlatform` for paths, keychain, ACL, process and
+  updater operations. Use `rfd` for native file selection, with the XDG portal backend on Linux.
+  Use platform-native file-manager launch for opening the data and game folders.
+- **App structure:** `launcher/native/src/main.rs` owns the native window and single-instance
+  guard; `app.rs` owns egui presentation and UI state; `service.rs` is the background task boundary
+  that calls the core and authenticated user API. Do not duplicate core game logic in the UI.
+- **Identity:** preserve `design/identity.md` and `design/tokens.css` exactly as canonical sources:
+  dark low-glare surfaces, flat panels, quiet violet accent, semantic status colours, Manrope and IBM
+  Plex Mono, existing spacing and radius scales. Embed font files locally. Do not add gradients,
+  glass, glow or decorative animation.
+- **Functionality:** expose only implemented actions. The library is built from persisted game
+  records; game details use the actual executable and backup paths. Add Game inspects the executable
+  and requires the real App ID. Play, repair, restore and remove call existing core operations.
+  Friends, requests, blocked accounts, lobbies and account activity use authenticated server API
+  responses. Empty, loading, failure, offline and missing-game states are distinct.
+- **Accessibility and layout:** support keyboard focus order, screen-reader integration through
+  AccessKit, resizable windows with an 860×560 minimum, native DPI scaling and no non-essential
+  motion. Keep the desktop layout dense and desktop-first.
+- **Build and verification:** test the core and the native app independently. CI must build, test,
+  format-check and lint the app on both Windows and Linux. Keep actual build evidence and limitations
+  in the PR. Do not claim a platform installer or native integration that is not in the build.
+- **Migration:** remove the Qt build target, C++ GUI bridge, QML UI and Qt-specific CI gates.
+  Preserve the Go server, LAN web frontend, protocol, protobuf, game DLL/SO matrix and Rust core.
+  Do not leave a second, dead Qt launcher path in the active build instructions.
+
+The Rust-native launcher uses a portable executable package for this migration. Tray integration,
+deep-link registration, taskbar/jump-list integration and native installer formats are separate
+follow-up work and must not appear as live UI controls until implemented and tested.
+
+
+#### 13.4.8 GUI framework amendment: Rune
+
+This amendment supersedes only the framework selection in 13.4.7. The launcher remains fully
+Rust-native, but the GUI toolkit is **Rune** from `anomalyco/rune`, pinned to a reviewed Git
+revision in `launcher/native/Cargo.toml`. Do not reintroduce egui/eframe as a second UI stack.
+
+- **Framework:** Rune owns the application spec, native window, retained element tree, layout,
+  text editing, keyboard/focus behavior, accessibility semantics, image cache and renderer. The
+  UI and state remain Rust; there is no webview, JavaScript bridge, QML or C++ UI layer.
+- **Core boundary:** keep `launcher/core` authoritative for detection, install, configure,
+  launch, repair, restore, persistence, keychain and platform-specific process/ACL behavior.
+  Keep `launcher/native/src/service.rs` as the narrow task boundary between Rune views and the
+  existing core/server operations. UI callbacks must not duplicate core behavior.
+- **Background work:** use Rune's `Latest` worker and the Rune poll hook for filesystem and
+  authenticated server operations. Do not block the UI event loop on network or game operations.
+  The password must remain in Rune's secure `SecretInput` / `SecretString` flow and must never
+  be copied into ordinary persistent state or logs.
+- **Images:** load the provisional identity SVG and deterministic App ID monograms through
+  Rune's `ImageCache`. Do not fabricate game covers or fetch third-party art. Keep
+  `design/identity.md` as the source for identity geometry and the monogram recipe.
+- **Visual evidence:** use Rune's headless `--snap <path.png> --scene <name>` path to render the
+  actual application into PNGs. CI captures at least signed-out, empty-library and About states
+  and uploads those PNG files as an artifact. PNG snapshots supplement, not replace, tests and
+  interactive platform testing.
+- **Palette and type:** `tools/gen-rust-ui-tokens.py` generates Rune `Color` values from
+  `design/tokens.css`. Manrope and IBM Plex Mono remain local embedded fonts. Do not fork the
+  colour values or substitute a new type system.
+- **Platform support:** continue building Windows and Linux from the same Rust application.
+  Keep the XDG portal native file chooser on Linux and the core's credential store and platform
+  path/process services. Do not claim tray, deep-link, installer or taskbar support without code
+  and platform verification.
+- **Verification:** both platform CI jobs must pass `cargo check`, tests, formatting, clippy and
+  release build. Linux also runs the Rune PNG scene captures. Keep screenshot artifacts and
+  build results linked from the PR; screenshots must come from the executable, not generated
+  mockups.
+
+
 ### 13.5 What to add in 0.5
 
 #### 13.5.1 Must ship
 
 - The identity system in 13.2 and the UI direction in 13.3.
-- Two launchers on the shared Rust core and Qt Quick UI in 13.4. No webview runtime on either OS.
+- Two platform builds on the shared Rust core and Rune UI in 13.4. No webview runtime on either OS.
 - Full friend management in both launchers, not only the web UI.
 - Library: covers, monograms, favorites, recent, playtime, search, filters, sort.
 - Game page with achievements, repair, restore and per-game settings.
@@ -1973,9 +2054,19 @@ recorded evidence. A failed gate blocks the next stage.
 - **When:** after M22-e, before M23 production UI.
 - **Owner:** user plus chief.
 - **Criteria:** `design/identity.md` approved. Mark and wordmark chosen. Palette, type and voice
-  final. QML prototype of Sign in, Library, Game, Friends and Settings approved. Contrast AA.
+  final. Rune-native prototype of Sign in, Library, Game, Friends and Settings approved from
+  rendered scene captures and interactive review. Contrast AA.
   Swap-the-logo test passes. No GOG clone. No fake content. Antislop audit passes.
 - **Evidence:** `docs/verification/0.5-identity-gate.md` with screenshots and the decisions.
+
+#### G1 owner decisions recorded 2026-12-19
+
+- Mark direction: candidate A, Nested.
+- Wordmark: Manrope weight 700; the older ExtraBold wording is superseded.
+- Game fallback: retain the deterministic AppID-derived geometric monogram.
+- Muted text: `--text-muted` is `#969DA8`, meeting WCAG AA normal-text contrast on app, panel and elevated surfaces.
+
+G1 was explicitly signed off by the user on 2026-12-19 after review of the current Rune scene captures from CI run `50522703764` and confirmation that the corrected palette is acceptable. The identity gate is closed. This does not close G2, G3 or G4, or claim physical-platform and assistive-technology coverage. Evidence is recorded in `docs/verification/0.5-identity-gate.md`.
 
 #### G2: Platform gate
 - **When:** after M24-c and M25-c, before M29 release work.

@@ -9,7 +9,7 @@ import sys
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
-VIOLET = "#C5A4FF"
+VIOLET = "#B18AF0"
 BACKGROUNDS = ("#17191D", "#1D2025", "#292D34", "#342A46")
 
 

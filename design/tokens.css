@@ -1,5 +1,5 @@
 /* Single source for SAPIE colour, type, spacing, radius and motion tokens.
-   The web build imports this file. tools/gen-qml-tokens derives launcher/ui/Tokens.qml from it.
+   The web build imports this file. tools/gen-rust-ui-tokens.py derives launcher/native/src/tokens.rs from it.
    No remote font import. Do not hardcode these values in a surface. */
 
 :root {
@@ -19,10 +19,10 @@
   /* Text */
   --text-primary: #E6E8EB;
   --text-secondary: #A0A5AE;
-  --text-muted: #737984;
+  --text-muted: #969DA8;
 
   /* Accent */
-  --accent: #C5A4FF;
+  --accent: #B18AF0;
   --accent-soft: #342A46;
   --on-accent: #17191D;
 

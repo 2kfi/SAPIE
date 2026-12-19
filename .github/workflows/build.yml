@@ -118,228 +118,140 @@ jobs:
           path: web/dist
           if-no-files-found: error
 
-  launcher-windows-qt:
-    needs: ci
-    runs-on: windows-latest
-    env:
-      SAPIE_SIGNING_THUMBPRINT: ${{ secrets.SAPIE_SIGNING_THUMBPRINT }}
-      SAPIE_UPDATE_PUBLIC_KEY: ${{ secrets.SAPIE_UPDATE_PUBLIC_KEY }}
-      SAPIE_UPDATE_SIGNING_KEY: ${{ secrets.SAPIE_UPDATE_SIGNING_KEY }}
-      SAPIE_PYTHON: python
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          toolchain: stable
-          targets: x86_64-pc-windows-msvc
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-      - name: Install Qt 6.8 MSVC
-        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
-        with:
-          version: '6.8.3'
-          host: windows
-          target: desktop
-          arch: win64_msvc2022_64
-      - name: Install packaging tools
-        run: |
-          choco install nsis wixtoolset imagemagick --no-progress -y
-          # nsis.install deploys makensis.exe here but does not add it to PATH.
-          echo "C:/Program Files (x86)/NSIS" >> "$GITHUB_PATH"
-      - name: Stamp version from tag
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          [[ "$TAG" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "not a numeric release tag: $TAG" >&2; exit 1; }
-          ver="$TAG"
-          [[ "$ver" == *.*.* ]] || ver="$ver.0"
-          echo "VERSION=$ver" >> "$GITHUB_ENV"
-      - name: Configure and build Qt launcher
-        run: |
-          set -euo pipefail
-          # Git Bash's link.exe shadows MSVC's; give cargo the real one explicitly.
-          export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="${VCToolsInstallDir}bin/Hostx64/x64/link.exe"
-          cmake -S launcher -B build/windows-qt -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DSAPIE_VERSION="$VERSION" \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          cmake --build build/windows-qt --parallel
-      - name: Qt launcher tests
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          set -euo pipefail
-          # Qt Test writes to stdout, which the runner drops for these exes.
-          # Run them once with -o so their failure reason reaches the log.
-          set +e
-          ./build/windows-qt/core_bridge_test.exe -o core_bridge_test.log
-          echo "core_bridge_test exit=$?"
-          cat core_bridge_test.log 2>/dev/null || true
-          ./build/windows-qt/app_shell_test.exe -o app_shell_test.log
-          echo "app_shell_test exit=$?"
-          cat app_shell_test.log 2>/dev/null || true
-          set -e
-          ctest --test-dir build/windows-qt --output-on-failure -V
-      - name: Resolve update public key
-        run: |
-          set -euo pipefail
-          mkdir -p out/windows-package
-          if [[ -z "${SAPIE_UPDATE_PUBLIC_KEY:-}" ]]; then
-            cp tools/update-signing-public.pem out/windows-package/public.pem
-          elif [[ "$SAPIE_UPDATE_PUBLIC_KEY" == *"BEGIN PUBLIC KEY"* ]]; then
-            printf '%s\n' "$SAPIE_UPDATE_PUBLIC_KEY" > out/windows-package/public.pem
-          else
-            cp "$SAPIE_UPDATE_PUBLIC_KEY" out/windows-package/public.pem
-          fi
-          echo "PUBLIC_KEY_PATH=$(pwd -W)/out/windows-package/public.pem" >> "$GITHUB_ENV"
-      - name: Package Windows launcher
-        run: |
-          set -euo pipefail
-          # Git Bash $PWD is POSIX; pwsh needs a Windows path.
-          win_root="$(pwd -W)"
-          args=(
-            -Version "$VERSION"
-            -QtBin "$QT_ROOT_DIR/bin"
-            -Exe "$win_root/build/windows-qt/sapie_launcher.exe"
-            -RepoRoot "$win_root"
-            -OutputDir "$win_root/out/windows-package"
-            -Channel stable
-          )
-          if [[ -n "${SAPIE_SIGNING_THUMBPRINT:-}" && -n "${SAPIE_UPDATE_SIGNING_KEY:-}" ]]; then
-            args+=(-UpdatePublicKey "$PUBLIC_KEY_PATH")
-          else
-            # No secrets in this repository: still produce installers, but no signed update manifest.
-            args+=(-UnsignedDryRun)
-          fi
-          pwsh -NoProfile -ExecutionPolicy Bypass \
-            -File launcher/windows/packaging/build-package.ps1 "${args[@]}"
-      - name: Windows SBOM
-        run: python tools/gen-sbom.py --tag "$VERSION" --output-dir out/windows-package --repo "$PWD"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: launcher-windows-x64
-          path: out/windows-package/work/stage
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: installer-windows-qt
-          path: |
-            out/windows-package/sapie-launcher-*.exe
-            out/windows-package/sapie-launcher-*.msi
-            out/windows-package/sapie-launcher-*.zip
-            out/windows-package/SHA256SUMS.txt
-            out/windows-package/SBOM-*.json
-            out/windows-package/update-*.json
-            out/windows-package/update-*.sig
-            out/windows-package/public.pem
-          if-no-files-found: error
-
-  launcher-linux-qt:
-    needs: ci
+  launcher-native:
+    needs: [ci, client]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, arch: x64, qt_host: linux, qt_arch: linux_gcc_64 }
-          - { os: ubuntu-24.04-arm, arch: arm64, qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
+          - { os: windows-latest, platform: windows, arch: x64 }
+          - { os: ubuntu-24.04, platform: linux, arch: x64 }
+          - { os: ubuntu-24.04-arm, platform: linux, arch: arm64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
-      - name: Install Qt 6.8
-        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
-        with:
-          version: '6.8.3'
-          host: ${{ matrix.qt_host }}
-          target: desktop
-          arch: ${{ matrix.qt_arch }}
-      - name: Install packaging tools
+      - name: Install Linux native-window and portal dependencies
+        if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libdbus-1-dev librsvg2-dev librsvg2-bin \
-            libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxrandr-dev \
-            libgl1-mesa-dev dpkg-dev flatpak flatpak-builder ostree curl libfuse2
-      - name: Install AppImage tools
-        run: |
-          set -euo pipefail
-          case "${{ matrix.arch }}" in
-            x64) suffix=x86_64 ;;
-            arm64) suffix=aarch64 ;;
-          esac
-          curl -fsSL -o "$RUNNER_TEMP/linuxdeploy" \
-            "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${suffix}.AppImage"
-          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
-            "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-${suffix}.AppImage"
-          curl -fsSL -o "$RUNNER_TEMP/linuxdeploy-plugin-qt" \
-            "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-${suffix}.AppImage"
-          chmod +x "$RUNNER_TEMP/linuxdeploy" "$RUNNER_TEMP/appimagetool" "$RUNNER_TEMP/linuxdeploy-plugin-qt"
-          echo "LINUXDEPLOY=$RUNNER_TEMP/linuxdeploy" >> "$GITHUB_ENV"
-          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          echo "QMAKE=$QT_ROOT_DIR/bin/qmake6" >> "$GITHUB_ENV"
-      - name: Stamp version from tag
+          sudo apt-get install -y pkg-config libdbus-1-dev libglib2.0-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-randr0-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
+            libxcb-xkb-dev libxcb-cursor-dev libxi-dev libxrandr-dev \
+            libxcursor-dev libxinerama-dev libegl1-mesa-dev libgl1-mesa-dev
+      - name: Stamp app version
+        shell: bash
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "not a numeric release tag: $TAG" >&2; exit 1; }
-          ver="$TAG"
-          [[ "$ver" == *.*.* ]] || ver="$ver.0"
-          echo "VERSION=$ver" >> "$GITHUB_ENV"
-      - name: Configure and build Qt launcher
+          VERSION="$TAG"
+          [[ "$VERSION" == *.*.* ]] || VERSION="$VERSION.0"
+          sed -i "s/^version = .*/version = \"$VERSION\"/" launcher/native/Cargo.toml
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Build native Rust launcher
+        run: cargo build --manifest-path launcher/native/Cargo.toml --release
+      - name: Download Windows x86 game libraries
+        if: matrix.platform == 'windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-windows-x86-legacy
+          path: launcher/native/target/release/resources/steam_api/windows-legacy-x86
+      - name: Download Windows x86 modern game library
+        if: matrix.platform == 'windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-windows-x86-modern
+          path: launcher/native/target/release/resources/steam_api/windows-modern-x86
+      - name: Download Windows x64 legacy game library
+        if: matrix.platform == 'windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-windows-x64-legacy
+          path: launcher/native/target/release/resources/steam_api/windows-legacy-x64
+      - name: Download Windows x64 modern game library
+        if: matrix.platform == 'windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-windows-x64-modern
+          path: launcher/native/target/release/resources/steam_api/windows-modern-x64
+      - name: Download Linux x86 legacy game library
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-x86-legacy
+          path: launcher/native/target/release/resources/steam_api/linux-legacy-x86
+      - name: Download Linux x86 modern game library
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-x86-modern
+          path: launcher/native/target/release/resources/steam_api/linux-modern-x86
+      - name: Download Linux x64 legacy game library
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-x64-legacy
+          path: launcher/native/target/release/resources/steam_api/linux-legacy-x64
+      - name: Download Linux x64 modern game library
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-x64-modern
+          path: launcher/native/target/release/resources/steam_api/linux-modern-x64
+      - name: Download Linux arm64 legacy game library
+        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-arm64-legacy
+          path: launcher/native/target/release/resources/steam_api/linux-legacy-arm64
+      - name: Download Linux arm64 modern game library
+        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-arm64-modern
+          path: launcher/native/target/release/resources/steam_api/linux-modern-arm64
+      - name: Stage portable launcher payload
+        shell: bash
         run: |
           set -euo pipefail
-          cmake -S launcher -B "build/linux-qt-${{ matrix.arch }}" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DSAPIE_VERSION="$VERSION" \
-            -DSAPIE_ARCH="${{ matrix.arch }}" \
-            -DSAPIE_FLATPAK_REPO="$PWD/flatpak-repo" \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          cmake --build "build/linux-qt-${{ matrix.arch }}" --parallel
-          cmake --build "build/linux-qt-${{ matrix.arch }}" --target sapie-linux-icons
-          mkdir -p flatpak-repo
-          ostree --repo=flatpak-repo init --mode=archive-z2
-      - name: Qt launcher tests
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: ctest --test-dir "build/linux-qt-${{ matrix.arch }}" --output-on-failure
-      - name: Package Linux launcher
+          artifact="launcher-${{ matrix.platform }}-${{ matrix.arch }}"
+          stage="out/$artifact"
+          mkdir -p "$stage/resources"
+          cp "launcher/native/target/release/sapie-launcher${{ matrix.platform == 'windows' && '.exe' || '' }}" "$stage/"
+          cp -a launcher/native/target/release/resources/steam_api "$stage/resources/"
+          cp LICENSE "$stage/"
+          cp docs/BUILD.md "$stage/BUILD.md"
+      - name: Create portable archive
+        shell: bash
         run: |
           set -euo pipefail
-          bash launcher/linux/packaging/build-package.sh \
-            "$PWD/build/linux-qt-${{ matrix.arch }}/sapie_launcher" \
-            "$PWD" \
-            "$PWD/build/linux-qt-${{ matrix.arch }}/linux/resources" \
-            "$PWD/build/linux-qt-${{ matrix.arch }}/linux/hicolor" \
-            "$PWD/out/linux-package-${{ matrix.arch }}" \
-            "${{ matrix.arch }}" "$VERSION" "$PWD/flatpak-repo"
-      - name: Checksums and SBOM
-        run: |
-          set -euo pipefail
-          out="out/linux-package-${{ matrix.arch }}"
-          (cd "$out" && find . -type f -name 'sapie-launcher-*' -printf '%P\n' | LC_ALL=C sort |
-            while IFS= read -r file; do sha256sum "$file"; done > SHA256SUMS.txt)
-          python3 tools/gen-sbom.py --tag "$VERSION" --output-dir "$out" --repo "$PWD"
+          mkdir -p out/installers
+          stage="out/launcher-${{ matrix.platform }}-${{ matrix.arch }}"
+          archive="sapie-launcher-$VERSION-${{ matrix.platform }}-${{ matrix.arch }}"
+          if [[ "${{ matrix.platform }}" == windows ]]; then
+            powershell -NoProfile -Command "Compress-Archive -Path 'out/launcher-windows-x64/*' -DestinationPath 'out/installers/$archive.zip' -Force"
+          else
+            tar -C "$stage" -czf "out/installers/$archive.tar.gz" .
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: launcher-linux-${{ matrix.arch }}
-          path: out/linux-package-${{ matrix.arch }}/appimage
+          name: launcher-${{ matrix.platform }}-${{ matrix.arch }}
+          path: out/launcher-${{ matrix.platform }}-${{ matrix.arch }}
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: installer-linux-qt-${{ matrix.arch }}
-          path: |
-            out/linux-package-${{ matrix.arch }}/appimage/*.AppImage
-            out/linux-package-${{ matrix.arch }}/deb/*.deb
-            out/linux-package-${{ matrix.arch }}/flatpak/*.flatpak
-            out/linux-package-${{ matrix.arch }}/SHA256SUMS.txt
-            out/linux-package-${{ matrix.arch }}/SBOM-*.json
+          name: installer-native-${{ matrix.platform }}-${{ matrix.arch }}
+          path: out/installers/*
           if-no-files-found: error
 
   release:
-    needs: [proto-sync, client, server, web, launcher-windows-qt, launcher-linux-qt]
+    needs: [proto-sync, client, server, web, launcher-native]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -352,7 +264,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: installers
-          pattern: installer-*
+          pattern: installer-native-*
       - name: Build release bundles
         env:
           TAG: ${{ github.ref_name }}
@@ -364,8 +276,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          mapfile -t installers < <(find installers -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' \) -print)
-          ((${#installers[@]} > 0)) || { echo "no launcher installers found" >&2; exit 1; }
+          mapfile -t installers < <(find installers -type f \\( -name '*.zip' -o -name '*.tar.gz' \\) -print)
+          ((${#installers[@]} > 0)) || { echo "no native launcher archives found" >&2; exit 1; }
           gh release create "$TAG" release-dist/* "${installers[@]}" --generate-notes --title "$TAG"
 
   docker:

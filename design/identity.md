@@ -26,7 +26,7 @@ instrument-panel language, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
 | Mark concept: a keyhole with a play triangle in the negative space. | Unlock and play are the two things the product actually does. |
 | One rounded square field, one keyhole cut, one triangle cut. | Three primitives keep the mark legible at 16px and at 512px. |
 | No gamepad, robot, sparkle or diamond. | Those shapes describe other products and borrowed genres. |
-| Wordmark: SAPIE in Manrope ExtraBold, tight tracking, mark to the left. | The wordmark stays text so it inherits the one type decision. |
+| Wordmark: SAPIE in Manrope at weight 700, tight tracking, mark to the left. | The wordmark stays text so it inherits the one type decision. |
 | App icon: mark on the brand background, one accent, no gradient or glow. | The icon must match the flat token language of the UI. |
 | Tray icon: the silhouette at 16 and 22px, monochrome on Linux where asked. | Tray renderers control colour themselves and need a clean silhouette. |
 | Monogram fallback: deterministic geometric tile derived from the appid. | The same appid always gets the same tile, with no invented cover art. |
@@ -49,8 +49,8 @@ Values live in `design/tokens.css`. The table names the job of each choice.
 | `--border-strong` | `#383E47` | A stronger edge is reserved for focus containers. |
 | `--text-primary` | `#E6E8EB` | Near-white stays legible at 12px on every dark surface. |
 | `--text-secondary` | `#A0A5AE` | One dimmer step separates labels from values without a new accent. |
-| `--text-muted` | `#737984` | Metadata is dimmer again. See the contrast note in `design/DESIGN.md`. |
-| `--accent` | `#C5A4FF` | Violet marks active navigation, focus, selection and the primary action. |
+| `--text-muted` | `#969DA8` | Muted metadata remains subordinate while meeting WCAG AA normal-text contrast on dark surfaces. |
+| `--accent` | `#B18AF0` | Violet marks active navigation, focus, selection and the primary action. |
 | `--accent-soft` | `#342A46` | A quiet violet fill marks a selected row without a wash. |
 | `--on-accent` | `#17191D` | Dark ink on violet keeps primary action text readable. |
 | `--success` | `#73C991` | Green is reserved for a real online or success state. |
@@ -68,13 +68,13 @@ as a warning status only, after a separate decision.
 | --- | --- |
 | UI face: Manrope, with the platform stack as fallback. | It is compact in dense rows and already in the product. |
 | Machine face: IBM Plex Mono for paths, appids, SteamIDs, lobby IDs and logs. | Fixed width helps people compare values visually. |
-| No remote font import. TTF or OTF in the Qt resource file, woff2 in the web build. | Both apps must render the intended face on a clean machine. |
+| No remote font import. TTF or OTF embedded in the native Rust app; web fonts are bundled locally. | Both apps must render the intended face on a clean machine. |
 | Scale: 12, 13, 14, 16, 20, 24. | Six close steps separate metadata from titles without marketing sizes. |
 | Page titles 20 to 24, card titles 13 to 14, metadata 11 to 12. | The range matches a desktop library rather than a landing page. |
 | Weights 400, 500, 600, 700. No 800 or 900. | Heavy weights break the quiet tone in dense rows. |
 
-Qt cannot load woff2, so the Qt bundle carries TTF or OTF. That is a packaging constraint, not a
-second type system.
+The Rust desktop app embeds TTF assets with `include_bytes!`, while the web UI bundles its own
+webfont asset. This is a packaging constraint, not a second type system.
 
 ## Voice
 

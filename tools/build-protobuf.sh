@@ -32,6 +32,52 @@ echo "Building protobuf-lite ($PROTOBUF_TAG) for $target into $prefix"
 git clone --depth 1 --branch "$PROTOBUF_TAG" https://github.com/protocolbuffers/protobuf.git "$tmp/src" \
   || { echo "error: git clone of protobuf $PROTOBUF_TAG failed" >&2; exit 1; }
 
+# Use the upstream prebuilt compiler from the same pinned Protobuf release as
+# the cross-compiled headers/runtime. SHA-256 values are from the v36.1
+# GitHub release metadata; never accept an unverified compiler archive.
+case "$(uname -m)" in
+  x86_64)
+    protoc_asset="protoc-36.1-linux-x86_64.zip"
+    protoc_sha256="c4bc672d9d49214dc8cafdceadf4df92182d6ca8e3ec65a56b2d7de5602669b4"
+    ;;
+  aarch64|arm64)
+    protoc_asset="protoc-36.1-linux-aarch_64.zip"
+    protoc_sha256="237a68856edf1bd28b6204bddd0596c1cf46d298bc29c620012540b2e44c73e7"
+    ;;
+  i386|i486|i586|i686)
+    protoc_asset="protoc-36.1-linux-x86_32.zip"
+    protoc_sha256="b8875ab09a8e9f72de78d257e250c8e7e5d041dfbded649ef5f5320c686ee994"
+    ;;
+  *)
+    echo "error: no pinned Protobuf v36.1 protoc asset for host architecture $(uname -m)" >&2
+    exit 1
+    ;;
+esac
+protoc_archive="$tmp/$protoc_asset"
+protoc_url="https://github.com/protocolbuffers/protobuf/releases/download/$PROTOBUF_TAG/$protoc_asset"
+echo "Downloading pinned host protoc: $protoc_asset"
+curl -fsSL --retry 3 --retry-delay 2 "$protoc_url" -o "$protoc_archive"
+printf '%s  %s\n' "$protoc_sha256" "$protoc_archive" | sha256sum --check
+
+host_prefix="$REPO_ROOT/third_party/protobuf/host"
+mkdir -p "$host_prefix/bin"
+python3 - "$protoc_archive" "$host_prefix/bin/protoc" <<'PY'
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+with ZipFile(sys.argv[1]) as archive:
+    binary = archive.read("bin/protoc")
+Path(sys.argv[2]).write_bytes(binary)
+PY
+chmod 755 "$host_prefix/bin/protoc"
+protoc_version="$("$host_prefix/bin/protoc" --version)"
+if [[ "$protoc_version" != "libprotoc 36.1" ]]; then
+  echo "error: expected libprotoc 36.1, got $protoc_version" >&2
+  exit 1
+fi
+echo "Using $protoc_version from the pinned v36.1 release"
+
 cmake -S "$tmp/src" -B "$tmp/build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
   -DCMAKE_INSTALL_PREFIX="$prefix" \
