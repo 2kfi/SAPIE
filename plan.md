@@ -2054,7 +2054,8 @@ recorded evidence. A failed gate blocks the next stage.
 - **When:** after M22-e, before M23 production UI.
 - **Owner:** user plus chief.
 - **Criteria:** `design/identity.md` approved. Mark and wordmark chosen. Palette, type and voice
-  final. QML prototype of Sign in, Library, Game, Friends and Settings approved. Contrast AA.
+  final. Rune-native prototype of Sign in, Library, Game, Friends and Settings approved from
+  rendered scene captures and interactive review. Contrast AA.
   Swap-the-logo test passes. No GOG clone. No fake content. Antislop audit passes.
 - **Evidence:** `docs/verification/0.5-identity-gate.md` with screenshots and the decisions.
 

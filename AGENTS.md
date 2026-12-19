@@ -5,8 +5,9 @@ accounts, presence, lobbies, achievements and stats. A forked Goldberg `steam_ap
 the game forwards calls to that server. A native launcher sets the game up and starts it.
 
 This file is the entry point for coding agents. Read it before changing code. For UI work also read
-`AGENTS-UI.md` (desktop visual direction), `design/DESIGN.md` (launcher direction), `design/tokens.css`
-(shared tokens) and the antislop core rules. When `AGENTS-UI.md` and the older design docs disagree,
+`AGENTS-UI.md` (visual direction), `AGENTS-BRANDING.md` (identity and asset rules),
+`design/DESIGN.md` (launcher direction), `design/identity.md` (identity source of truth),
+`design/tokens.css` (shared tokens) and the antislop core rules. When `AGENTS-UI.md` and the older design docs disagree,
 `AGENTS-UI.md` wins; the deliberate overrides are listed in `plan.md` section 13.3 and belong in
 `design/identity.md`.
 
@@ -22,6 +23,7 @@ This file is the entry point for coding agents. Read it before changing code. Fo
 | `web/` | React 18 + TypeScript + Vite SPA served by the Go server on the LAN. |
 | `design/` | `tokens.css` (single token source), `DESIGN.md` (launcher direction), `identity.md` (0.5, M22), fonts and icons. |
 | `AGENTS-UI.md` | 0.5 visual direction for the launchers and the web UI. Reference, not code. |
+| `AGENTS-BRANDING.md` | Rules for identity, marks, wordmarks, app assets and G1 signoff. |
 | `proto/` | `net.proto` (vendored) and `sapie.proto` (envelope). Copies in `client/dll` must stay in sync. |
 | `tools/` | Harness, protobuf build, release bundling, proto sync check. |
 | `docs/` | Protocol, API, security, build, quickstart, UI, contributing, changelog and verification evidence. |
