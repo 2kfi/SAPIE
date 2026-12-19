@@ -2,7 +2,7 @@
 
 SAPIE is a non-commercial project for running old Steam games without the Steam client. A Go server
 provides accounts, friends, lobbies and stats; a modified `steam_api` library in the game forwards
-calls to it. The 0.5 launcher is a Qt 6 app with a Rust core and a Qt Quick UI, and the server also
+calls to it. The 0.5 launcher is a Rust/Rune desktop app linked directly to the shared Rust core, and the server also
 hosts a browser UI on the LAN. The launcher uses no webview.
 
 Friends can play directly with each other, and the server relays traffic when a direct connection is not possible.

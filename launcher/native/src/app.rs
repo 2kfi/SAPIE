@@ -707,7 +707,7 @@ fn nav_item(s: &SapieApp, page: Page, label: &'static str) -> El {
             Color::TRANSPARENT
         })
         .hover_fill(tokens::panel_hover())
-        .on_press(move |s: &mut SapieApp, _| s.navigate(page))
+        .on_press(move |s: &mut SapieApp| s.navigate(page))
         .child(
             text("›")
                 .font(type_::BODY)
@@ -1083,6 +1083,7 @@ fn game_view(s: &SapieApp) -> El {
             .placeholder("Leave empty for the default", tokens::muted())
             .on_edit(|s: &mut SapieApp| &mut s.game_preload),
     );
+    let options_path = path.clone();
     page = page.child(card(
         "game-launch-options",
         "Launch options",
@@ -1098,7 +1099,7 @@ fn game_view(s: &SapieApp) -> El {
                     .map(str::to_owned)
                     .collect();
                 s.game_action(
-                    path.clone(),
+                    options_path.clone(),
                     GameCommand::SaveOptions {
                         arguments,
                         preload: Some(s.game_preload.text.clone()),
@@ -1432,11 +1433,12 @@ fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
                 )
             }));
     } else if !id.is_empty() {
+        let request_id = id.clone();
         actions = actions.child(action_button(format!("request-cancel-{}", stable_key(&id)), "Cancel", false, move |s, _| {
             s.run_social_action(
                 Page::Requests,
                 "DELETE",
-                format!("/friends/requests/{id}"),
+                format!("/friends/requests/{request_id}"),
                 None,
                 "Friend request cancelled.",
             )
