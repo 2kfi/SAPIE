@@ -1,0 +1,311 @@
+use sapie_core::auth;
+use sapie_core::error::ErrorKind;
+use sapie_core::game;
+use sapie_core::platform::{Keychain, Platform, SystemPlatform};
+use sapie_core::state::{self, GameRecord, LauncherState};
+use serde_json::{json, Value};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::Path;
+
+pub fn load_state() -> Result<LauncherState, String> {
+    let platform = SystemPlatform;
+    state::load(&platform).map_err(|error| error.to_string())
+}
+
+pub fn sign_in(server: &str, username: &str, password: &str) -> Result<LauncherState, String> {
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    let session = auth::login(server, username, password, platform.keychain())
+        .map_err(|error| error.to_string())?;
+    current.server = Some(session.server);
+    current.username = Some(username.trim().to_owned());
+    current.steam_id = Some(session.steam_id);
+    current.persona_name = Some(session.persona_name);
+    current.token_expires_at = Some(session.expires_at);
+    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    Ok(current)
+}
+
+pub fn sign_out() -> Result<(LauncherState, String), String> {
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    let revoke_error = auth::revoke_token(current.server.as_deref(), platform.keychain()).err();
+    if revoke_error.is_some() {
+        // Revoke may fail before clearing the keychain; always clear the local copy.
+        platform.keychain().clear().map_err(|error| error.to_string())?;
+    }
+    current.username = None;
+    current.steam_id = None;
+    current.persona_name = None;
+    current.token_expires_at = None;
+    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    let message = match revoke_error {
+        Some(error) => format!("Local session cleared. Server revocation could not be confirmed: {error}"),
+        None => "Session revoked and local token cleared.".to_owned(),
+    };
+    Ok((current, message))
+}
+
+pub fn inspect_game(executable: &str) -> Result<Value, String> {
+    let result = game::detect(executable, None).map_err(|error| error.to_string())?;
+    serde_json::to_value(result).map_err(|error| error.to_string())
+}
+
+pub fn add_game(executable: &str, appid: u32) -> Result<LauncherState, String> {
+    if appid == 0 {
+        return Err("Enter the game's real Steam App ID before adding it.".to_owned());
+    }
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    let server = current.server.clone().ok_or_else(|| {
+        "Sign in to your SAPIE server before installing a game.".to_owned()
+    })?;
+    let session = platform.keychain().get().map_err(|error| error.to_string())?;
+    if session.as_deref().unwrap_or_default().is_empty() {
+        return Err("Sign in again before installing a game.".to_owned());
+    }
+
+    let detected = game::detect(executable, None).map_err(|error| error.to_string())?;
+    let mut record = GameRecord::new(&detected.exe_path);
+    record.arch = detected.arch;
+    record.era = detected.era;
+    record.interfaces = detected.interfaces;
+    record.original_library = detected.original_library;
+    let path = record.exe_path.clone();
+
+    let installed = game::install(&path, None, Some(&record), None)
+        .map_err(|error| error.to_string())?;
+    record.arch = installed.arch;
+    record.era = installed.era;
+    record.interfaces = installed.interfaces;
+    record.original_library = installed.original_library;
+    record.library = Some(installed.library);
+
+    match game::configure(&path, appid, &server, None) {
+        Ok(_) => {
+            record.appid = Some(appid);
+            record.configured = true;
+            current.games.insert(path, record);
+            state::save(&platform, &current).map_err(|error| error.to_string())?;
+            Ok(current)
+        }
+        Err(error) => {
+            let _ = game::restore(&path, Some(&record), None);
+            Err(error.to_string())
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum GameCommand {
+    Play,
+    Repair,
+    Restore,
+    Remove,
+    Favorite(bool),
+    SaveOptions {
+        arguments: Vec<String>,
+        preload: Option<String>,
+    },
+}
+
+pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherState, String), String> {
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    let mut record = current
+        .games
+        .get(executable)
+        .cloned()
+        .ok_or_else(|| "This game is no longer in the library.".to_owned())?;
+
+    let message = match command {
+        GameCommand::Play => {
+            let token = platform
+                .keychain()
+                .get()
+                .map_err(|error| error.to_string())?
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Sign in before launching this game.".to_owned())?;
+            let pid = game::launch(executable, &record, &token, &platform)
+                .map_err(|error| error.to_string())?;
+            record.last_played = Some(auth::now_secs());
+            format!("Game process started (PID {pid}).")
+        }
+        GameCommand::Repair => {
+            if !record.configured {
+                return Err("Add and configure this game before repairing it.".to_owned());
+            }
+            let server = current.server.clone().ok_or_else(|| {
+                "No SAPIE server is saved. Sign in and try again.".to_owned()
+            })?;
+            let appid = record.appid.filter(|value| *value != 0).ok_or_else(|| {
+                "This game has no saved App ID. Edit the game record before repairing it.".to_owned()
+            })?;
+            let installed = game::install(executable, None, Some(&record), None)
+                .map_err(|error| error.to_string())?;
+            record.arch = installed.arch;
+            record.era = installed.era;
+            record.interfaces = installed.interfaces;
+            record.original_library = installed.original_library;
+            record.library = Some(installed.library);
+            if let Err(error) = game::configure(executable, appid, &server, None) {
+                let rollback = game::restore(executable, Some(&record), None);
+                return Err(match rollback {
+                    Ok(_) => format!("Repair configuration failed and the original library was restored: {error}"),
+                    Err(rollback_error) => format!("Repair configuration failed: {error}. Automatic restoration also failed: {rollback_error}"),
+                });
+            }
+            "SAPIE library repaired and game configuration refreshed.".to_owned()
+        }
+        GameCommand::Restore => {
+            game::restore(executable, Some(&record), None)
+                .map_err(|error| error.to_string())?;
+            record.library = None;
+            record.configured = false;
+            "Original Steam library restored.".to_owned()
+        }
+        GameCommand::Remove => {
+            match game::restore(executable, Some(&record), None) {
+                Ok(_) => {}
+                Err(error) if error.kind == ErrorKind::NotFound => {
+                    game::remove_library(executable, &record)
+                        .map_err(|remove_error| remove_error.to_string())?;
+                }
+                Err(error) => return Err(error.to_string()),
+            }
+            current.games.remove(executable);
+            state::save(&platform, &current).map_err(|error| error.to_string())?;
+            return Ok((current, "Game removed from the library.".to_owned()));
+        }
+        GameCommand::Favorite(value) => {
+            record.favorite = value;
+            if value {
+                "Added to favorites.".to_owned()
+            } else {
+                "Removed from favorites.".to_owned()
+            }
+        }
+        GameCommand::SaveOptions { arguments, preload } => {
+            record.launch_args = arguments;
+            record.ld_preload = preload.filter(|value| !value.trim().is_empty());
+            "Launch options saved.".to_owned()
+        }
+    };
+
+    current.games.insert(executable.to_owned(), record);
+    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    Ok((current, message))
+}
+
+pub fn api_fetch(path: &str) -> Result<Value, String> {
+    api_request("GET", path, None)
+}
+
+pub fn api_action(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    api_request(method, path, body)
+}
+
+fn api_request(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let current = state::load(&platform).map_err(|error| error.to_string())?;
+    let server = current.server.as_deref().ok_or_else(|| {
+        "Sign in to your SAPIE server to use this feature.".to_owned()
+    })?;
+    let body = body
+        .map(|value| serde_json::to_string(&value).map_err(|error| error.to_string()))
+        .transpose()?;
+    let response = auth::server_request(
+        server,
+        method,
+        path,
+        body.as_deref(),
+        platform.keychain(),
+    )
+    .map_err(|error| error.to_string())?;
+    serde_json::from_str(&response).map_err(|error| {
+        format!("The server returned data the launcher could not read: {error}")
+    })
+}
+
+pub fn save_preferences(channel: &str, reduced_motion: bool) -> Result<LauncherState, String> {
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    current.preferences.insert("update_channel".into(), channel.into());
+    current.preferences.insert("reduced_motion".into(), reduced_motion.to_string());
+    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    Ok(current)
+}
+
+pub fn check_updates(channel: &str) -> Result<Option<String>, String> {
+    let platform = SystemPlatform;
+    platform
+        .updater()
+        .latest_version(channel)
+        .map_err(|error| error.to_string())
+}
+
+pub fn data_folder() -> Result<String, String> {
+    let platform = SystemPlatform;
+    platform
+        .paths()
+        .data_dir()
+        .map(|path| path.display().to_string())
+        .map_err(|error| error.to_string())
+}
+
+pub fn append_log(message: &str) {
+    let Ok(folder) = data_folder() else {
+        return;
+    };
+    let logs = Path::new(&folder).join("logs");
+    if fs::create_dir_all(&logs).is_err() {
+        return;
+    }
+    let path = logs.join("sapie-launcher.log");
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let safe_message = message.replace(['\r', '\n'], " ");
+        let _ = writeln!(file, "{timestamp} {safe_message}");
+    }
+}
+
+pub fn read_log() -> String {
+    let Ok(folder) = data_folder() else {
+        return String::new();
+    };
+    fs::read_to_string(Path::new(&folder).join("logs/sapie-launcher.log"))
+        .unwrap_or_default()
+}
+
+pub fn own_stats_path(steam_id: u64) -> String {
+    format!("/users/{steam_id}/stats")
+}
+
+pub fn request_body_username(username: &str) -> Value {
+    json!({ "username": username })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stats_route_uses_the_authenticated_account_id() {
+        assert_eq!(own_stats_path(76561197960265729), "/users/76561197960265729/stats");
+    }
+
+    #[test]
+    fn friend_request_body_contains_only_the_username() {
+        assert_eq!(request_body_username("alice"), json!({"username":"alice"}));
+    }
+
+    #[test]
+    fn appid_zero_is_rejected_before_any_game_files_are_changed() {
+        let result = add_game("/this/path/does/not/exist.exe", 0);
+        assert_eq!(result.unwrap_err(), "Enter the game's real Steam App ID before adding it.");
+    }
+}

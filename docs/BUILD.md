@@ -9,14 +9,12 @@ not part of the matrix.
 ## Packages
 
 ```bash
-# official repos
+# Client, server and web build prerequisites
 sudo pacman -S --needed \
-  base-devel cmake ninja git go python \
-  protobuf \
-  mingw-w64-gcc \
-  aarch64-linux-gnu-gcc \
-  lib32-glibc lib32-gcc-libs \
-  rust nodejs npm libxkbcommon libwayland libx11 libxi libxrandr mesa
+  base-devel cmake ninja git go python protobuf \
+  mingw-w64-gcc aarch64-linux-gnu-gcc \
+  lib32-glibc lib32-gcc-libs rust nodejs npm \
+  dbus glib2 libdbusmenu-glib libxkbcommon wayland libx11 libxcb libxi libxrandr mesa
 
 # AUR (yay/paru): cross-built protobuf for Windows targets
 yay -S mingw-w64-protobuf
@@ -27,12 +25,11 @@ yay -S mingw-w64-protobuf
 - `lib32-*` may require uncommenting `[multilib]` in `/etc/pacman.conf`.
 - Host `protoc` comes from `protobuf`. Protobuf 36 requires C++17; the client
   CMake uses C++17.
-- CI uses an `archlinux` container with the same list. The launcher is a Tauri v2 app and its
-  `Cargo.lock` pulls `webkit2gtk`. The release workflow (`.github/workflows/build.yml`) installs
-  `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev` and `librsvg2-dev` alongside the
-  X11/Wayland/GL dev libs on Linux native runners (`windows-latest`, `ubuntu-24.04`,
-  `ubuntu-24.04-arm`). The pull-request workflow (`.github/workflows/ci.yml`) installs only the
-  narrower X11/Wayland/GL set; see `dev_notes.md` for the unverified gap.
+- CI uses an `archlinux` container for the ten client builds. The Rust core is tested separately
+  from the native desktop app. The desktop app uses `eframe/egui` and `rfd`; it has no Qt, QML,
+  Tauri, React or WebView dependency. The native build requires Rust 1.95 or newer. Linux CI installs
+  the X11/Wayland/OpenGL and D-Bus development packages used by eframe and the XDG desktop portal.
+  No WebKitGTK or Qt runtime is needed by the desktop launcher.
 
 ## Cross protobuf-lite (required)
 
@@ -134,21 +131,59 @@ the host `libprotobuf-lite.so` by design.
   excluded from the matrix, so it is not needed.
 - LGPLv3 headers in all vendored files are unchanged.
 
-## Native launcher
+## Native Rust launcher
 
-`client/src-tauri/` is a Tauri v2 app. The Rust shell is in `src/` and the bundled React UI is in
-`ui/`. The directory keeps its historical name; no egui source remains. The binary is
-`sapie-launcher` (`sapie-launcher.exe` on Windows), and Windows builds set
-`windows_subsystem = "windows"`.
+The desktop app is a standalone Rust workspace in `launcher/native`. It links the existing
+`sapie-core` library directly. It is not a Qt, QML, C++, Tauri, React or WebView application.
 
-```sh
-cd client/src-tauri && cargo build --release
-cd client/src-tauri/ui && npm ci && npm run build
+### Linux development packages
+
+On Ubuntu 24.04, install the windowing, OpenGL and XDG portal development libraries:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y build-essential pkg-config libdbus-1-dev libglib2.0-dev \
+  libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+  libx11-dev libx11-xcb-dev libxcb1-dev libxcb-randr0-dev \
+  libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
+  libxcb-xkb-dev libxcb-cursor-dev libxi-dev libxrandr-dev \
+  libxcursor-dev libxinerama-dev libegl1-mesa-dev libgl1-mesa-dev
 ```
 
-The shell bundle is loaded from `ui/dist` with a locked CSP and no remote URLs, relative to
-`client/src-tauri`. On Linux the release build needs the webkit2gtk and X11/Wayland/GL development
-packages listed above. No cross-compiled Windows launcher has been executed locally.
+The Linux file picker uses the XDG desktop portal. On Windows, install the Rust stable toolchain and
+Visual Studio 2022 C++ Build Tools with the MSVC x64 toolchain. The Windows GitHub runner already
+provides those tools.
+
+### Build and test
+
+```bash
+# Existing core and its C ABI tests
+cd launcher
+cargo test
+cargo clippy --all-targets -- -D warnings
+
+# Rust-native desktop app
+cd native
+cargo check
+cargo test
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cargo build --release
+```
+
+The standalone app's executable is written to `launcher/native/target/release/sapie-launcher`
+(or `sapie-launcher.exe` on Windows). The frontend embeds Manrope and IBM Plex Mono from
+`launcher/native/assets/fonts`, including their OFL license texts. No remote font or Qt runtime is required.
+
+### Game library resources
+
+The Rust core searches for the matching SAPIE game library beside the launcher in
+`steam_api/<os>-<era>-<arch>/` and `resources/steam_api/<os>-<era>-<arch>/`. Release jobs stage
+the client DLL/SO artifacts under `resources/steam_api`; a local build must copy the relevant client
+matrix output into that layout before the Add Game operation can install SAPIE into a game folder.
+
+Example directory names are `windows-legacy-x86`, `windows-modern-x64`,
+`linux-legacy-x64` and `linux-modern-arm64`. Do not commit generated DLL/SO files.
 
 ## Web UI build
 
@@ -157,103 +192,38 @@ cd web && npm ci && npm run build   # tsc --noEmit + vite build -> web/dist
 ```
 
 The server hosts `web/dist` with `--ui-dir` (default `./web/dist`) on `--ui-listen`
-(default `0.0.0.0:8081`). No browser click-through has been done locally.
+(default `0.0.0.0:8081`).
 
 ## CI and releases
 
 `.github/workflows/ci.yml` runs on pushes to `dev-client`, pull requests to `dev-client` and
-`main-client`, and manual dispatch. It runs proto sync, tracked-build-product checks, the 10-target
-client matrix, server tests, launcher Rust checks and build, launcher UI and web builds and tests,
-and the dependency audits.
+`main-client`, and manual dispatch. It builds the client matrix, tests the server and Rust core,
+builds and tests the Rust-native launcher on Windows and Linux, builds the web UI and runs the
+dependency audits. The native launcher job uploads the built executable as CI evidence.
 
-`.github/workflows/build.yml` runs only on pushed tags matching plain numeric `0.*`. It stamps the
-tag version into `Cargo.toml`, `tauri.conf.json` and both `package.json` files, builds the client,
-server and launcher targets, builds `web/dist`, assembles the release archives, creates the GitHub
-Release and pushes the server container. `tools/release-bundle.sh` copies `web/dist` to the archive
-root as `web/dist`, so `--ui-dir ./web/dist` works from an unpacked bundle. Tag `0.4` run
-44882984036 passed and attached NSIS, MSI and AppImage installers. The installers were not executed.
+`.github/workflows/build.yml` is the tag-triggered release workflow. Its native launcher jobs
+produce portable Windows x64, Linux x64 and Linux arm64 archives containing the launcher binary and
+the matching game library resources. The previous Qt-based MSI, NSIS, AppImage, deb and Flatpak
+packaging jobs are retired; no claim is made that those installer formats are currently produced.
+The server bundles and signed update manifests retain their existing release path.
 
-### 0.5 release inputs
+The release workflow uses `tools/release-bundle.sh` to gather launcher, game-client, server and web
+artifacts. The update signing key remains the `SAPIE_UPDATE_SIGNING_KEY` repository secret. Verify a
+manifest with:
 
-`tools/release-bundle.sh` takes `<tag> <artifacts-dir> <output-dir>`. It expects
-these artifact directories from the packaging jobs:
-
-- `launcher-windows-x64`, `launcher-linux-x64`, `launcher-linux-arm64`: the
-  packaged launcher payload for each OS. The script copies the directory tree to
-  `launcher/` inside the archive.
-- `client-<target>-<era>` for the existing five targets and two eras: the ten
-  `steam_api` variants.
-- `web-dist`: the built SPA.
-- `server-windows-amd64`, `server-windows-arm64`, `server-linux-amd64`,
-  `server-linux-arm64`: plain files or same-named artifact directories.
-
-It writes one `sapie-server-<tag>-<os>-<arch>.<ext>` archive per OS and arch, a
-`sapie-server-<tag>-container.tar.gz` with the Dockerfile, compose file, all four
-server binaries and `web/dist`, six SPDX SBOMs in `SBOM-<tag>-<family>.spdx.json`,
-`THIRD_PARTY_NOTICES.md`, `SHA256SUMS`,
-`update-signing-public.pem`, and signed `update-stable.json` and
-`update-beta.json` with `.sig` files. The manifests pin the exact tag, version,
-per-artifact SHA-256, checksum-file SHA-256 and optional previous version. Verify
-one with:
-
-```sh
+```bash
 python3 tools/update-manifest.py verify \
   --manifest update-stable.json --public-key update-signing-public.pem \
   --channel stable --version 0.5.0
 ```
 
-The signing key is the `SAPIE_UPDATE_SIGNING_KEY` repository secret. It can be
-an inline PEM key or a path to one. The public trust root is
-`tools/update-signing-public.pem` and ships in every bundle. Signing is a release
-gate: the bundle step fails if the key is missing or a manifest does not verify.
-Rollback stays manual. Download the previous signed release and reinstall it.
+## Known gaps and build notes
 
-`compose.yaml` publishes the web UI on 8081 and keeps the admin API bound to
-loopback inside the container. It declares the same healthcheck as the
-Dockerfile. The admin port is not published.
-
-### 0.5 packaging jobs
-
-Two tag-triggered jobs in `build.yml` build the Qt launchers from `launcher/`:
-
-- `launcher-windows-qt` uses Qt 6.8 MSVC, `windeployqt`, NSIS, MSI and a portable
-  zip through `launcher/windows/packaging/build-package.ps1`. It uploads
-  `launcher-windows-x64` for the release bundle and `installer-windows-qt` for
-  the GitHub Release, with `SHA256SUMS.txt`, SPDX SBOMs and a signed stable
-  update manifest.
-- `launcher-linux-qt` runs on x64 and arm64 runners with Qt 6.8, then calls
-  `launcher/linux/packaging/build-package.sh` for AppImage, deb and Flatpak. It
-  uploads `launcher-linux-x64` and `launcher-linux-arm64` payloads plus
-  `installer-linux-qt-<arch>` with `SHA256SUMS.txt` and SPDX SBOMs. Flatpak is
-  built only when the `org.kde` 6.8 runtime and SDK are installed in the runner's
-  user Flatpak installation; otherwise the step reports `Flatpak NOT VERIFIED`
-  and the release still ships the AppImage and deb.
-
-Repository secrets used by these jobs:
-
-- `SAPIE_SIGNING_THUMBPRINT`: the Authenticode certificate thumbprint for
-  `launcher/windows/signing/sign.ps1`. The certificate itself is not in the repo.
-- `SAPIE_UPDATE_PUBLIC_KEY`: the update manifest public key, as inline PEM or a
-  path. The checked-in `tools/update-signing-public.pem` is the trust root in
-  release bundles.
-- `SAPIE_UPDATE_SIGNING_KEY`: the signing key for the final release manifests,
-  already used by the release job.
-
-No value for these secrets is stored in the tree. Windows runner, MSVC, signing secrets and the
-Flatpak SDK were not available locally, so those jobs are NOT VERIFIED here. linuxdeploy and
-appimagetool were fetched to a temporary directory for a local AppImage content check; the shipped
-AppImage comes from CI.
-
-The 0.1 release is published and frozen at tag `0.1` (`62007f5`) at
-https://github.com/2kfi/SAPIE/releases/tag/0.1 with the assets
-`SAPIE-0.1-linux-x64.tar.gz`, `SAPIE-0.1-linux-arm64.tar.gz` and `SAPIE-0.1-windows-x64.zip`.
-Its assets and GHCR image are unchanged. Container tags are
-`ghcr.io/2kfi/sapie-server:<tag>` and `ghcr.io/2kfi/sapie-server:latest`
-(for 0.1, `ghcr.io/2kfi/sapie-server:0.1`). 0.2 is tagged `0.2` and published at
-https://github.com/2kfi/SAPIE/releases/tag/0.2, with images
-`ghcr.io/2kfi/sapie-server:0.2` and `ghcr.io/2kfi/sapie-server:latest`. Tag `0.3` exists on a
-docs-only commit on `dev-client`; no asset claim is made here. Tag `0.4` does not exist. 0.1 remains
-frozen at `62007f5`; G0 is deferred to the user.
-
-`ci.yml` accepts manual dispatch (`workflow_dispatch --ref <branch>`). `build.yml` has no manual
-dispatch trigger; only a pushed `0.*` tag starts it. No such run has been confirmed in this tree.
+- The native launcher build is verified by the cross-platform CI matrix, not by this development
+  container. Local manual Windows and Linux GUI click-through still needs to be recorded.
+- Portable launcher archives are not signed or wrapped in platform installers. Authenticode,
+  AppImage, deb, Flatpak, MSI and NSIS packaging are future packaging work.
+- Linux x64 and arm64 need their corresponding game-library artifacts staged at the documented
+  resource paths. No binary game-library artifacts are stored in Git.
+- Cross protobuf-lite remains a prerequisite for the ten-target client matrix. The toolchain and
+  interface-era requirements are documented above.

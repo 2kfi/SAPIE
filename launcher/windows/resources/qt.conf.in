@@ -1,5 +1,0 @@
-[Paths]
-Prefix = .
-Plugins = plugins
-Qml2Imports = qml
-Imports = qml

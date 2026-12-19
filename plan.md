@@ -1411,6 +1411,49 @@ two palettes or two font sets.
 - The Rust core stays under the repository licence. Qt stays a separate, replaceable shared
   library.
 
+
+#### 13.4.7 Architectural amendment: Rust-native desktop GUI
+
+This amendment supersedes the Qt Quick and C++ GUI decisions in 13.4.1 through 13.4.6. The product
+requirement has changed: the desktop launcher is a genuinely Rust-native application, not a C++/Qt
+frontend over Rust.
+
+- **GUI framework:** use stable `egui/eframe` for the shared Windows/Linux desktop UI. Keep the
+  rendering and interaction code in Rust. Do not use Qt, QML, C++, Tauri, React, WebView2, WebKitGTK
+  or any embedded browser in the desktop executable.
+- **Core boundary:** `launcher/native` depends directly on `launcher/core` as a Rust library.
+  The existing core remains the authority for game detection, installation, repair, restoration,
+  process launch, persistent state, update checks and credential storage. The versioned C ABI may
+  remain for external consumers but is not the GUI transport.
+- **Platform services:** use the core's `SystemPlatform` for paths, keychain, ACL, process and
+  updater operations. Use `rfd` for native file selection, with the XDG portal backend on Linux.
+  Use platform-native file-manager launch for opening the data and game folders.
+- **App structure:** `launcher/native/src/main.rs` owns the native window and single-instance
+  guard; `app.rs` owns egui presentation and UI state; `service.rs` is the background task boundary
+  that calls the core and authenticated user API. Do not duplicate core game logic in the UI.
+- **Identity:** preserve `design/identity.md` and `design/tokens.css` exactly as canonical sources:
+  dark low-glare surfaces, flat panels, quiet violet accent, semantic status colours, Manrope and IBM
+  Plex Mono, existing spacing and radius scales. Embed font files locally. Do not add gradients,
+  glass, glow or decorative animation.
+- **Functionality:** expose only implemented actions. The library is built from persisted game
+  records; game details use the actual executable and backup paths. Add Game inspects the executable
+  and requires the real App ID. Play, repair, restore and remove call existing core operations.
+  Friends, requests, blocked accounts, lobbies and account activity use authenticated server API
+  responses. Empty, loading, failure, offline and missing-game states are distinct.
+- **Accessibility and layout:** support keyboard focus order, screen-reader integration through
+  AccessKit, resizable windows with an 860×560 minimum, native DPI scaling and no non-essential
+  motion. Keep the desktop layout dense and desktop-first.
+- **Build and verification:** test the core and the native app independently. CI must build, test,
+  format-check and lint the app on both Windows and Linux. Keep actual build evidence and limitations
+  in the PR. Do not claim a platform installer or native integration that is not in the build.
+- **Migration:** remove the Qt build target, C++ GUI bridge, QML UI and Qt-specific CI gates.
+  Preserve the Go server, LAN web frontend, protocol, protobuf, game DLL/SO matrix and Rust core.
+  Do not leave a second, dead Qt launcher path in the active build instructions.
+
+The Rust-native launcher uses a portable executable package for this migration. Tray integration,
+deep-link registration, taskbar/jump-list integration and native installer formats are separate
+follow-up work and must not appear as live UI controls until implemented and tested.
+
 ### 13.5 What to add in 0.5
 
 #### 13.5.1 Must ship
