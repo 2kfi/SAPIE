@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Proto copies in sync
         run: bash tools/check-proto-sync.sh
+      - name: Rust UI palette matches canonical design tokens
+        run: python3 tools/gen-rust-ui-tokens.py --check
 
   no-tracked-build-products:
     runs-on: ubuntu-latest
@@ -45,7 +47,7 @@ jobs:
           while IFS= read -r file; do
             echo "ERROR: tracked path in generated directory: $file" >&2
             status=1
-          done < <(git ls-files -- out/ build/ web/dist/ third_party/ client/src-tauri/target/)
+          done < <(git ls-files -- out/ build/ web/dist/ third_party/ client/src-tauri/target/ launcher/native/target/)
           exit "$status"
 
   client:
@@ -111,7 +113,7 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
         run: cd server && go build -o ../out/server-${{ matrix.goos }}-${{ matrix.goarch }} ./cmd/sapie-server
 
-  launcher:
+  launcher-core:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -119,6 +121,9 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt, clippy
+      - name: Validate canonical UI tokens
+        if: runner.os == 'Linux'
+        run: python3 tools/gen-rust-ui-tokens.py --check
       - name: Native launcher dependencies
         run: |
           sudo apt-get update
@@ -133,47 +138,86 @@ jobs:
       - name: Cargo clippy
         run: cd launcher && cargo clippy --all-targets -- -D warnings
 
-  launcher-qt:
-    runs-on: ubuntu-24.04
+  launcher-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
-      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
-        with:
-          version: '6.8.3'
-          host: linux
-          target: desktop
-          arch: linux_gcc_64
-      - name: Install Qt build dependencies
+          components: rustfmt, clippy
+      - name: Install Linux native-window and portal dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libdbus-1-dev librsvg2-dev \
-            libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxrandr-dev \
-            libgl1-mesa-dev
-      - name: Configure and build Qt launcher
-        run: |
-          cmake -S launcher -B build/qt-ci -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          cmake --build build/qt-ci --parallel
-      - name: Qt launcher tests
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: ctest --test-dir build/qt-ci --output-on-failure
-
-  launcher-ui:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+          sudo apt-get install -y pkg-config libdbus-1-dev libglib2.0-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-randr0-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
+            libxcb-xkb-dev libxcb-cursor-dev libxi-dev libxrandr-dev \
+            libxcursor-dev libxinerama-dev libegl1-mesa-dev libgl1-mesa-dev
+      - name: Format native Rust sources
+        run: cargo fmt --manifest-path launcher/native/Cargo.toml
+      - name: Verify Rust formatting
+        run: cargo fmt --manifest-path launcher/native/Cargo.toml -- --check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
         with:
-          node-version: '20'
-      - name: Build launcher UI
-        run: cd client/src-tauri/ui && npm ci && npm run build
-      - name: Launcher UI tests
-        run: cd client/src-tauri/ui && npm test
+          name: sapie-rustfmt-${{ runner.os }}
+          path: launcher/native/src/
+          if-no-files-found: error
+      - name: Cargo check
+        run: cargo check --manifest-path launcher/native/Cargo.toml
+      - name: UI and service tests
+        run: cargo test --manifest-path launcher/native/Cargo.toml
+      - name: Cargo clippy
+        run: cargo clippy --manifest-path launcher/native/Cargo.toml --all-targets -- -D warnings
+      - name: Release build
+        run: cargo build --manifest-path launcher/native/Cargo.toml --release
+      - name: Capture real Rune UI states as PNG
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          snapshots="launcher/native/target/ui-snapshots"
+          mkdir -p "$snapshots"
+          app="launcher/native/target/release/sapie-launcher"
+          for scene in \
+            signed-out \
+            library-empty \
+            game-details \
+            add-game \
+            friends \
+            requests \
+            blocked \
+            lobbies \
+            activity \
+            settings \
+            about \
+            logs; do
+            "$app" --snap "$snapshots/$scene.png" --scene "$scene"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: runner.os == 'Linux'
+        with:
+          name: sapie-rune-ui-pngs
+          path: launcher/native/target/ui-snapshots/*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: runner.os == 'Linux'
+        with:
+          name: sapie-native-launcher-linux-x64
+          path: launcher/native/target/release/sapie-launcher
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: runner.os == 'Windows'
+        with:
+          name: sapie-native-launcher-windows-x64
+          path: launcher/native/target/release/sapie-launcher.exe
+          if-no-files-found: error
 
   web:
     runs-on: ubuntu-latest
@@ -227,6 +271,8 @@ jobs:
         run: cd server && govulncheck ./...
       - name: Cargo vulnerabilities
         run: cd launcher && cargo audit
+      - name: Native launcher dependency audit
+        run: cd launcher/native && cargo generate-lockfile && cargo audit
       - name: npm vulnerabilities
         run: |
           set -euo pipefail

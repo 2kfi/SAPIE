@@ -1,0 +1,38 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod service;
+mod tokens;
+
+use fs2::FileExt;
+use sapie_core::platform::{Platform, SystemPlatform};
+use std::fs::{File, OpenOptions};
+use std::path::PathBuf;
+
+fn acquire_instance_lock() -> Result<File, String> {
+    let platform = SystemPlatform;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let lock_path: PathBuf = data_dir.join("launcher-instance.lock");
+    let file = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(lock_path)
+        .map_err(|error| format!("Could not open the launcher lock: {error}"))?;
+    file.try_lock_exclusive()
+        .map_err(|_| "SAPIE is already running for this user.".to_owned())?;
+    Ok(file)
+}
+
+fn main() {
+    let _instance_lock = match acquire_instance_lock() {
+        Ok(lock) => lock,
+        Err(message) => {
+            eprintln!("{message}");
+            return;
+        }
+    };
+
+    rune::run(app::spec());
+}

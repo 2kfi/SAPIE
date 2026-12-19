@@ -84,8 +84,12 @@ Use a restrained dark palette. Avoid pure black backgrounds and overly bright ne
 
 Use a modern, neutral sans-serif UI font. Prefer the platform's native UI font stack unless the project already includes a suitable font.
 
-Suggested stack:
-`Inter, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
+Canonical stack:
+`Manrope, "Segoe UI", system-ui, -apple-system, sans-serif`
+
+Use the bundled Manrope TTF for the native Rust launcher and IBM Plex Mono for machine values.
+Do not introduce a different desktop font system; `design/identity.md` and `design/tokens.css`
+are authoritative.
 
 ### Typography scale
 - Page title: **20–24 px**, semibold.
@@ -461,3 +465,20 @@ When implementing UI:
 10. Avoid broad rewrites when a targeted UI change is sufficient.
 
 The final result should feel like a **quiet, polished PC game launcher**: content-heavy, dark, compact, game-art-first, and easy to navigate.
+
+
+## Native Rust desktop implementation
+
+The desktop launcher is implemented in Rust with Rune under `launcher/native`. It links
+`launcher/core` directly and uses the platform file picker through `rfd`. Rune owns the native
+window, layout, input, accessibility tree, image loading and headless PNG capture. It is not a Qt,
+QML, Tauri, React or WebView application. The Rust UI palette is generated from
+`design/tokens.css` by `tools/gen-rust-ui-tokens.py`; do not hand-edit generated colour values.
+Use bundled Manrope for interface text and IBM Plex Mono for paths, IDs and other machine values.
+
+The launcher keeps the existing dark, low-glare instrument-panel style. Do not add invented cover
+art, sample friends, placeholder statistics, unsupported navigation or non-functional buttons.
+Missing game artwork uses the deterministic monogram treatment described in
+`design/identity.md`. Rune semantic roles and keyboard focus, native DPI scaling, window resizing, clear busy/error/offline
+states and reduced-motion behavior are required for every new surface. Use Rune's `--snap` mode to
+capture real UI scenes as PNGs in CI; do not replace a running UI with mockups.

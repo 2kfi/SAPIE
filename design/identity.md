@@ -68,13 +68,13 @@ as a warning status only, after a separate decision.
 | --- | --- |
 | UI face: Manrope, with the platform stack as fallback. | It is compact in dense rows and already in the product. |
 | Machine face: IBM Plex Mono for paths, appids, SteamIDs, lobby IDs and logs. | Fixed width helps people compare values visually. |
-| No remote font import. TTF or OTF in the Qt resource file, woff2 in the web build. | Both apps must render the intended face on a clean machine. |
+| No remote font import. TTF or OTF embedded in the native Rust app; web fonts are bundled locally. | Both apps must render the intended face on a clean machine. |
 | Scale: 12, 13, 14, 16, 20, 24. | Six close steps separate metadata from titles without marketing sizes. |
 | Page titles 20 to 24, card titles 13 to 14, metadata 11 to 12. | The range matches a desktop library rather than a landing page. |
 | Weights 400, 500, 600, 700. No 800 or 900. | Heavy weights break the quiet tone in dense rows. |
 
-Qt cannot load woff2, so the Qt bundle carries TTF or OTF. That is a packaging constraint, not a
-second type system.
+The Rust desktop app embeds TTF assets with `include_bytes!`, while the web UI bundles its own
+webfont asset. This is a packaging constraint, not a second type system.
 
 ## Voice
 
