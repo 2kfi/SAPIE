@@ -2107,16 +2107,16 @@ fn monogram_svg(appid: Option<u32>) -> Option<String> {
     let accent = "#C5A4FF";
     let motif = match spec.motif {
         0 => format!(
-            r#"<circle cx="32" cy="30" r="16" fill="{accent}"/><rect x="42" y="42" width="12" height="12" fill="{shade}"/>"#
+            r#"<circle cx="32" cy="30" r="16" fill="{accent}"/><rect x="42" y="42" width="12" height="12" rx="2" fill="{shade}"/>"#
         ),
         1 => format!(
-            r#"<rect x="14" y="14" width="12" height="36" fill="{accent}"/><circle cx="40" cy="32" r="12" fill="{accent}"/>"#
+            r#"<rect x="14" y="14" width="12" height="36" rx="2" fill="{accent}"/><circle cx="40" cy="32" r="12" fill="{accent}"/>"#
         ),
         2 => format!(
             r#"<circle cx="32" cy="32" r="17" fill="none" stroke="{accent}" stroke-width="6"/><circle cx="32" cy="32" r="5" fill="{shade}"/>"#
         ),
         _ => format!(
-            r#"<polygon points="22,16 46,32 22,48" fill="{accent}"/><circle cx="44" cy="48" r="5" fill="{shade}"/>"#
+            r#"<path d="M22 16 L46 32 L22 48 Z" fill="{accent}"/><circle cx="44" cy="48" r="5" fill="{shade}"/>"#
         ),
     };
     Some(format!(

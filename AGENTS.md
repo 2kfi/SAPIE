@@ -25,7 +25,7 @@ This file is the entry point for coding agents. Read it before changing code. Fo
 | `proto/` | `net.proto` (vendored) and `sapie.proto` (envelope). Copies in `client/dll` must stay in sync. |
 | `tools/` | Harness, protobuf build, release bundling, proto sync check. |
 | `docs/` | Protocol, API, security, build, quickstart, UI, contributing, changelog and verification evidence. |
-| `plan.md` | Decision log and milestone history. Section 12 is the 0.4 plan, section 13 the 0.5 plan plus the Rust-native GUI amendment in 13.4.7. |
+| `plan.md` | Decision log and milestone history. Section 12 is the 0.4 plan, section 13 the 0.5 plan plus the Rust-native GUI amendment in 13.4.8. |
 
 Branches: `dev-client` is the default and integration trunk. Release PRs go `dev-client` to
 `main-client`. Do not push directly to `main-client`.

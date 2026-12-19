@@ -31,6 +31,11 @@ TOKENS = {
 }
 
 
+def channel(value: int) -> str:
+    """Return a normalized f32 expression without triggering clippy::eq_op."""
+    return "1.0" if value == 255 else f"{value}.0 / 255.0"
+
+
 def generate() -> str:
     css = SOURCE.read_text(encoding="utf-8")
     colors: dict[str, str] = {}
@@ -54,9 +59,9 @@ def generate() -> str:
             [
                 f"pub(crate) fn {rust_name}() -> Color {{",
                 "    Color {",
-                f"        r: {red}.0 / 255.0,",
-                f"        g: {green}.0 / 255.0,",
-                f"        b: {blue}.0 / 255.0,",
+                f"        r: {channel(red)},",
+                f"        g: {channel(green)},",
+                f"        b: {channel(blue)},",
                 "        a: 1.0,",
                 "    }",
                 "}",
