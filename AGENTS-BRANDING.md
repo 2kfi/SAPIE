@@ -7,16 +7,21 @@ voice, motion and artwork rules. Also read `AGENTS-UI.md` for the application vi
 
 ## Current status
 
-G1 is **NOT PASSED**. The owner decisions recorded on 2026-12-19 are:
+G1 is **PASSED** by explicit owner sign-off on 2026-12-19. The owner approved the current Rune
+identity and confirmed that the corrected palette is acceptable. The reviewed Rune screenshots
+were captured by CI run
+[50522703764](https://github.com/2kfi/SAPIE/actions/runs/50522703764).
+
+Approved decisions:
 
 - Mark direction: candidate A, Nested.
 - Wordmark: Manrope at weight 700.
 - Missing-cover fallback: keep the deterministic AppID-derived geometric tile.
 - Muted text: `--text-muted` is `#969DA8`.
+- Rune palette: retain the corrected sRGB rendering and violet accent `#B18AF0`.
 
-These decisions settle the identity direction, but they do not approve the full Rune UI or sign off
-G1. The selected mark and current exports remain provisional until the rendered and interactive
-review criteria are satisfied.
+G1 closes the identity and visual-direction gate. It does not sign off the separate platform,
+release or core-functionality gates.
 
 ## Rules
 
