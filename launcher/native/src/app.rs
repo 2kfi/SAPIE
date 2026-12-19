@@ -482,10 +482,7 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page) {
     s.game_preload.clear();
     s.busy = false;
     s.busy_label.clear();
-    s.offline = matches!(
-        page,
-        Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies | Page::Activity
-    );
+    s.offline = false;
     s.preview_mode = true;
     s.error = None;
     s.notice = Some(PREVIEW_NOTICE.to_owned());
@@ -612,12 +609,12 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         ));
     }
     if let Some(notice) = &s.notice {
-        content.push(banner(
-            "notice-banner",
-            "Status",
-            notice,
-            tokens::success(),
-        ));
+        let (title, tone) = if s.preview_mode {
+            ("Preview only", tokens::info())
+        } else {
+            ("Status", tokens::success())
+        };
+        content.push(banner("notice-banner", title, notice, tone));
     }
     content.push(page_view(s));
     let body = col()
@@ -2298,7 +2295,7 @@ mod tests {
 
     #[test]
     fn every_page_has_a_headless_snapshot_scene() {
-        let scenes = [
+        let scenes: [(&str, fn(&mut SapieApp), Page); 12] = [
             ("signed-out", scene_signed_out, Page::SignIn),
             ("library-empty", scene_library_empty, Page::Library),
             ("game-details", scene_game_details, Page::Game),
