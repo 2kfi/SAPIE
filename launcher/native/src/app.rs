@@ -2295,8 +2295,8 @@ mod tests {
 
     #[test]
     fn every_page_has_a_headless_snapshot_scene() {
-        let scenes: [(&str, fn(&mut SapieApp), Page); 12] = [
-            ("signed-out", scene_signed_out, Page::SignIn),
+        let scenes = [
+            ("signed-out", scene_signed_out as fn(&mut SapieApp), Page::SignIn),
             ("library-empty", scene_library_empty, Page::Library),
             ("game-details", scene_game_details, Page::Game),
             ("add-game", scene_add_game, Page::AddGame),
