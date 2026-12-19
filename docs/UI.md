@@ -1,7 +1,7 @@
 # SAPIE UI
 
 SAPIE has two distinct UI surfaces: the LAN web application in `web/` (React 18, TypeScript and
-Vite) and the desktop launcher in `launcher/native/` (Rust, egui and eframe). The desktop app does
+Vite) and the desktop launcher in `launcher/native/` (Rust and Rune). The desktop app does
 not load `web/dist` and has no Qt, QML, Tauri, React, WebView2, WebKitGTK or embedded browser.
 The Go server hosts the web SPA on the LAN with `--ui-listen 0.0.0.0:8081` (default) from
 `--ui-dir ./web/dist`. Port 8081 proxies user API routes; admin paths stay on the loopback admin
@@ -46,7 +46,7 @@ the browser.
 ## Design tokens
 
 `design/tokens.css` and `design/identity.md` are canonical. The desktop UI maps their values into
-egui styles in `launcher/native/src/app.rs`. Manrope and IBM Plex Mono TTF files and their OFL
+Rune `Color` tokens in `launcher/native/src/tokens.rs`. Manrope and IBM Plex Mono TTF files and their OFL
 license notices are bundled under `launcher/native/assets/fonts`; no remote font is imported.
 
 | Role | Value |
@@ -65,7 +65,7 @@ license notices are bundled under `launcher/native/assets/fonts`; no remote font
 
 Type is Manrope for interface text and IBM Plex Mono for paths, app IDs, Steam IDs and log values.
 The font scale is 12/13/14/16/20/24, spacing is 4/8/12/16/20/24/32, and corner radii are 4/6px.
-The UI has no gradients, glow, glass effects or decorative motion.
+The UI has no gradients, glow, glass effects or decorative motion. Linux CI exports real `signed-out`, `library-empty`, and `about` scenes as PNG snapshots using Rune's headless `--snap` mode.
 
 ## Native Rust launcher
 
@@ -85,14 +85,13 @@ and its views; `service.rs` is the task boundary to the existing `sapie-core` cr
 | Lobbies | Server-backed lobby list and join only when the server marks it joinable |
 | Activity | Authenticated stat records, achievement totals, and real achievement rows |
 | Settings | Update channel, reduced-motion preference, account sign-out and data-folder access |
-| Logs / About | Local operation log, copy diagnostics and build/platform information |
+| Logs / About | Local operation log, local operation log and build/platform information |
 
 The launcher performs network and filesystem operations away from the UI thread. Loading, empty,
 error, offline and missing-executable states are distinct. When the server is unreachable, the cached
 local library remains available; server-backed actions report the failure rather than displaying
 sample content. The UI has a minimum window size of 860×560, supports resizing and uses native
-window scaling. Keyboard navigation follows egui's focus order. The `accesskit` feature is enabled
-for platform accessibility adapters. No non-essential animated transitions are used, so reduced
+window scaling. Keyboard navigation and semantic accessibility roles are provided by Rune's UI tree and native runtime. No non-essential animated transitions are used, so reduced
 motion is respected by default; the preference is persisted for future animated surfaces.
 
 ### Native platform and credential handling

@@ -18,7 +18,7 @@ This file is the entry point for coding agents. Read it before changing code. Fo
 | `client/dll/` | Goldberg fork, minimal edits. Game-side Steam API emulation. |
 | `client/sapie/` | New client transport, mirror and stats code. |
 | `client/src-tauri/` | 0.4 Tauri v2 shell in `src/`, React UI in `ui/`, kept as the prior artifact. The 0.5 launcher does not use it. |
-| `launcher/` | Shared Rust core in `core/`; native Rust/egui desktop launcher in `native/`. The desktop app links the core as a Rust library, not through the C ABI. |
+| `launcher/` | Shared Rust core in `core/`; native Rust/Rune desktop launcher in `native/`. The desktop app links the core as a Rust library, not through the C ABI. |
 | `web/` | React 18 + TypeScript + Vite SPA served by the Go server on the LAN. |
 | `design/` | `tokens.css` (single token source), `DESIGN.md` (launcher direction), `identity.md` (0.5, M22), fonts and icons. |
 | `AGENTS-UI.md` | 0.5 visual direction for the launchers and the web UI. Reference, not code. |
@@ -58,7 +58,7 @@ bash tools/check-proto-sync.sh
 docker compose up --build
 ```
 
-The native launcher needs stable Rust, eframe's Linux windowing/OpenGL development libraries and
+The native launcher needs stable Rust, Rune's Linux windowing/graphics development libraries and
 the XDG desktop portal libraries for native file selection. It does not need Qt, QML, Tauri,
 WebView2, WebKitGTK or CMake. See `docs/BUILD.md` for platform dependencies and CI targets.
 Python tooling always runs inside a virtual environment
@@ -270,13 +270,13 @@ is in `plan.md` section 12. This section is the summary, not the source of truth
 The live 0.5 plan is `plan.md` section 13: M22 to M30, four gates G1 to G4, the full change
 inventory and the release definition. This section is the summary, not the source of truth.
 
-0.5 gives SAPIE an identity and two platform builds. The 0.5 Qt frontend decision is superseded by the Rust-native GUI amendment in plan section 13.4.7.
+0.5 gives SAPIE an identity and two platform builds. The 0.5 Qt frontend decision is superseded by the Rust-native GUI amendment in plan section 13.4.8.
 
 - **Identity.** Name, mark, palette, type, voice and motion in `design/identity.md`. Quiet violet
   accent `#C5A4FF`, dark neutrals from `AGENTS-UI.md`, Manrope for UI, IBM Plex Mono for machine
   values. No glass, no ember brand accent, no fake art. The ember is retired as identity and may
   survive only as a warning status.
-- **Two platform builds, one core.** `launcher/native` is a Rust `eframe/egui` desktop app and
+- **Two platform builds, one core.** `launcher/native` is a Rust/Rune desktop app and
   links `launcher/core` directly as a Rust library. The C ABI remains available for non-GUI
   consumers; the GUI does not cross it.
 - **No Qt or webview.** The desktop launcher contains no Qt, QML, C++ GUI bridge, Tauri, React,
@@ -288,7 +288,7 @@ inventory and the release definition. This section is the summary, not the sourc
   ACL. The portable release archive contains the launcher executable and matching game DLLs.
 - **Linux:** Rust native window, XDG portal file picker, Secret Service credential storage, private
   game token file (`0600`) and LD_PRELOAD support. Portable archives are built for x64 and arm64.
-- **Licensing:** eframe/egui and rfd are Rust-native dependencies; their licenses and all transitive
+- **Licensing:** Rune and rfd are Rust-native dependencies; their licenses and all transitive
   notices must be included in release notices. No Qt runtime or Qt relink instructions are needed.
 - **Bundling:** launcher `sapie-launcher-<version>-<os>-<arch>-<kind>.<ext>`, server bundle and
   container `sapie-server-<tag>-<os>-<arch>.<ext>` / `sapie-server-<tag>-container.tar.gz`, signed
@@ -299,7 +299,7 @@ inventory and the release definition. This section is the summary, not the sourc
   user's sign-off. Do not start production UI before G1.
 
 `client/src-tauri` is retained only as historical 0.4 source. The current desktop executable lives in
-`launcher/native` and links the shared Rust core from `launcher/core`. See plan section 13.4.7 for
+`launcher/native` and links the shared Rust core from `launcher/core`. See plan section 13.4.8 for
 the explicit Qt-to-Rust GUI architecture amendment and `docs/BUILD.md` for the supported build path.
 
 # Definition of done

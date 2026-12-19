@@ -4,7 +4,6 @@ mod app;
 mod service;
 mod tokens;
 
-use eframe::egui;
 use fs2::FileExt;
 use sapie_core::platform::{Platform, SystemPlatform};
 use std::fs::{File, OpenOptions};
@@ -26,28 +25,14 @@ fn acquire_instance_lock() -> Result<File, String> {
     Ok(file)
 }
 
-fn main() -> eframe::Result {
-    let instance_lock = match acquire_instance_lock() {
+fn main() {
+    let _instance_lock = match acquire_instance_lock() {
         Ok(lock) => lock,
         Err(message) => {
             eprintln!("{message}");
-            return Ok(());
+            return;
         }
     };
 
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("SAPIE")
-            .with_inner_size([1240.0, 780.0])
-            .with_min_inner_size([860.0, 560.0]),
-        ..Default::default()
-    };
-
-    eframe::run_native(
-        "SAPIE",
-        options,
-        Box::new(move |creation_context| {
-            Ok(Box::new(app::SapieApp::new(creation_context, instance_lock)))
-        }),
-    )
+    rune::run(app::spec());
 }

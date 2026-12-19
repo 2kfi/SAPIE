@@ -1454,12 +1454,50 @@ The Rust-native launcher uses a portable executable package for this migration. 
 deep-link registration, taskbar/jump-list integration and native installer formats are separate
 follow-up work and must not appear as live UI controls until implemented and tested.
 
+
+#### 13.4.8 GUI framework amendment: Rune
+
+This amendment supersedes only the framework selection in 13.4.7. The launcher remains fully
+Rust-native, but the GUI toolkit is **Rune** from `anomalyco/rune`, pinned to a reviewed Git
+revision in `launcher/native/Cargo.toml`. Do not reintroduce egui/eframe as a second UI stack.
+
+- **Framework:** Rune owns the application spec, native window, retained element tree, layout,
+  text editing, keyboard/focus behavior, accessibility semantics, image cache and renderer. The
+  UI and state remain Rust; there is no webview, JavaScript bridge, QML or C++ UI layer.
+- **Core boundary:** keep `launcher/core` authoritative for detection, install, configure,
+  launch, repair, restore, persistence, keychain and platform-specific process/ACL behavior.
+  Keep `launcher/native/src/service.rs` as the narrow task boundary between Rune views and the
+  existing core/server operations. UI callbacks must not duplicate core behavior.
+- **Background work:** use Rune's `Latest` worker and the Rune poll hook for filesystem and
+  authenticated server operations. Do not block the UI event loop on network or game operations.
+  The password must remain in Rune's secure `SecretInput` / `SecretString` flow and must never
+  be copied into ordinary persistent state or logs.
+- **Images:** load the provisional identity SVG and deterministic App ID monograms through
+  Rune's `ImageCache`. Do not fabricate game covers or fetch third-party art. Keep
+  `design/identity.md` as the source for identity geometry and the monogram recipe.
+- **Visual evidence:** use Rune's headless `--snap <path.png> --scene <name>` path to render the
+  actual application into PNGs. CI captures at least signed-out, empty-library and About states
+  and uploads those PNG files as an artifact. PNG snapshots supplement, not replace, tests and
+  interactive platform testing.
+- **Palette and type:** `tools/gen-rust-ui-tokens.py` generates Rune `Color` values from
+  `design/tokens.css`. Manrope and IBM Plex Mono remain local embedded fonts. Do not fork the
+  colour values or substitute a new type system.
+- **Platform support:** continue building Windows and Linux from the same Rust application.
+  Keep the XDG portal native file chooser on Linux and the core's credential store and platform
+  path/process services. Do not claim tray, deep-link, installer or taskbar support without code
+  and platform verification.
+- **Verification:** both platform CI jobs must pass `cargo check`, tests, formatting, clippy and
+  release build. Linux also runs the Rune PNG scene captures. Keep screenshot artifacts and
+  build results linked from the PR; screenshots must come from the executable, not generated
+  mockups.
+
+
 ### 13.5 What to add in 0.5
 
 #### 13.5.1 Must ship
 
 - The identity system in 13.2 and the UI direction in 13.3.
-- Two launchers on the shared Rust core and Qt Quick UI in 13.4. No webview runtime on either OS.
+- Two platform builds on the shared Rust core and Rune UI in 13.4. No webview runtime on either OS.
 - Full friend management in both launchers, not only the web UI.
 - Library: covers, monograms, favorites, recent, playtime, search, filters, sort.
 - Game page with achievements, repair, restore and per-game settings.

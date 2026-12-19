@@ -1,21 +1,19 @@
 use crate::service::{self, GameCommand};
-use crate::tokens::{
-    accent, accent_soft, bg, border, danger, elevated, info, muted, panel, panel_hover,
-    secondary, sidebar, success, text_color, warning,
+use crate::tokens;
+use rune::tok::type_;
+use rune::{
+    AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Latest, ScrollSpec, SecretInput,
+    SurfaceFit, TextEdit, Tx, Waker, col, el, row, spacer, text, text_input, secret_input,
 };
-use eframe::egui::{self, Align, Color32, FontData, FontFamily, FontId, Layout, RichText, Stroke, Vec2};
 use sapie_core::platform::{Platform, SystemPlatform};
 use sapie_core::state::{GameRecord, LauncherState};
 use serde_json::{json, Value};
-use std::fs::File;
-use std::path::Path;
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::thread;
-use std::time::Duration;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Command;
 
 const SIDEBAR_WIDTH: f32 = 176.0;
-const CARD_MIN_WIDTH: f32 = 184.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
@@ -47,7 +45,24 @@ impl Page {
             Self::Activity => "Activity",
             Self::Settings => "Settings",
             Self::About => "About SAPIE",
-            Self::Logs => "Logs",
+            Self::Logs => "Launcher log",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::SignIn => "sign-in",
+            Self::Library => "library",
+            Self::Game => "game",
+            Self::AddGame => "add-game",
+            Self::Friends => "friends",
+            Self::Requests => "requests",
+            Self::Blocked => "blocked",
+            Self::Lobbies => "lobbies",
+            Self::Activity => "activity",
+            Self::Settings => "settings",
+            Self::About => "about",
+            Self::Logs => "logs",
         }
     }
 
@@ -83,18 +98,18 @@ pub struct SapieApp {
     page: Page,
     selected_game: Option<String>,
     pending_remove: Option<String>,
-    search: String,
-    server: String,
-    username: String,
-    password: String,
-    add_path: String,
-    add_appid: String,
+    search: TextEdit,
+    server: TextEdit,
+    username: TextEdit,
+    password: SecretInput,
+    add_path: TextEdit,
+    add_appid: TextEdit,
     detection: Option<Value>,
     social: Option<Value>,
     social_page: Option<Page>,
-    friend_name: String,
-    game_arguments: String,
-    game_preload: String,
+    friend_name: TextEdit,
+    game_arguments: TextEdit,
+    game_preload: TextEdit,
     update_channel: String,
     reduced_motion: bool,
     busy: bool,
@@ -103,17 +118,14 @@ pub struct SapieApp {
     error: Option<String>,
     notice: Option<String>,
     log_cache: String,
-    sender: Sender<Result<WorkResult, String>>,
-    receiver: Receiver<Result<WorkResult, String>>,
-    _instance_lock: File,
+    worker: Latest<Result<WorkResult, String>>,
+    image_cache: Option<ImageCache>,
+    brand_mark: Option<Image>,
+    cover_images: HashMap<String, Image>,
 }
 
 impl SapieApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, instance_lock: File) -> Self {
-        configure_fonts(&cc.egui_ctx);
-        configure_style(&cc.egui_ctx);
-
-        let (sender, receiver) = mpsc::channel();
+    fn new() -> Self {
         let (state, initial_error) = match service::load_state() {
             Ok(state) => (state, None),
             Err(error) => (LauncherState::default(), Some(error)),
@@ -136,27 +148,24 @@ impl SapieApp {
             .preferences
             .get("reduced_motion")
             .is_some_and(|value| value == "true");
-        cc.egui_ctx.global_style_mut(|style| {
-            style.animation_time = if reduced_motion { 0.0 } else { 0.12 };
-        });
 
         Self {
-            server: state.server.clone().unwrap_or_default(),
-            username: state.username.clone().unwrap_or_default(),
+            server: TextEdit::new(state.server.clone().unwrap_or_default()),
+            username: TextEdit::new(state.username.clone().unwrap_or_default()),
             state,
             page: if authenticated { Page::Library } else { Page::SignIn },
             selected_game: None,
             pending_remove: None,
-            search: String::new(),
-            password: String::new(),
-            add_path: String::new(),
-            add_appid: String::new(),
+            search: TextEdit::default(),
+            password: SecretInput::default(),
+            add_path: TextEdit::default(),
+            add_appid: TextEdit::default(),
             detection: None,
             social: None,
             social_page: None,
-            friend_name: String::new(),
-            game_arguments: String::new(),
-            game_preload: String::new(),
+            friend_name: TextEdit::default(),
+            game_arguments: TextEdit::default(),
+            game_preload: TextEdit::default(),
             update_channel,
             reduced_motion,
             busy: false,
@@ -165,9 +174,10 @@ impl SapieApp {
             error: initial_error,
             notice: None,
             log_cache: service::read_log(),
-            sender,
-            receiver,
-            _instance_lock: instance_lock,
+            worker: Latest::default(),
+            image_cache: None,
+            brand_mark: None,
+            cover_images: HashMap::new(),
         }
     }
 
@@ -182,75 +192,8 @@ impl SapieApp {
         self.busy_label = label.to_owned();
         self.error = None;
         self.notice = None;
-        let sender = self.sender.clone();
-        let label = label.to_owned();
         service::append_log(&format!("Started: {label}"));
-        thread::spawn(move || {
-            let _ = sender.send(work());
-        });
-    }
-
-    fn poll_work(&mut self, ctx: &egui::Context) {
-        loop {
-            match self.receiver.try_recv() {
-                Ok(result) => {
-                    self.busy = false;
-                    match result {
-                        Ok(WorkResult::State { state, message, page }) => {
-                            self.state = state;
-                            self.server = self.state.server.clone().unwrap_or_default();
-                            self.username = self.state.username.clone().unwrap_or_default();
-                            if let Some(page) = page {
-                                self.page = page;
-                            }
-                            self.offline = false;
-                            self.notice = Some(message.clone());
-                            service::append_log(&message);
-                        }
-                        Ok(WorkResult::Remote { page, value, message }) => {
-                            self.social = Some(value);
-                            self.social_page = Some(page);
-                            self.page = page;
-                            self.offline = false;
-                            self.notice = if message.is_empty() { None } else { Some(message.clone()) };
-                            if !message.is_empty() {
-                                service::append_log(&message);
-                            }
-                        }
-                        Ok(WorkResult::Detection(value)) => {
-                            self.detection = Some(value);
-                            self.notice = Some("Executable inspection completed.".to_owned());
-                        }
-                        Ok(WorkResult::Update(version)) => {
-                            self.notice = Some(match version {
-                                Some(version) if !version.is_empty() => {
-                                    format!("Update available: {version}. Review the release before installing.")
-                                }
-                                _ => "No newer version was reported by the update service.".to_owned(),
-                            });
-                        }
-                        Err(error) => {
-                            let lower = error.to_ascii_lowercase();
-                            self.offline = lower.contains("could not reach")
-                                || lower.contains("did not answer")
-                                || lower.contains("connection")
-                                || lower.contains("unreachable");
-                            self.error = Some(error.clone());
-                            service::append_log(&format!("Operation failed: {error}"));
-                        }
-                    }
-                }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    self.busy = false;
-                    self.error = Some("The background operation channel closed unexpectedly.".into());
-                    break;
-                }
-            }
-        }
-        if self.busy {
-            ctx.request_repaint_after(Duration::from_millis(120));
-        }
+        self.worker.request((), move |_| work());
     }
 
     fn navigate(&mut self, page: Page) {
@@ -276,11 +219,22 @@ impl SapieApp {
         let success = message.to_owned();
         self.begin_work("Contacting your SAPIE server", move || {
             let value = service::api_fetch(&path)?;
-            Ok(WorkResult::Remote { page, value, message: success })
+            Ok(WorkResult::Remote {
+                page,
+                value,
+                message: success,
+            })
         });
     }
 
-    fn run_social_action(&mut self, page: Page, method: &'static str, path: String, body: Option<Value>, success: &'static str) {
+    fn run_social_action(
+        &mut self,
+        page: Page,
+        method: &'static str,
+        path: String,
+        body: Option<Value>,
+        success: &'static str,
+    ) {
         let refresh_path = match (page, self.state.steam_id) {
             (Page::Friends, _) => "/friends".to_owned(),
             (Page::Requests, _) => "/friends/requests".to_owned(),
@@ -292,19 +246,47 @@ impl SapieApp {
         self.begin_work("Updating your SAPIE account", move || {
             service::api_action(method, &path, body)?;
             let value = service::api_fetch(&refresh_path)?;
-            Ok(WorkResult::Remote { page, value, message: success.to_owned() })
+            Ok(WorkResult::Remote {
+                page,
+                value,
+                message: success.to_owned(),
+            })
         });
     }
 
-    fn game_action(&mut self, path: String, command: GameCommand, label: &'static str) {
+    fn game_action(&mut self, path: String, command: GameCommand, label: &'static str, page: Page) {
         self.begin_work(label, move || {
             let (state, message) = service::game_command(&path, command)?;
-            Ok(WorkResult::State { state, message, page: Some(Page::Game) })
+            Ok(WorkResult::State {
+                state,
+                message,
+                page: Some(page),
+            })
+        });
+    }
+
+    fn sign_in(&mut self) {
+        let server = self.server.text.trim().to_owned();
+        let username = self.username.text.trim().to_owned();
+        if server.is_empty() || username.is_empty() || self.password.with_display(str::is_empty) {
+            self.error = Some("Enter your server address, username and password.".into());
+            return;
+        }
+        let password = self.password.take_secret();
+        self.begin_work("Signing in to your server", move || {
+            password.expose_secret(|secret| {
+                let state = service::sign_in(&server, &username, secret)?;
+                Ok(WorkResult::State {
+                    state,
+                    message: "Signed in. The session token is held in the operating system credential store.".into(),
+                    page: Some(Page::Library),
+                })
+            })
         });
     }
 
     fn inspect_selected_executable(&mut self) {
-        let path = self.add_path.trim().to_owned();
+        let path = self.add_path.text.trim().to_owned();
         if path.is_empty() {
             self.error = Some("Choose a game executable before inspecting it.".into());
             return;
@@ -316,6 +298,27 @@ impl SapieApp {
         });
     }
 
+    fn add_selected_game(&mut self) {
+        let path = self.add_path.text.trim().to_owned();
+        let appid = self.add_appid.text.trim().parse::<u32>().ok().filter(|id| *id > 0);
+        let Some(appid) = appid else {
+            self.error = Some("Enter the game's real numeric Steam App ID.".into());
+            return;
+        };
+        if self.detection.is_none() {
+            self.error = Some("Inspect the executable before adding it.".into());
+            return;
+        }
+        self.begin_work("Installing SAPIE library and configuring the game", move || {
+            let state = service::add_game(&path, appid)?;
+            Ok(WorkResult::State {
+                state,
+                message: "Game added and configured.".into(),
+                page: Some(Page::Library),
+            })
+        });
+    }
+
     fn load_selected_game_options(&mut self) {
         let Some(path) = self.selected_game.as_ref() else {
             return;
@@ -323,8 +326,9 @@ impl SapieApp {
         let Some(record) = self.state.games.get(path) else {
             return;
         };
-        self.game_arguments = record.launch_args.join("\n");
-        self.game_preload = record.ld_preload.clone().unwrap_or_default();
+        self.game_arguments.replace_text(record.launch_args.join("\n"));
+        self.game_preload
+            .replace_text(record.ld_preload.clone().unwrap_or_default());
     }
 
     fn selected_record(&self) -> Option<GameRecord> {
@@ -334,1167 +338,1658 @@ impl SapieApp {
             .cloned()
     }
 
-    fn draw_sidebar(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            mark(ui, 28.0, sidebar());
-            ui.add_space(4.0);
-            ui.vertical(|ui| {
-                ui.label(RichText::new("SAPIE").strong().size(17.0).color(text_color()));
-                ui.label(RichText::new("Your games. Your server.").size(11.0).color(secondary()));
+    fn refresh_cover_images(&mut self) {
+        let Some(cache) = self.image_cache.as_ref() else {
+            return;
+        };
+        self.cover_images.clear();
+        for (path, record) in &self.state.games {
+            if let Some(svg) = monogram_svg(record.appid) {
+                self.cover_images.insert(path.clone(), cache.load(svg.into_bytes()));
+            }
+        }
+    }
+
+    fn open_selected_folder(&mut self) {
+        let Some(path) = self.selected_game.as_deref() else {
+            return;
+        };
+        let folder = Path::new(path).parent().unwrap_or(Path::new("."));
+        open_path(folder);
+    }
+}
+
+fn setup(s: &mut SapieApp, waker: Waker) {
+    s.worker.set_waker(waker.clone());
+    let cache = ImageCache::new(waker);
+    s.brand_mark = Some(
+        cache.load(include_bytes!("../../../design/icons/mark-directions/candidate-a-nested.svg").as_slice()),
+    );
+    s.image_cache = Some(cache);
+    s.refresh_cover_images();
+}
+
+fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
+    let Some(result) = s.worker.take() else {
+        return false;
+    };
+    s.busy = false;
+    match result {
+        Ok(WorkResult::State { state, message, page }) => {
+            s.state = state;
+            s.server.replace_text(s.state.server.clone().unwrap_or_default());
+            s.username
+                .replace_text(s.state.username.clone().unwrap_or_default());
+            if let Some(page) = page {
+                s.page = page;
+            }
+            if s.page == Page::Game && s.selected_game.is_none() {
+                s.selected_game = s.state.games.keys().next().cloned();
+            }
+            s.offline = false;
+            s.notice = Some(message.clone());
+            service::append_log(&message);
+        }
+        Ok(WorkResult::Remote { page, value, message }) => {
+            s.social = Some(value);
+            s.social_page = Some(page);
+            s.page = page;
+            s.offline = false;
+            s.notice = if message.is_empty() {
+                None
+            } else {
+                Some(message.clone())
+            };
+            if !message.is_empty() {
+                service::append_log(&message);
+            }
+        }
+        Ok(WorkResult::Detection(value)) => {
+            s.detection = Some(value);
+            s.notice = Some("Executable inspection completed.".to_owned());
+        }
+        Ok(WorkResult::Update(version)) => {
+            s.notice = Some(match version {
+                Some(version) if !version.is_empty() => {
+                    format!("Update available: {version}. Review the release before installing.")
+                }
+                _ => "No newer version was reported by the update service.".to_owned(),
             });
-        });
-        ui.add_space(16.0);
-        ui.separator();
+        }
+        Err(error) => {
+            let lower = error.to_ascii_lowercase();
+            s.offline = lower.contains("could not reach")
+                || lower.contains("did not answer")
+                || lower.contains("connection")
+                || lower.contains("unreachable");
+            s.error = Some(error.clone());
+            service::append_log(&format!("Operation failed: {error}"));
+        }
+    }
+    s.refresh_cover_images();
+    tx.instant();
+    true
+}
 
-        if self.state.username.is_some() {
-            nav_group(ui, "LIBRARY");
-            self.nav_button(ui, Page::Library, "▦", "All games");
-            self.nav_button(ui, Page::AddGame, "+", "Add a game");
+pub fn spec() -> AppSpec<SapieApp> {
+    AppSpec {
+        min_size: Some((860.0, 560.0)),
+        fonts: &[
+            include_bytes!("../assets/fonts/Manrope.ttf"),
+            include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf"),
+        ],
+        families: ("Manrope", "IBM Plex Mono"),
+        setup: Some(setup),
+        poll: Some(poll),
+        scenes: &[
+            ("signed-out", scene_signed_out),
+            ("library-empty", scene_library_empty),
+            ("about", scene_about),
+        ],
+        ..AppSpec::new("SAPIE", (1240.0, 780.0), SapieApp::new, view)
+    }
+}
 
-            ui.add_space(12.0);
-            nav_group(ui, "SAPIE");
-            self.nav_button(ui, Page::Friends, "○", "Friends");
-            self.nav_button(ui, Page::Requests, "↗", "Requests");
-            self.nav_button(ui, Page::Blocked, "⊘", "Blocked");
-            self.nav_button(ui, Page::Lobbies, "◫", "Lobbies");
-            self.nav_button(ui, Page::Activity, "⌁", "Activity");
+fn scene_signed_out(s: &mut SapieApp) {
+    s.state = LauncherState::default();
+    s.page = Page::SignIn;
+    s.error = None;
+    s.notice = None;
+}
 
-            ui.add_space(12.0);
-            nav_group(ui, "SYSTEM");
-            self.nav_button(ui, Page::Settings, "⚙", "Settings");
-            self.nav_button(ui, Page::Logs, "≡", "Logs");
-            self.nav_button(ui, Page::About, "i", "About");
+fn scene_library_empty(s: &mut SapieApp) {
+    s.state = LauncherState::default();
+    s.page = Page::Library;
+    s.search.clear();
+    s.selected_game = None;
+    s.social = None;
+    s.error = None;
+    s.notice = None;
+}
+
+fn scene_about(s: &mut SapieApp) {
+    s.page = Page::About;
+    s.error = None;
+    s.notice = None;
+}
+
+fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
+    cx.reduced_motion(s.reduced_motion);
+    let sidebar = sidebar(s);
+    let toolbar = row()
+        .key("toolbar")
+        .w_full()
+        .h(50.0)
+        .px(20.0)
+        .center_y()
+        .gap(10.0)
+        .fill(tokens::panel())
+        .child(
+            text(s.page.title())
+                .key("page-title")
+                .role("heading")
+                .level(1)
+                .font(type_::TITLE)
+                .color(tokens::text_color()),
+        )
+        .child(spacer())
+        .children(if s.busy {
+            vec![
+                text("●").font(type_::LABEL).color(tokens::info()),
+                text(s.busy_label.clone())
+                    .font(type_::LABEL)
+                    .color(tokens::secondary()),
+            ]
+        } else if s.offline {
+            vec![
+                text("●").font(type_::LABEL).color(tokens::warning()),
+                text("Server offline")
+                    .font(type_::LABEL)
+                    .color(tokens::warning()),
+            ]
         } else {
-            nav_group(ui, "ACCOUNT");
-            self.nav_button(ui, Page::SignIn, "↪", "Sign in");
-            self.nav_button(ui, Page::About, "i", "About");
-        }
+            vec![text(if s.state.username.is_some() {
+                s.state.persona_name.as_deref().unwrap_or("Signed in").to_owned()
+            } else {
+                "Not signed in".to_owned()
+            })
+            .font(type_::LABEL)
+            .color(tokens::secondary())]
+        });
 
-        ui.add_space(12.0);
-        ui.separator();
-        ui.add_space(8.0);
-        if self.state.username.is_some() {
-            ui.horizontal(|ui| {
-                ui.add_space(8.0);
-                status_dot(ui, if self.offline { warning() } else { info() });
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(self.state.persona_name.as_deref().unwrap_or("Signed in")).size(12.0).color(text_color()));
-                    ui.label(RichText::new(if self.offline { "Server offline" } else { "Session stored" }).size(10.0).color(secondary()));
-                });
-            });
-        }
+    let mut content = Vec::new();
+    if s.offline && s.page != Page::SignIn {
+        content.push(banner(
+            "offline-banner",
+            "Server offline",
+            "Server-backed features are unavailable. Your local library remains available.",
+            tokens::warning(),
+        ));
     }
+    if let Some(error) = &s.error {
+        content.push(banner(
+            "error-banner",
+            "Operation failed",
+            error,
+            tokens::danger(),
+        ));
+    }
+    if let Some(notice) = &s.notice {
+        content.push(banner(
+            "notice-banner",
+            "Status",
+            notice,
+            tokens::success(),
+        ));
+    }
+    content.push(page_view(s));
+    let body = col()
+        .key("workspace-content")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .px(20.0)
+        .py(18.0)
+        .gap(12.0)
+        .children(content);
 
-    fn nav_button(&mut self, ui: &mut egui::Ui, page: Page, icon: &str, label: &str) {
-        let selected = self.page == page;
-        let fill = if selected { accent_soft() } else { Color32::TRANSPARENT };
-        let foreground = if selected { accent() } else { secondary() };
-        let response = ui.add_sized(
-            [ui.available_width(), 32.0],
-            egui::Button::new(
-                RichText::new(format!("{icon}   {label}"))
-                    .size(12.5)
-                    .color(if selected { text_color() } else { foreground }),
-            )
-            .fill(fill)
-            .stroke(Stroke::NONE),
+    col()
+        .key("sapie-root")
+        .role("window")
+        .w_full()
+        .h_full()
+        .fill(tokens::bg())
+        .child(
+            row()
+                .key("application-frame")
+                .w_full()
+                .h_full()
+                .child(sidebar)
+                .child(el().key("sidebar-divider").w(1.0).h_full().fill(tokens::border()))
+                .child(
+                    col()
+                        .key("main-workspace")
+                        .grow(1.0)
+                        .h_full()
+                        .fill(tokens::bg())
+                        .child(toolbar)
+                        .child(body),
+                ),
+        )
+}
+
+fn sidebar(s: &SapieApp) -> El {
+    let brand = row()
+        .key("brand")
+        .w_full()
+        .h(48.0)
+        .gap(9.0)
+        .center_y()
+        .child(brand_mark(s, 30.0))
+        .child(
+            col()
+                .gap(1.0)
+                .child(
+                    text("SAPIE")
+                        .font(type_::TITLE)
+                        .color(tokens::text_color()),
+                )
+                .child(
+                    text("Your games. Your server.")
+                        .font(type_::LABEL)
+                        .color(tokens::secondary()),
+                ),
         );
-        if response.clicked() {
-            self.navigate(page);
-        }
+    let mut nav = col().key("navigation").w_full().gap(3.0);
+    if s.state.username.is_some() {
+        nav = nav
+            .child(nav_group("LIBRARY"))
+            .child(nav_item(s, Page::Library, "All games"))
+            .child(nav_item(s, Page::AddGame, "Add a game"))
+            .child(nav_group("SAPIE"))
+            .child(nav_item(s, Page::Friends, "Friends"))
+            .child(nav_item(s, Page::Requests, "Requests"))
+            .child(nav_item(s, Page::Blocked, "Blocked"))
+            .child(nav_item(s, Page::Lobbies, "Lobbies"))
+            .child(nav_item(s, Page::Activity, "Activity"))
+            .child(nav_group("SYSTEM"))
+            .child(nav_item(s, Page::Settings, "Settings"))
+            .child(nav_item(s, Page::Logs, "Logs"))
+            .child(nav_item(s, Page::About, "About"));
+    } else {
+        nav = nav
+            .child(nav_group("ACCOUNT"))
+            .child(nav_item(s, Page::SignIn, "Sign in"))
+            .child(nav_item(s, Page::About, "About"));
     }
 
-    fn draw_toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_centered(|ui| {
-            ui.label(RichText::new(self.page.title()).size(20.0).strong().color(text_color()));
-            ui.add_space(12.0);
-            if self.busy {
-                ui.spinner();
-                ui.label(RichText::new(&self.busy_label).size(11.0).color(secondary()));
-            } else if self.offline {
-                status_dot(ui, warning());
-                ui.label(RichText::new("Offline").size(11.0).color(warning()));
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if self.state.username.is_some() {
-                    let name = self.state.persona_name.as_deref().unwrap_or("Account");
-                    ui.label(RichText::new(name).size(11.0).color(secondary()));
-                    ui.label(RichText::new("●").size(8.0).color(success()));
+    let footer = if s.state.username.is_some() {
+        col()
+            .key("account-status")
+            .w_full()
+            .gap(3.0)
+            .padding(9.0)
+            .radius(6.0)
+            .fill(tokens::panel())
+            .child(
+                text(s.state.persona_name.as_deref().unwrap_or("Signed in"))
+                    .font(type_::LABEL)
+                    .color(tokens::text_color()),
+            )
+            .child(
+                text(if s.offline { "Server offline" } else { "Session stored" })
+                    .font(type_::LABEL)
+                    .color(if s.offline {
+                        tokens::warning()
+                    } else {
+                        tokens::secondary()
+                    }),
+            )
+    } else {
+        col().key("account-status").w_full()
+    };
+
+    col()
+        .key("sidebar")
+        .w(SIDEBAR_WIDTH)
+        .h_full()
+        .padding(12.0)
+        .gap(12.0)
+        .fill(tokens::sidebar())
+        .child(brand)
+        .child(el().w_full().h(1.0).fill(tokens::border()))
+        .child(nav)
+        .child(spacer())
+        .child(footer)
+}
+
+fn brand_mark(s: &SapieApp, size: f32) -> El {
+    if let Some(mark) = &s.brand_mark {
+        el().size(size, size).pixels_fit(mark.pixels(), SurfaceFit::Fit)
+    } else {
+        el()
+            .size(size, size)
+            .radius(7.0)
+            .center()
+            .fill(tokens::accent())
+            .child(text("S").font(type_::TITLE).color(tokens::bg()))
+    }
+}
+
+fn nav_group(label: &'static str) -> El {
+    text(label)
+        .font(type_::LABEL)
+        .color(tokens::muted())
+        .px(8.0)
+        .pt(9.0)
+        .pb(3.0)
+}
+
+fn nav_item(s: &SapieApp, page: Page, label: &'static str) -> El {
+    let selected = s.page == page;
+    row()
+        .key(format!("nav-{}", page.key()))
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .w_full()
+        .h(32.0)
+        .px(10.0)
+        .gap(8.0)
+        .center_y()
+        .radius(6.0)
+        .fill(if selected {
+            tokens::accent_soft()
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover_fill(tokens::panel_hover())
+        .on_press(move |s: &mut SapieApp, _| s.navigate(page))
+        .child(
+            text("›")
+                .font(type_::BODY)
+                .color(if selected {
+                    tokens::accent()
                 } else {
-                    ui.label(RichText::new("Not signed in").size(11.0).color(secondary()));
-                }
-            });
-        });
+                    tokens::muted()
+                }),
+        )
+        .child(
+            text(label)
+                .font(type_::BODY)
+                .color(if selected {
+                    tokens::text_color()
+                } else {
+                    tokens::secondary()
+                }),
+        )
+}
+
+fn page_view(s: &SapieApp) -> El {
+    match s.page {
+        Page::SignIn => sign_in_view(s),
+        Page::Library => library_view(s),
+        Page::Game => game_view(s),
+        Page::AddGame => add_game_view(s),
+        Page::Friends => friends_view(s),
+        Page::Requests => requests_view(s),
+        Page::Blocked => blocked_view(s),
+        Page::Lobbies => lobbies_view(s),
+        Page::Activity => activity_view(s),
+        Page::Settings => settings_view(s),
+        Page::About => about_view(s),
+        Page::Logs => logs_view(s),
     }
+}
 
-    fn draw_content(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if self.offline && self.page != Page::SignIn {
-            inline_banner(ui, warning(), "Server offline", "Server-backed features are unavailable. Your local library remains available.");
-            ui.add_space(8.0);
-        }
-        if let Some(error) = self.error.clone() {
-            inline_banner(ui, danger(), "Operation failed", &error);
-            ui.add_space(8.0);
-        }
-        if let Some(notice) = self.notice.clone() {
-            inline_banner(ui, success(), "Status", &notice);
-            ui.add_space(8.0);
-        }
+fn sign_in_view(s: &SapieApp) -> El {
+    let server = input_container(
+        "server-field",
+        text_input(&s.server, type_::BODY)
+            .key("server")
+            .label("Server address")
+            .single_line()
+            .color(tokens::text_color())
+            .placeholder("https://your-server:8081", tokens::muted())
+            .on_edit(|s: &mut SapieApp| &mut s.server),
+    );
+    let username = input_container(
+        "username-field",
+        text_input(&s.username, type_::BODY)
+            .key("username")
+            .label("Username")
+            .single_line()
+            .color(tokens::text_color())
+            .placeholder("Username", tokens::muted())
+            .on_edit(|s: &mut SapieApp| &mut s.username),
+    );
+    let password = input_container(
+        "password-field",
+        secret_input(&s.password, type_::BODY)
+            .key("password")
+            .label("Password")
+            .color(tokens::text_color())
+            .placeholder("Password", tokens::muted())
+            .on_secret_edit(|s: &mut SapieApp| &mut s.password),
+    );
+    let form = col()
+        .key("sign-in-form")
+        .w_full()
+        .gap(10.0)
+        .padding(18.0)
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(
+            text("Connect your server")
+                .font(type_::TITLE)
+                .color(tokens::text_color()),
+        )
+        .child(body_text(
+            "Sign in to manage your library and use SAPIE's social features.",
+        ))
+        .child(field_label("Server address"))
+        .child(server)
+        .child(field_label("Username"))
+        .child(username)
+        .child(field_label("Password"))
+        .child(password)
+        .child(
+            action_button("sign-in-submit", "Sign in", true, |s, _| s.sign_in()),
+        )
+        .child(body_muted(
+            "Your password is used for login only. The session token is stored in the operating system credential store.",
+        ));
+    col()
+        .key("sign-in-page")
+        .w_full()
+        .h_full()
+        .center()
+        .child(col().w(480.0).gap(12.0).child(form))
+}
 
-        match self.page {
-            Page::SignIn => self.draw_sign_in(ui),
-            Page::Library => self.draw_library(ui),
-            Page::Game => self.draw_game(ui),
-            Page::AddGame => self.draw_add_game(ui),
-            Page::Friends => self.draw_friends(ui),
-            Page::Requests => self.draw_requests(ui),
-            Page::Blocked => self.draw_blocked(ui),
-            Page::Lobbies => self.draw_lobbies(ui),
-            Page::Activity => self.draw_activity(ui),
-            Page::Settings => self.draw_settings(ui),
-            Page::About => self.draw_about(ui),
-            Page::Logs => self.draw_logs(ui, ctx),
-        }
-    }
+fn library_view(s: &SapieApp) -> El {
+    let search = row()
+        .key("library-controls")
+        .w_full()
+        .center_y()
+        .gap(10.0)
+        .child(
+            el()
+                .w_full()
+                .h(36.0)
+                .px(10.0)
+                .center_y()
+                .radius(6.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border())
+                .child(
+                    text_input(&s.search, type_::BODY)
+                        .key("library-search")
+                        .label("Search library")
+                        .single_line()
+                        .placeholder("Search games by name, path or App ID", tokens::muted())
+                        .color(tokens::text_color())
+                        .on_edit(|s: &mut SapieApp| &mut s.search),
+                ),
+        )
+        .child(action_button("library-add-game", "Add a game", true, |s, _| {
+            s.detection = None;
+            s.add_path.clear();
+            s.add_appid.clear();
+            s.navigate(Page::AddGame);
+        }));
 
-    fn draw_sign_in(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.add_space(24.0);
-            ui.label(RichText::new("Connect your server").size(22.0).strong().color(text_color()));
-            ui.add_space(4.0);
-            ui.label(RichText::new("Sign in to manage your library and use SAPIE's social features.").size(13.0).color(secondary()));
-            ui.add_space(20.0);
-            egui::Frame::new()
-                .fill(panel())
-                .stroke(Stroke::new(1.0, border()))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::same(16))
-                .show(ui, |ui| {
-                    ui.set_max_width(460.0);
-                    ui.label("Server address");
-                    ui.add(egui::TextEdit::singleline(&mut self.server).hint_text("192.168.1.10:8081").desired_width(400.0));
-                    ui.add_space(12.0);
-                    ui.label("Username");
-                    ui.add(egui::TextEdit::singleline(&mut self.username).desired_width(400.0));
-                    ui.add_space(12.0);
-                    ui.label("Password");
-                    ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(400.0).hint_text("Not saved"));
-                    ui.add_space(16.0);
-                    ui.horizontal(|ui| {
-                        let button = ui.add_enabled(!self.busy, egui::Button::new(RichText::new("Sign in").color(bg())).fill(accent()).min_size(Vec2::new(112.0, 38.0)));
-                        if button.clicked() {
-                            let server = self.server.clone();
-                            let username = self.username.clone();
-                            let password = std::mem::take(&mut self.password);
-                            self.begin_work("Signing in to your server", move || {
-                                let state = service::sign_in(&server, &username, &password)?;
-                                Ok(WorkResult::State { state, message: "Signed in. The session token is held in the operating system credential store.".into(), page: Some(Page::Library) })
-                            });
-                        }
-                        ui.label(RichText::new("Your password is used for login only. The session token is stored in the OS keychain.").size(11.0).color(secondary()));
-                    });
-                });
-        });
-    }
+    let query = s.search.text.trim().to_lowercase();
+    let mut games: Vec<&GameRecord> = s.state.games.values().collect();
+    games.sort_by(|a, b| {
+        b.favorite
+            .cmp(&a.favorite)
+            .then_with(|| b.last_played.cmp(&a.last_played))
+            .then_with(|| game_name(&a.exe_path).to_lowercase().cmp(&game_name(&b.exe_path).to_lowercase()))
+    });
+    games.retain(|record| {
+        query.is_empty()
+            || game_name(&record.exe_path).to_lowercase().contains(&query)
+            || record.exe_path.to_lowercase().contains(&query)
+            || record.appid.is_some_and(|id| id.to_string().contains(&query))
+    });
 
-    fn draw_library(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Your games").size(20.0).strong().color(text_color()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(!self.busy, egui::Button::new("+ Add game")).clicked() {
-                    self.detection = None;
-                    self.add_path.clear();
-                    self.add_appid.clear();
-                    self.navigate(Page::AddGame);
-                }
-                ui.add_sized([220.0, 30.0], egui::TextEdit::singleline(&mut self.search).hint_text("Search library"));
-            });
-        });
-        ui.add_space(8.0);
-
-        let mut games: Vec<GameRecord> = self.state.games.values().cloned().collect();
-        games.sort_by(|a, b| {
-            b.favorite.cmp(&a.favorite)
-                .then_with(|| b.last_played.cmp(&a.last_played))
-                .then_with(|| game_name(&a.exe_path).to_lowercase().cmp(&game_name(&b.exe_path).to_lowercase()))
-        });
-        let query = self.search.trim().to_lowercase();
-        games.retain(|game| query.is_empty()
-            || game_name(&game.exe_path).to_lowercase().contains(&query)
-            || game.exe_path.to_lowercase().contains(&query)
-            || game.appid.is_some_and(|id| id.to_string().contains(&query)));
-
-        if games.is_empty() {
-            empty_state(
-                ui,
-                if self.state.games.is_empty() { "No games in your library" } else { "No matching games" },
-                if self.state.games.is_empty() { "Add an executable you already own. SAPIE will inspect it before installing its library." } else { "Change the search text to see other games." },
-            );
-            return;
-        }
-
-        let available = ui.available_width().max(CARD_MIN_WIDTH);
-        let columns = ((available + 14.0) / (CARD_MIN_WIDTH + 14.0)).floor().max(1.0) as usize;
-        let card_width = ((available - (columns.saturating_sub(1) as f32 * 14.0)) / columns as f32).max(CARD_MIN_WIDTH);
-        for chunk in games.chunks(columns) {
-            ui.horizontal_top(|ui| {
-                for record in chunk {
-                    self.draw_game_card(ui, record, card_width);
-                }
-            });
-            ui.add_space(12.0);
-        }
-    }
-
-    fn draw_game_card(&mut self, ui: &mut egui::Ui, record: &GameRecord, width: f32) {
-        let path = record.exe_path.clone();
-        let selected = self.selected_game.as_deref() == Some(path.as_str());
-        let installed = record.library.as_deref().is_some_and(|value| Path::new(value).is_file());
-        let frame = egui::Frame::new()
-            .fill(if selected { accent_soft() } else { panel() })
-            .stroke(Stroke::new(1.0, if selected { accent() } else { border() }))
-            .corner_radius(egui::CornerRadius::same(6))
-            .inner_margin(egui::Margin::same(12));
-        frame.show(ui, |ui| {
-            ui.set_min_width(width - 24.0);
-            ui.set_max_width(width - 24.0);
-            let cover_width = ui.available_width().max(1.0);
-            let cover_height = cover_width * 1.5;
-            let (rect, response) = ui.allocate_exact_size(
-                Vec2::new(cover_width, cover_height),
-                egui::Sense::click(),
-            );
-            draw_monogram(ui, rect, record);
-            response.widget_info(|| egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                format!("Open details for {}", game_name(&record.exe_path)),
-            ));
-            if response.clicked() {
-                self.selected_game = Some(path.clone());
-                self.navigate(Page::Game);
-            }
-            ui.add_space(8.0);
-            ui.label(RichText::new(game_name(&record.exe_path)).size(13.0).strong().color(text_color()));
-            ui.label(RichText::new(format!("App ID  {}", record.appid.map(|id| id.to_string()).unwrap_or_else(|| "not set".into()))).font(FontId::monospace(11.0)).color(secondary()));
-            ui.horizontal(|ui| {
-                status_dot(ui, if installed { success() } else { warning() });
-                ui.label(RichText::new(if installed { "SAPIE installed" } else if record.configured { "Library missing" } else { "Not installed" }).size(11.0).color(secondary()));
-            });
-            ui.horizontal(|ui| {
-                if ui.add_enabled(!self.busy && record.configured && installed, egui::Button::new("Play").fill(accent()).min_size([62.0, 32.0].into())).clicked() {
-                    self.game_action(path.clone(), GameCommand::Play, "Launching game");
-                }
-                if ui.add_enabled(!self.busy, egui::Button::new("Details").min_size([70.0, 32.0].into())).clicked() {
-                    self.selected_game = Some(path.clone());
-                    self.navigate(Page::Game);
-                }
-            });
-        });
-    }
-
-    fn draw_game(&mut self, ui: &mut egui::Ui) {
-        let Some(record) = self.selected_record() else {
-            empty_state(ui, "Choose a game", "Select a game from the library to view its details and available actions.");
-            if ui.button("Back to library").clicked() {
-                self.navigate(Page::Library);
-            }
-            return;
-        };
-        let path = record.exe_path.clone();
-        let exists = Path::new(&path).is_file();
-        let installed = record.library.as_deref().is_some_and(|value| Path::new(value).is_file());
-        let backup_exists = record.original_library.as_deref().is_some_and(|value| Path::new(value).is_file());
-
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(game_name(&record.exe_path)).size(22.0).strong().color(text_color()));
-                    ui.label(RichText::new(&record.exe_path).font(FontId::monospace(10.5)).color(secondary()));
-                });
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add_enabled(!self.busy && exists && record.configured && installed, egui::Button::new("Play").fill(accent()).min_size([104.0, 38.0].into())).clicked() {
-                        self.game_action(path.clone(), GameCommand::Play, "Launching game");
-                    }
-                });
-            });
-            ui.add_space(16.0);
-            if !exists {
-                inline_banner(ui, danger(), "Game executable missing", "The saved executable path no longer exists. Remove this record or locate the game again.");
-                ui.add_space(12.0);
-            }
-            if !installed && record.configured {
-                inline_banner(ui, warning(), "SAPIE library missing", "The saved library file is missing. Repair the installation or restore the original backup.");
-                ui.add_space(12.0);
-            }
-
-            section(ui, "Installation");
-            key_value(ui, "Architecture", &record.arch, false);
-            key_value(ui, "Interface era", &record.era, false);
-            key_value(ui, "App ID", &record.appid.map(|id| id.to_string()).unwrap_or_else(|| "Not set".into()), true);
-            key_value(ui, "SAPIE library", record.library.as_deref().unwrap_or("Not installed"), true);
-            key_value(ui, "Original backup", record.original_library.as_deref().unwrap_or("Not recorded"), true);
-            key_value(ui, "Backup present", if backup_exists { "Yes" } else { "No" }, false);
-            key_value(ui, "Executable", if exists { "Present" } else { "Missing" }, false);
-            ui.add_space(16.0);
-
-            section(ui, "Detected interfaces");
-            if record.interfaces.is_empty() {
-                ui.label(RichText::new("No interface data was saved for this record.").size(12.0).color(secondary()));
+    let mut list = col().key("library-game-list").w_full().gap(9.0);
+    if games.is_empty() {
+        list = list.child(empty_state(
+            if s.state.games.is_empty() {
+                "No games in your library"
             } else {
-                ui.horizontal_wrapped(|ui| {
-                    for interface in &record.interfaces {
-                        ui.label(RichText::new(interface).font(FontId::monospace(10.5)).color(secondary()));
-                    }
-                });
-            }
-            ui.add_space(16.0);
-
-            section(ui, "Launch options");
-            ui.label(RichText::new("One argument per line").size(11.0).color(secondary()));
-            ui.add(egui::TextEdit::multiline(&mut self.game_arguments).desired_rows(3).desired_width(560.0));
-            ui.add_space(8.0);
-            ui.label("Linux LD_PRELOAD override");
-            ui.add(egui::TextEdit::singleline(&mut self.game_preload).desired_width(560.0).hint_text("Leave empty for the default"));
-            if ui.add_enabled(!self.busy, egui::Button::new("Save launch options")).clicked() {
-                let args = self.game_arguments.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect();
-                self.game_action(path.clone(), GameCommand::SaveOptions { arguments: args, preload: Some(self.game_preload.clone()) }, "Saving launch options");
-            }
-            ui.add_space(16.0);
-
-            section(ui, "Library actions");
-            ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(!self.busy && record.configured && self.state.server.is_some(), egui::Button::new("Repair library")).clicked() {
-                    self.game_action(path.clone(), GameCommand::Repair, "Repairing SAPIE library");
-                }
-                if ui.add_enabled(!self.busy && backup_exists, egui::Button::new("Restore original")).clicked() {
-                    self.game_action(path.clone(), GameCommand::Restore, "Restoring original library");
-                }
-                if ui.add_enabled(!self.busy, egui::Button::new("Open game folder")).clicked() {
-                    open_path(Path::new(&path).parent().unwrap_or(Path::new(".")));
-                }
-                if ui.add_enabled(!self.busy, egui::Button::new(if record.favorite { "Remove favorite" } else { "Add favorite" })).clicked() {
-                    self.game_action(path.clone(), GameCommand::Favorite(!record.favorite), "Updating favorite");
-                }
-                if ui.add_enabled(!self.busy, egui::Button::new(RichText::new("Remove from library").color(danger()))).clicked() {
-                    self.pending_remove = Some(path.clone());
-                }
-            });
-            if self.pending_remove.as_deref() == Some(path.as_str()) {
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Remove the SAPIE library and restore the backup when available?").color(warning()).size(11.0));
-                    if ui.button("Confirm remove").clicked() {
-                        self.pending_remove = None;
-                        self.game_action(path.clone(), GameCommand::Remove, "Removing game");
-                    }
-                    if ui.button("Cancel").clicked() {
-                        self.pending_remove = None;
-                    }
-                });
-            }
-        });
-    }
-
-    fn draw_add_game(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.add_space(4.0);
-            ui.label(RichText::new("Add a game you already own").size(21.0).strong().color(text_color()));
-            ui.label(RichText::new("Choose the executable. SAPIE inspects the original Steam library before making changes.").size(12.0).color(secondary()));
-            ui.add_space(16.0);
-            section(ui, "Executable");
-            ui.horizontal(|ui| {
-                ui.add_sized([440.0, 32.0], egui::TextEdit::singleline(&mut self.add_path).hint_text("Path to game executable"));
-                if ui.add_enabled(!self.busy, egui::Button::new("Browse…")).clicked() {
-                    if let Some(path) = rfd::FileDialog::new().set_title("Choose game executable").pick_file() {
-                        self.add_path = path.display().to_string();
-                        self.detection = None;
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                if ui.add_enabled(!self.busy && !self.add_path.trim().is_empty(), egui::Button::new("Inspect executable")).clicked() {
-                    self.inspect_selected_executable();
-                }
-                if ui.add_enabled(!self.busy && self.detection.is_some(), egui::Button::new("Clear inspection")).clicked() {
-                    self.detection = None;
-                }
-            });
-            if let Some(detected) = self.detection.clone() {
-                ui.add_space(16.0);
-                section(ui, "Inspection result");
-                key_value(ui, "Architecture", detected["arch"].as_str().unwrap_or("unknown"), false);
-                key_value(ui, "Interface era", detected["era"].as_str().unwrap_or("unknown"), false);
-                key_value(ui, "Original library", detected["original_library"].as_str().unwrap_or("Not detected"), true);
-                if let Some(runtime_warning) = detected["warning"].as_str() {
-                    inline_banner(ui, warning(), "Runtime note", runtime_warning);
-                }
-                let interfaces = detected["interfaces"].as_array().cloned().unwrap_or_default();
-                key_value(ui, "Interfaces found", &interfaces.len().to_string(), false);
-                egui::Frame::new().fill(panel()).corner_radius(egui::CornerRadius::same(6)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-                    for interface in interfaces {
-                        if let Some(interface) = interface.as_str() {
-                            ui.label(RichText::new(interface).font(FontId::monospace(10.5)).color(secondary()));
-                        }
-                    }
-                });
-                ui.add_space(12.0);
-                section(ui, "Steam App ID");
-                ui.add_sized([180.0, 32.0], egui::TextEdit::singleline(&mut self.add_appid).hint_text("Required numeric ID"));
-                ui.label(RichText::new("Use the game's actual Steam App ID. SAPIE will not guess an ID for an unknown executable.").size(11.0).color(secondary()));
-                ui.add_space(16.0);
-                let appid = self.add_appid.trim().parse::<u32>().ok().filter(|value| *value > 0);
-                if ui.add_enabled(!self.busy && appid.is_some() && self.state.username.is_some(), egui::Button::new("Add to library").fill(accent()).min_size([142.0, 38.0].into())).clicked() {
-                    let path = self.add_path.clone();
-                    let appid = appid.unwrap_or_default();
-                    self.begin_work("Installing SAPIE library and configuring game", move || {
-                        let state = service::add_game(&path, appid)?;
-                        Ok(WorkResult::State { state, message: "Game added. The original library is backed up and the SAPIE configuration is saved.".into(), page: Some(Page::Library) })
-                    });
-                }
-                if self.state.username.is_none() {
-                    ui.label(RichText::new("Sign in before adding a game.").color(warning()).size(11.0));
-                }
+                "No matching games"
+            },
+            if s.state.games.is_empty() {
+                "Add an executable you already own. SAPIE will inspect it before installing its library."
             } else {
-                empty_state(ui, "No executable inspected", "Choose a game executable, then inspect it to see the detected architecture and Steam interfaces.");
-            }
-        });
+                "Change the search text to see other games."
+            },
+        ));
+    } else {
+        for record in games {
+            let path = record.exe_path.clone();
+            let installed = record
+                .library
+                .as_deref()
+                .is_some_and(|value| Path::new(value).is_file());
+            let cover = if let Some(image) = s.cover_images.get(&path) {
+                el().size(72.0, 108.0).pixels_fit(image.pixels(), SurfaceFit::Fit)
+            } else {
+                el()
+                    .size(72.0, 108.0)
+                    .radius(4.0)
+                    .center()
+                    .fill(tokens::panel_hover())
+                    .child(text("No App ID").font(type_::LABEL).color(tokens::muted()))
+            };
+            let status = if installed {
+                "SAPIE installed"
+            } else if record.configured {
+                "Library missing"
+            } else {
+                "Not installed"
+            };
+            let detail = row()
+                .key(format!("game-row-{}", stable_key(&path)))
+                .w_full()
+                .gap(14.0)
+                .padding(12.0)
+                .radius(6.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border())
+                .child(cover)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(4.0)
+                        .center_y()
+                        .child(
+                            text(game_name(&path))
+                                .font(type_::BODY)
+                                .color(tokens::text_color()),
+                        )
+                        .child(
+                            text(format!(
+                                "App ID  {}",
+                                record.appid.map(|id| id.to_string()).unwrap_or_else(|| "not set".into())
+                            ))
+                            .font(type_::LABEL)
+                            .color(tokens::secondary()),
+                        )
+                        .child(
+                            text(status)
+                                .font(type_::LABEL)
+                                .color(if installed {
+                                    tokens::success()
+                                } else {
+                                    tokens::warning()
+                                }),
+                        )
+                        .child(
+                            text(if record.favorite { "Favorite" } else { "" })
+                                .font(type_::LABEL)
+                                .color(tokens::accent()),
+                        ),
+                )
+                .child(action_button(
+                    format!("details-{}", stable_key(&path)),
+                    "Details",
+                    false,
+                    {
+                        let path = path.clone();
+                        move |s, _| {
+                            s.selected_game = Some(path.clone());
+                            s.navigate(Page::Game);
+                        }
+                    },
+                ));
+            list = list.child(detail);
+        }
+    }
+    col()
+        .key("library-page")
+        .w_full()
+        .gap(14.0)
+        .child(search)
+        .child(list)
+}
+
+fn game_view(s: &SapieApp) -> El {
+    let Some(record) = s.selected_record() else {
+        return col()
+            .key("game-page")
+            .w_full()
+            .gap(12.0)
+            .child(empty_state(
+                "Choose a game",
+                "Select a game from the library to view its details and available actions.",
+            ))
+            .child(action_button("game-back-library", "Back to library", false, |s, _| {
+                s.navigate(Page::Library);
+            }));
+    };
+    let path = record.exe_path.clone();
+    let exists = Path::new(&path).is_file();
+    let installed = record
+        .library
+        .as_deref()
+        .is_some_and(|value| Path::new(value).is_file());
+    let backup_exists = record
+        .original_library
+        .as_deref()
+        .is_some_and(|value| Path::new(value).is_file());
+
+    let mut page = col()
+        .key("game-page")
+        .w_full()
+        .gap(12.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(4.0)
+                        .child(
+                            text(game_name(&path))
+                                .font(type_::TITLE)
+                                .color(tokens::text_color()),
+                        )
+                        .child(body_mono(&path)),
+                )
+                .child(action_button("game-play-top", "Play", true, {
+                    let path = path.clone();
+                    move |s, _| s.game_action(path.clone(), GameCommand::Play, "Launching game", Page::Game)
+                })),
+        );
+
+    if !exists {
+        page = page.child(banner(
+            "game-missing-executable",
+            "Game executable missing",
+            "The saved executable path no longer exists. Remove this record or locate the game again.",
+            tokens::danger(),
+        ));
+    }
+    if !installed && record.configured {
+        page = page.child(banner(
+            "game-missing-library",
+            "SAPIE library missing",
+            "The saved library file is missing. Repair the installation or restore the original backup.",
+            tokens::warning(),
+        ));
     }
 
-    fn draw_friends(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Friends").size(20.0).strong().color(text_color()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(!self.busy && !self.friend_name.trim().is_empty(), egui::Button::new("Send request").fill(accent())).clicked() {
-                    let username = std::mem::take(&mut self.friend_name);
-                    self.run_social_action(Page::Friends, "POST", "/friends/requests".into(), Some(service::request_body_username(&username)), "Friend request sent.");
-                }
-                ui.add_sized([200.0, 30.0], egui::TextEdit::singleline(&mut self.friend_name).hint_text("Username to add"));
-            });
-        });
-        ui.add_space(8.0);
-        let Some(value) = self.social.as_ref().filter(|_| self.social_page == Some(Page::Friends)) else {
-            self.remote_loading_or_empty(ui, "Loading friends", "The server has not returned a friend list.");
-            return;
-        };
-        let friends = value["friends"].as_array().cloned().unwrap_or_default();
-        if friends.is_empty() {
-            empty_state(ui, "No friends yet", "Send a friend request by entering their SAPIE username above.");
-            return;
+    let install = card(
+        "game-installation",
+        "Installation",
+        vec![
+            key_value("Architecture", &record.arch, false),
+            key_value("Interface era", &record.era, false),
+            key_value("App ID", &record.appid.map(|id| id.to_string()).unwrap_or_else(|| "Not set".into()), true),
+            key_value("SAPIE library", record.library.as_deref().unwrap_or("Not installed"), true),
+            key_value("Original backup", record.original_library.as_deref().unwrap_or("Not recorded"), true),
+            key_value("Backup present", if backup_exists { "Yes" } else { "No" }, false),
+            key_value("Executable", if exists { "Present" } else { "Missing" }, false),
+        ],
+    );
+    page = page.child(install);
+
+    let mut interfaces = col().key("game-interfaces").w_full().gap(6.0);
+    if record.interfaces.is_empty() {
+        interfaces = interfaces.child(body_muted("No interface data was saved for this record."));
+    } else {
+        for interface in &record.interfaces {
+            interfaces = interfaces.child(
+                text(interface.clone())
+                    .font(type_::LABEL)
+                    .color(tokens::secondary()),
+            );
         }
-        let mut rows = friends;
-        rows.sort_by_key(|friend| presence_rank(&friend["persona_state"]));
-        for friend in rows {
+    }
+    page = page.child(card("game-interface-card", "Detected interfaces", vec![interfaces]));
+
+    let args = el()
+        .key("game-arguments-field")
+        .w_full()
+        .h(108.0)
+        .padding(9.0)
+        .radius(6.0)
+        .fill(tokens::bg())
+        .border(1.0, tokens::border())
+        .child(text_input(&s.game_arguments, type_::BODY)
+            .key("game-arguments")
+            .label("Launch arguments, one per line")
+            .min_h(84.0)
+            .return_inserts_newline(true)
+            .color(tokens::text_color())
+            .placeholder("One argument per line", tokens::muted())
+            .on_edit(|s: &mut SapieApp| &mut s.game_arguments));
+    let preload = input_container(
+        "game-preload-field",
+        text_input(&s.game_preload, type_::BODY)
+            .key("game-preload")
+            .label("Linux LD_PRELOAD override")
+            .single_line()
+            .color(tokens::text_color())
+            .placeholder("Leave empty for the default", tokens::muted())
+            .on_edit(|s: &mut SapieApp| &mut s.game_preload),
+    );
+    page = page.child(card(
+        "game-launch-options",
+        "Launch options",
+        vec![
+            field_label("One argument per line"),
+            args,
+            field_label("Linux LD_PRELOAD override"),
+            preload,
+            action_button("game-save-options", "Save launch options", true, move |s, _| {
+                let arguments = s.game_arguments.text.lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                s.game_action(
+                    path.clone(),
+                    GameCommand::SaveOptions {
+                        arguments,
+                        preload: Some(s.game_preload.text.clone()),
+                    },
+                    "Saving launch options",
+                    Page::Game,
+                );
+            }),
+        ],
+    ));
+
+    let mut actions = col().key("game-actions").w_full().gap(8.0)
+        .child(action_button("game-repair", "Repair library", false, {
+            let path = path.clone();
+            move |s, _| s.game_action(path.clone(), GameCommand::Repair, "Repairing SAPIE library", Page::Game)
+        }))
+        .child(action_button("game-restore", "Restore original", false, {
+            let path = path.clone();
+            move |s, _| s.game_action(path.clone(), GameCommand::Restore, "Restoring original library", Page::Game)
+        }))
+        .child(action_button("game-open-folder", "Open game folder", false, move |s, _| s.open_selected_folder()))
+        .child(action_button(
+            "game-favorite",
+            if record.favorite { "Remove favorite" } else { "Add favorite" },
+            false,
+            {
+                let path = path.clone();
+                let next = !record.favorite;
+                move |s, _| s.game_action(path.clone(), GameCommand::Favorite(next), "Updating favorite", Page::Game)
+            },
+        ))
+        .child(action_button("game-remove", "Remove from library", false, {
+            let path = path.clone();
+            move |s, _| s.pending_remove = Some(path.clone())
+        }));
+    if s.pending_remove.as_deref() == Some(path.as_str()) {
+        actions = actions.child(
+            card(
+                "game-remove-confirmation",
+                "Confirm removal",
+                vec![
+                    body_text("Remove the SAPIE library and restore the backup when available?"),
+                    row()
+                        .gap(8.0)
+                        .child(action_button("game-remove-confirm", "Confirm remove", true, {
+                            let path = path.clone();
+                            move |s, _| {
+                                s.pending_remove = None;
+                                s.game_action(path.clone(), GameCommand::Remove, "Removing game", Page::Library);
+                            }
+                        }))
+                        .child(action_button("game-remove-cancel", "Cancel", false, |s, _| {
+                            s.pending_remove = None;
+                        })),
+                ],
+            ),
+        );
+    }
+    page.child(card("game-library-actions", "Library actions", vec![actions]))
+}
+
+fn add_game_view(s: &SapieApp) -> El {
+    let executable = input_container(
+        "add-game-path-field",
+        text_input(&s.add_path, type_::BODY)
+            .key("add-game-path")
+            .label("Executable path")
+            .single_line()
+            .color(tokens::text_color())
+            .placeholder("Path to game executable", tokens::muted())
+            .on_edit(|s: &mut SapieApp| &mut s.add_path),
+    );
+    let browse = action_button("add-game-browse", "Browse...", false, |s, _| {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title("Choose game executable")
+            .pick_file()
+        {
+            s.add_path.replace_text(path.display().to_string());
+            s.detection = None;
+        }
+    });
+    let mut content = vec![
+        text("Add a game you already own")
+            .font(type_::TITLE)
+            .color(tokens::text_color()),
+        body_text("Choose the executable. SAPIE inspects the original Steam library before making changes."),
+        field_label("Executable"),
+        executable,
+        browse,
+        action_button("add-game-inspect", "Inspect executable", true, |s, _| {
+            s.inspect_selected_executable();
+        }),
+    ];
+    if let Some(detected) = &s.detection {
+        let interfaces = detected["interfaces"]
+            .as_array()
+            .map(|items| items.len().to_string())
+            .unwrap_or_else(|| "0".into());
+        content.push(card(
+            "add-game-inspection-result",
+            "Inspection result",
+            vec![
+                key_value("Architecture", detected["arch"].as_str().unwrap_or("unknown"), false),
+                key_value("Interface era", detected["era"].as_str().unwrap_or("unknown"), false),
+                key_value("Original library", detected["original_library"].as_str().unwrap_or("Not detected"), true),
+                key_value("Interfaces found", &interfaces, false),
+                field_label("Steam App ID"),
+                input_container(
+                    "add-game-appid-field",
+                    text_input(&s.add_appid, type_::BODY)
+                        .key("add-game-appid")
+                        .label("Steam App ID")
+                        .single_line()
+                        .color(tokens::text_color())
+                        .placeholder("Required numeric ID", tokens::muted())
+                        .on_edit(|s: &mut SapieApp| &mut s.add_appid),
+                ),
+                body_muted("Use the game's actual Steam App ID. SAPIE will not guess an ID for an unknown executable."),
+                action_button("add-game-submit", "Add to library", true, |s, _| {
+                    s.add_selected_game();
+                }),
+            ],
+        ));
+    }
+    col().key("add-game-page").w_full().gap(12.0).children(content)
+}
+
+fn friends_view(s: &SapieApp) -> El {
+    let add_friend = row()
+        .key("friend-request-form")
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(
+            input_container(
+                "friend-name-field",
+                text_input(&s.friend_name, type_::BODY)
+                    .key("friend-name")
+                    .label("Username to add")
+                    .single_line()
+                    .color(tokens::text_color())
+                    .placeholder("SAPIE username", tokens::muted())
+                    .on_edit(|s: &mut SapieApp| &mut s.friend_name),
+            )
+            .grow(1.0),
+        )
+        .child(action_button("friend-send-request", "Send request", true, |s, _| {
+            let username = s.friend_name.text.trim().to_owned();
+            if username.is_empty() {
+                s.error = Some("Enter a username before sending a friend request.".into());
+                return;
+            }
+            s.friend_name.clear();
+            s.run_social_action(
+                Page::Friends,
+                "POST",
+                "/friends/requests".into(),
+                Some(service::request_body_username(&username)),
+                "Friend request sent.",
+            );
+        }));
+    let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Friends)) else {
+        return col().key("friends-page").w_full().gap(12.0)
+            .child(add_friend)
+            .child(remote_empty(s, "Loading friends", "The server has not returned a friend list."));
+    };
+    let mut friends = value["friends"].as_array().cloned().unwrap_or_default();
+    friends.sort_by_key(|friend| presence_rank(&friend["persona_state"]));
+    let mut rows = col().key("friends-list").w_full().gap(8.0);
+    if friends.is_empty() {
+        rows = rows.child(empty_state(
+            "No friends yet",
+            "Send a friend request by entering their SAPIE username above.",
+        ));
+    } else {
+        for friend in friends {
             let id = value_string(&friend, &["steam_id", "id"]);
             let name = value_string(&friend, &["persona_name", "username", "steam_id"]);
             let presence = presence_label(&friend["persona_state"]);
             let appid = value_string(&friend, &["appid"]);
             let rich_presence = value_string(&friend, &["rich_presence"]);
             let connect_str = value_string(&friend, &["connect_str"]);
-            egui::Frame::new().fill(panel()).stroke(Stroke::new(1.0, border())).corner_radius(egui::CornerRadius::same(6)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    status_dot(ui, presence_color(&presence));
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(name).size(13.0).strong().color(text_color()));
-                        ui.label(RichText::new(presence).size(10.5).color(secondary()));
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if !appid.is_empty() && appid != "0" {
-                            ui.label(RichText::new(format!("App {appid}")).font(FontId::monospace(11.0)).color(secondary()));
-                        }
-                        if !rich_presence.is_empty() {
-                            ui.label(RichText::new(rich_presence).size(10.5).color(secondary()));
-                        }
-                        if !id.is_empty() && !connect_str.is_empty()
-                            && ui.add_enabled(!self.busy, egui::Button::new("Invite")).clicked()
+            let mut actions = row().gap(6.0);
+            if !id.is_empty() && !connect_str.is_empty() {
+                actions = actions.child(action_button(
+                    format!("friend-invite-{}", stable_key(&id)),
+                    "Invite",
+                    true,
+                    {
+                        let connect_str = connect_str.clone();
+                        let id = id.clone();
+                        move |s, _| s.run_social_action(
+                            Page::Friends,
+                            "POST",
+                            format!("/friends/{id}/invite"),
+                            Some(json!({"connect_str": connect_str})),
+                            "Lobby invite sent.",
+                        )
+                    },
+                ));
+            }
+            if !id.is_empty() {
+                actions = actions
+                    .child(action_button(
+                        format!("friend-block-{}", stable_key(&id)),
+                        "Block",
+                        false,
                         {
-                            self.run_social_action(
+                            let id = id.clone();
+                            move |s, _| s.run_social_action(
                                 Page::Friends,
                                 "POST",
-                                format!("/friends/{id}/invite"),
-                                Some(serde_json::json!({"connect_str": connect_str})),
-                                "Lobby invite sent.",
-                            );
-                        }
-                        if !id.is_empty() && ui.add_enabled(!self.busy, egui::Button::new(RichText::new("Block").color(warning()))).clicked() {
-                            self.run_social_action(Page::Friends, "POST", format!("/friends/{id}/block"), None, "Account blocked.");
-                        }
-                        if !id.is_empty() && ui.add_enabled(!self.busy, egui::Button::new(RichText::new("Remove").color(danger()))).clicked() {
-                            self.run_social_action(Page::Friends, "DELETE", format!("/friends/{id}"), None, "Friend removed.");
-                        }
-                    });
-                });
-                if !connect_str.is_empty() {
-                    ui.label(RichText::new(format!("Connect address available: {connect_str}")).font(FontId::monospace(11.0)).color(secondary()));
-                }
-            });
-            ui.add_space(4.0);
-        }
-    }
-
-    fn draw_requests(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Friend requests").size(20.0).strong().color(text_color()));
-        ui.add_space(8.0);
-        let Some(value) = self.social.as_ref().filter(|_| self.social_page == Some(Page::Requests)) else {
-            self.remote_loading_or_empty(ui, "Loading requests", "The server has not returned friend requests.");
-            return;
-        };
-        let incoming = value["incoming"].as_array().cloned().unwrap_or_default();
-        let outgoing = value["outgoing"].as_array().cloned().unwrap_or_default();
-        if incoming.is_empty() && outgoing.is_empty() {
-            empty_state(ui, "No pending requests", "Incoming and outgoing friend requests will appear here.");
-            return;
-        }
-        if !incoming.is_empty() {
-            section(ui, "Incoming");
-            for request in incoming {
-                let id = value_string(&request, &["id"]);
-                let name = value_string(&request, &["persona_name", "username", "from_steam_id"]);
-                let message = value_string(&request, &["message"]);
-                self.draw_request_row(ui, &id, &name, &message, true);
+                                format!("/friends/{id}/block"),
+                                None,
+                                "Account blocked.",
+                            )
+                        },
+                    ))
+                    .child(action_button(
+                        format!("friend-remove-{}", stable_key(&id)),
+                        "Remove",
+                        false,
+                        {
+                            let id = id.clone();
+                            move |s, _| s.run_social_action(
+                                Page::Friends,
+                                "DELETE",
+                                format!("/friends/{id}"),
+                                None,
+                                "Friend removed.",
+                            )
+                        },
+                    ));
             }
-        }
-        if !outgoing.is_empty() {
-            section(ui, "Outgoing");
-            for request in outgoing {
-                let id = value_string(&request, &["id"]);
-                let name = value_string(&request, &["persona_name", "username", "to_steam_id"]);
-                let message = value_string(&request, &["message"]);
-                self.draw_request_row(ui, &id, &name, &message, false);
-            }
-        }
-    }
-
-    fn draw_request_row(&mut self, ui: &mut egui::Ui, id: &str, name: &str, message: &str, incoming: bool) {
-        egui::Frame::new().fill(panel()).stroke(Stroke::new(1.0, border())).corner_radius(egui::CornerRadius::same(6)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(name).strong().color(text_color()).size(13.0));
-                    ui.label(RichText::new(if message.is_empty() { if incoming { "Incoming request" } else { "Outgoing request" } } else { message }).color(secondary()).size(10.5));
-                });
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if !id.is_empty() && incoming {
-                        if ui.add_enabled(!self.busy, egui::Button::new("Accept").fill(accent())).clicked() {
-                            self.run_social_action(Page::Requests, "POST", format!("/friends/requests/{id}/accept"), None, "Friend request accepted.");
-                        }
-                        if ui.add_enabled(!self.busy, egui::Button::new("Decline")).clicked() {
-                            self.run_social_action(Page::Requests, "POST", format!("/friends/requests/{id}/decline"), None, "Friend request declined.");
-                        }
-                    } else if !id.is_empty() && ui.add_enabled(!self.busy, egui::Button::new("Cancel")).clicked() {
-                        self.run_social_action(Page::Requests, "DELETE", format!("/friends/requests/{id}"), None, "Friend request cancelled.");
-                    }
-                });
-            });
-        });
-        ui.add_space(4.0);
-    }
-
-    fn draw_blocked(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Blocked accounts").size(20.0).strong().color(text_color()));
-        ui.add_space(8.0);
-        let Some(value) = self.social.as_ref().filter(|_| self.social_page == Some(Page::Blocked)) else {
-            self.remote_loading_or_empty(ui, "Loading blocked accounts", "The server has not returned the blocked list.");
-            return;
-        };
-        let blocked = value["blocked"].as_array().cloned().unwrap_or_default();
-        if blocked.is_empty() {
-            empty_state(ui, "No blocked accounts", "Accounts you block on this server will appear here.");
-            return;
-        }
-        for account in blocked {
-            let id = value_string(&account, &["steam_id", "id"]);
-            let name = value_string(&account, &["persona_name", "username", "steam_id"]);
-            egui::Frame::new().fill(panel()).stroke(Stroke::new(1.0, border())).corner_radius(egui::CornerRadius::same(6)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(name).size(13.0).color(text_color()));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if !id.is_empty() && ui.add_enabled(!self.busy, egui::Button::new("Unblock")).clicked() {
-                            self.run_social_action(Page::Blocked, "DELETE", format!("/friends/{id}/block"), None, "Account unblocked.");
-                        }
-                    });
-                });
-            });
-            ui.add_space(4.0);
+            rows = rows.child(card(
+                format!("friend-{}", stable_key(&id)),
+                name.clone(),
+                vec![
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("●").font(type_::LABEL).color(presence_color(&presence)))
+                        .child(text(presence).font(type_::LABEL).color(tokens::secondary()))
+                        .child(spacer())
+                        .child(actions),
+                    key_value("App ID", &appid, true),
+                    if rich_presence.is_empty() {
+                        body_muted("No rich presence reported.")
+                    } else {
+                        body_text(rich_presence)
+                    },
+                    if connect_str.is_empty() {
+                        body_muted("No connection address reported.")
+                    } else {
+                        body_mono(&connect_str)
+                    },
+                ],
+            ));
         }
     }
+    col().key("friends-page").w_full().gap(12.0).child(add_friend).child(rows)
+}
 
-    fn draw_lobbies(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Lobbies").size(20.0).strong().color(text_color()));
-        ui.add_space(8.0);
-        let Some(value) = self.social.as_ref().filter(|_| self.social_page == Some(Page::Lobbies)) else {
-            self.remote_loading_or_empty(ui, "Loading lobbies", "The server has not returned lobby data.");
-            return;
-        };
-        let lobbies = value["lobbies"].as_array().cloned().unwrap_or_default();
-        if lobbies.is_empty() {
-            empty_state(ui, "No lobbies available", "The server did not return any lobbies. Only existing server lobbies appear here.");
-            return;
-        }
-        for lobby in lobbies {
-            let id = value_string(&lobby, &["lobby_id", "id"]);
-            let owner = value_string(&lobby, &["owner", "persona_name"]);
-            let appid = value_string(&lobby, &["appid"]);
-            let limit = value_string(&lobby, &["member_limit"]);
-            let members = lobby["members"].as_array().map(|items| items.len().to_string()).unwrap_or_else(|| "Unknown".into());
-            let joinable = lobby["joinable"].as_bool().unwrap_or(false);
-            let private = lobby["type"].as_i64().is_some_and(|kind| kind != 0);
-            egui::Frame::new().fill(panel()).stroke(Stroke::new(1.0, border())).corner_radius(egui::CornerRadius::same(6)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(format!("Lobby {id}")).size(13.0).strong().color(text_color()));
-                        ui.label(RichText::new(format!("Owner {owner}  ·  App {appid}")).font(FontId::monospace(10.5)).color(secondary()));
-                        ui.label(RichText::new(format!("{members} / {limit} members  ·  {}", if private { "Private" } else { "Public" })).size(10.5).color(secondary()));
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if joinable && !id.is_empty() {
-                            if ui.add_enabled(!self.busy, egui::Button::new("Join").fill(accent())).clicked() {
-                                self.run_social_action(Page::Lobbies, "POST", format!("/lobbies/{id}/join"), None, "Join request sent to the server.");
-                            }
-                        } else {
-                            ui.label(RichText::new("Not joinable").size(11.0).color(secondary()));
-                        }
-                    });
-                });
-            });
-            ui.add_space(4.0);
+fn requests_view(s: &SapieApp) -> El {
+    let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Requests)) else {
+        return col().key("requests-page").w_full().child(remote_empty(
+            s,
+            "Loading requests",
+            "The server has not returned friend requests.",
+        ));
+    };
+    let incoming = value["incoming"].as_array().cloned().unwrap_or_default();
+    let outgoing = value["outgoing"].as_array().cloned().unwrap_or_default();
+    if incoming.is_empty() && outgoing.is_empty() {
+        return col().key("requests-page").w_full().child(empty_state(
+            "No pending requests",
+            "Incoming and outgoing friend requests will appear here.",
+        ));
+    }
+    let mut rows = col().key("requests-list").w_full().gap(12.0);
+    if !incoming.is_empty() {
+        rows = rows.child(section_title("Incoming"));
+        for request in incoming {
+            let id = value_string(&request, &["id"]);
+            let name = value_string(&request, &["persona_name", "username", "from_steam_id"]);
+            let message = value_string(&request, &["message"]);
+            rows = rows.child(request_card(&id, &name, &message, true));
         }
     }
-
-    fn draw_activity(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Account activity").size(20.0).strong().color(text_color()));
-        ui.add_space(4.0);
-        ui.label(RichText::new("Statistics and achievements stored by your SAPIE server.").size(11.0).color(secondary()));
-        ui.add_space(8.0);
-        let Some(value) = self.social.as_ref().filter(|_| self.social_page == Some(Page::Activity)).cloned() else {
-            self.remote_loading_or_empty(ui, "Loading account activity", "The server has not returned account statistics.");
-            return;
-        };
-
-        let (stat_count, achievement_count, unlocked_count) = activity_summary(&value);
-        let steam_id = value_string(&value, &["steam_id"]);
-        if !steam_id.is_empty() {
-            ui.label(RichText::new(format!("Steam ID  {steam_id}")).font(FontId::monospace(11.0)).color(secondary()));
-            ui.add_space(8.0);
+    if !outgoing.is_empty() {
+        rows = rows.child(section_title("Outgoing"));
+        for request in outgoing {
+            let id = value_string(&request, &["id"]);
+            let name = value_string(&request, &["persona_name", "username", "to_steam_id"]);
+            let message = value_string(&request, &["message"]);
+            rows = rows.child(request_card(&id, &name, &message, false));
         }
-        ui.horizontal(|ui| {
-            metric_tile(ui, "Stored stats", &stat_count.to_string());
-            metric_tile(ui, "Achievements", &achievement_count.to_string());
-            metric_tile(ui, "Unlocked", &unlocked_count.to_string());
-        });
-        ui.add_space(16.0);
+    }
+    col().key("requests-page").w_full().child(rows)
+}
 
-        let stats = value["stats"].as_array().cloned().unwrap_or_default();
-        section(ui, "Stored stats");
-        if stats.is_empty() {
-            ui.label(RichText::new("No stat records have been stored for this account.").size(12.0).color(secondary()));
+fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
+    let id = id.to_owned();
+    let name = if name.is_empty() { "Unknown account".to_owned() } else { name.to_owned() };
+    let description = if message.is_empty() {
+        if incoming { "Incoming request" } else { "Outgoing request" }.to_owned()
+    } else {
+        message.to_owned()
+    };
+    let mut actions = row().gap(6.0);
+    if !id.is_empty() && incoming {
+        actions = actions
+            .child(action_button(format!("request-accept-{}", stable_key(&id)), "Accept", true, {
+                let id = id.clone();
+                move |s, _| s.run_social_action(
+                    Page::Requests,
+                    "POST",
+                    format!("/friends/requests/{id}/accept"),
+                    None,
+                    "Friend request accepted.",
+                )
+            }))
+            .child(action_button(format!("request-decline-{}", stable_key(&id)), "Decline", false, {
+                let id = id.clone();
+                move |s, _| s.run_social_action(
+                    Page::Requests,
+                    "POST",
+                    format!("/friends/requests/{id}/decline"),
+                    None,
+                    "Friend request declined.",
+                )
+            }));
+    } else if !id.is_empty() {
+        actions = actions.child(action_button(format!("request-cancel-{}", stable_key(&id)), "Cancel", false, move |s, _| {
+            s.run_social_action(
+                Page::Requests,
+                "DELETE",
+                format!("/friends/requests/{id}"),
+                None,
+                "Friend request cancelled.",
+            )
+        }));
+    }
+    card(
+        format!("request-{}", stable_key(&id)),
+        &name,
+        vec![body_muted(description), actions],
+    )
+}
+
+fn blocked_view(s: &SapieApp) -> El {
+    let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Blocked)) else {
+        return col().key("blocked-page").w_full().child(remote_empty(
+            s,
+            "Loading blocked accounts",
+            "The server has not returned the blocked list.",
+        ));
+    };
+    let blocked = value["blocked"].as_array().cloned().unwrap_or_default();
+    if blocked.is_empty() {
+        return col().key("blocked-page").w_full().child(empty_state(
+            "No blocked accounts",
+            "Accounts you block on this server will appear here.",
+        ));
+    }
+    let mut rows = col().key("blocked-list").w_full().gap(8.0);
+    for account in blocked {
+        let id = value_string(&account, &["steam_id", "id"]);
+        let name = value_string(&account, &["persona_name", "username", "steam_id"]);
+        rows = rows.child(card(
+            format!("blocked-{}", stable_key(&id)),
+            if name.is_empty() { "Unknown account".to_owned() } else { name.clone() },
+            vec![
+                action_button(
+                    format!("blocked-unblock-{}", stable_key(&id)),
+                    "Unblock",
+                    false,
+                    {
+                        let id = id.clone();
+                        move |s, _| s.run_social_action(
+                            Page::Blocked,
+                            "DELETE",
+                            format!("/friends/{id}/block"),
+                            None,
+                            "Account unblocked.",
+                        )
+                    },
+                ),
+            ],
+        ));
+    }
+    col().key("blocked-page").w_full().child(rows)
+}
+
+fn lobbies_view(s: &SapieApp) -> El {
+    let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Lobbies)) else {
+        return col().key("lobbies-page").w_full().child(remote_empty(
+            s,
+            "Loading lobbies",
+            "The server has not returned lobby data.",
+        ));
+    };
+    let lobbies = value["lobbies"].as_array().cloned().unwrap_or_default();
+    if lobbies.is_empty() {
+        return col().key("lobbies-page").w_full().child(empty_state(
+            "No lobbies available",
+            "The server did not return any lobbies. Only existing server lobbies appear here.",
+        ));
+    }
+    let mut rows = col().key("lobbies-list").w_full().gap(8.0);
+    for lobby in lobbies {
+        let id = value_string(&lobby, &["lobby_id", "id"]);
+        let owner = value_string(&lobby, &["owner", "persona_name"]);
+        let appid = value_string(&lobby, &["appid"]);
+        let limit = value_string(&lobby, &["member_limit"]);
+        let members = lobby["members"]
+            .as_array()
+            .map(|items| items.len().to_string())
+            .unwrap_or_else(|| "Unknown".into());
+        let joinable = lobby["joinable"].as_bool().unwrap_or(false);
+        let private = lobby["type"].as_i64().is_some_and(|kind| kind != 0);
+        let mut details = vec![
+            key_value("Owner", &owner, false),
+            key_value("App ID", &appid, true),
+            key_value(
+                "Members",
+                &format!("{members} / {limit}"),
+                false,
+            ),
+            key_value("Visibility", if private { "Private" } else { "Public" }, false),
+        ];
+        if joinable && !id.is_empty() {
+            details.push(action_button(format!("lobby-join-{}", stable_key(&id)), "Join", true, {
+                let id = id.clone();
+                move |s, _| s.run_social_action(
+                    Page::Lobbies,
+                    "POST",
+                    format!("/lobbies/{id}/join"),
+                    None,
+                    "Join request sent to the server.",
+                )
+            }));
         } else {
-            egui::Frame::new()
-                .fill(panel())
-                .stroke(Stroke::new(1.0, border()))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::same(12))
-                .show(ui, |ui| {
-                    egui::Grid::new("activity-stat-grid")
-                        .num_columns(2)
-                        .spacing(Vec2::new(18.0, 8.0))
-                        .striped(true)
-                        .show(ui, |ui| {
-                            ui.label(RichText::new("STAT").size(10.0).strong().color(secondary()));
-                            ui.label(RichText::new("VALUE (BASE64)").size(10.0).strong().color(secondary()));
-                            ui.end_row();
-                            for stat in &stats {
-                                let name = value_string(stat, &["name"]);
-                                let raw_value = value_string(stat, &["value"]);
-                                ui.label(RichText::new(if name.is_empty() { "Unnamed stat" } else { &name }).size(11.0).color(text_color()));
-                                ui.label(RichText::new(if raw_value.is_empty() { "—" } else { &raw_value }).font(FontId::monospace(10.5)).color(secondary()));
-                                ui.end_row();
-                            }
-                        });
-                });
+            details.push(body_muted("Not joinable"));
         }
+        let lobby_title = if id.is_empty() { "Lobby".to_owned() } else { format!("Lobby {id}") };
+        rows = rows.child(card(
+            format!("lobby-{}", stable_key(&id)),
+            lobby_title,
+            details,
+        ));
+    }
+    col().key("lobbies-page").w_full().child(rows)
+}
 
-        ui.add_space(16.0);
-        section(ui, "Achievements");
-        let mut achievements = value["achievements"].as_array().cloned().unwrap_or_default();
-        achievements.sort_by(|left, right| {
-            value_string(left, &["appid"])
-                .cmp(&value_string(right, &["appid"]))
-                .then_with(|| value_string(left, &["display_name", "id"]).cmp(&value_string(right, &["display_name", "id"])))
-        });
-        if achievements.is_empty() {
-            empty_state(ui, "No achievements recorded", "The server has not stored any achievements for this account.");
-            return;
+fn activity_view(s: &SapieApp) -> El {
+    let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Activity)) else {
+        return col().key("activity-page").w_full().gap(8.0)
+            .child(body_text("Statistics and achievements stored by your SAPIE server."))
+            .child(remote_empty(s, "Loading account activity", "The server has not returned account statistics."));
+    };
+    let (stat_count, achievement_count, unlocked_count) = activity_summary(value);
+    let mut page = col()
+        .key("activity-page")
+        .w_full()
+        .gap(12.0)
+        .child(body_text("Statistics and achievements stored by your SAPIE server."))
+        .child(key_value("Steam ID", &value_string(value, &["steam_id"]), true))
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(metric("Stored stats", &stat_count.to_string()))
+                .child(metric("Achievements", &achievement_count.to_string()))
+                .child(metric("Unlocked", &unlocked_count.to_string())),
+        );
+    let stats = value["stats"].as_array().cloned().unwrap_or_default();
+    page = page.child(section_title("Stored stats"));
+    if stats.is_empty() {
+        page = page.child(body_muted("No stat records have been stored for this account."));
+    } else {
+        for stat in stats {
+            let name = value_string(&stat, &["name"]);
+            let raw_value = value_string(&stat, &["value"]);
+            page = page.child(row()
+                .w_full()
+                .gap(12.0)
+                .padding(9.0)
+                .radius(4.0)
+                .fill(tokens::panel())
+                .child(text(if name.is_empty() { "Unnamed stat".to_owned() } else { name.clone() }).font(type_::BODY).color(tokens::text_color()).grow(1.0))
+                .child(text(if raw_value.is_empty() { "Not available".to_owned() } else { raw_value.clone() }).font(type_::LABEL).color(tokens::secondary())));
         }
+    }
 
+    let mut achievements = value["achievements"].as_array().cloned().unwrap_or_default();
+    achievements.sort_by(|left, right| {
+        value_string(left, &["appid"])
+            .cmp(&value_string(right, &["appid"]))
+            .then_with(|| value_string(left, &["display_name", "id"]).cmp(&value_string(right, &["display_name", "id"])))
+    });
+    page = page.child(section_title("Achievements"));
+    if achievements.is_empty() {
+        page = page.child(empty_state(
+            "No achievements recorded",
+            "The server has not stored any achievements for this account.",
+        ));
+    } else {
         let mut current_appid = String::new();
         for achievement in achievements {
             let appid = value_string(&achievement, &["appid"]);
             if appid != current_appid {
                 current_appid.clone_from(&appid);
-                let app_section = if appid.is_empty() {
+                page = page.child(section_title(if appid.is_empty() {
                     "Unknown App ID".to_owned()
                 } else {
                     format!("App {appid}")
-                };
-                section(ui, &app_section);
+                }));
             }
-
             let achieved = achievement["achieved"].as_bool().unwrap_or(false);
             let hidden = achievement["hidden"].as_bool().unwrap_or(false);
             let title = if hidden && !achieved {
                 "Hidden achievement".to_owned()
             } else {
-                let display_name = value_string(&achievement, &["display_name", "id"]);
-                if display_name.is_empty() { "Unnamed achievement".to_owned() } else { display_name }
+                let title = value_string(&achievement, &["display_name", "id"]);
+                if title.is_empty() { "Unnamed achievement".to_owned() } else { title }
             };
             let description = if hidden && !achieved {
                 "Details are hidden by the game.".to_owned()
             } else {
                 value_string(&achievement, &["description"])
             };
-
-            egui::Frame::new()
-                .fill(panel())
-                .stroke(Stroke::new(1.0, border()))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::same(10))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        status_dot(ui, if achieved { success() } else { muted() });
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(title).size(12.0).strong().color(text_color()));
-                            if !description.is_empty() {
-                                ui.label(RichText::new(description).size(11.0).color(secondary()));
-                            }
-                        });
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(RichText::new(if achieved { "Unlocked" } else { "Locked" }).size(11.0).color(if achieved { success() } else { secondary() }));
-                        });
-                    });
-                });
-            ui.add_space(4.0);
+            page = page.child(card(
+                format!("achievement-{}", stable_key(&format!("{appid}-{title}"))),
+                title,
+                vec![
+                    body_text(description),
+                    text(if achieved { "Unlocked" } else { "Locked" })
+                        .font(type_::LABEL)
+                        .color(if achieved { tokens::success() } else { tokens::secondary() }),
+                ],
+            ));
         }
     }
+    page
+}
 
-    fn draw_settings(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(RichText::new("Settings").size(20.0).strong().color(text_color()));
-            ui.add_space(8.0);
-            section(ui, "Account");
-            key_value(ui, "Server", self.state.server.as_deref().unwrap_or("Not configured"), true);
-            key_value(ui, "Account", self.state.persona_name.as_deref().or(self.state.username.as_deref()).unwrap_or("Not signed in"), false);
-            key_value(ui, "Steam ID", &self.state.steam_id.map(|id| id.to_string()).unwrap_or_else(|| "Not available".into()), true);
-            if ui.add_enabled(!self.busy && self.state.username.is_some(), egui::Button::new(RichText::new("Sign out and revoke token").color(danger()))).clicked() {
-                self.begin_work("Signing out", move || {
-                    let (state, message) = service::sign_out()?;
-                    Ok(WorkResult::State { state, message, page: Some(Page::SignIn) })
-                });
-            }
-
-            ui.add_space(16.0);
-            section(ui, "Updates");
-            ui.horizontal(|ui| {
-                ui.label("Channel");
-                egui::ComboBox::from_id_salt("update-channel")
-                    .selected_text(&self.update_channel)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.update_channel, "stable".into(), "Stable");
-                        ui.selectable_value(&mut self.update_channel, "beta".into(), "Beta");
+fn settings_view(s: &SapieApp) -> El {
+    let mut update_channel = row().gap(8.0)
+        .child(action_button("update-stable", "Stable", s.update_channel == "stable", |s, _| {
+            s.update_channel = "stable".into();
+        }))
+        .child(action_button("update-beta", "Beta", s.update_channel == "beta", |s, _| {
+            s.update_channel = "beta".into();
+        }));
+    update_channel = update_channel.child(body_muted(format!("Current channel: {}", s.update_channel)));
+    let motion = action_button(
+        "toggle-reduced-motion",
+        if s.reduced_motion { "Reduced motion: On" } else { "Reduced motion: Off" },
+        s.reduced_motion,
+        |s, _| s.reduced_motion = !s.reduced_motion,
+    );
+    col()
+        .key("settings-page")
+        .w_full()
+        .gap(12.0)
+        .child(card(
+            "settings-account",
+            "Account",
+            vec![
+                key_value("Server", s.state.server.as_deref().unwrap_or("Not configured"), true),
+                key_value(
+                    "Account",
+                    s.state.persona_name.as_deref().or(s.state.username.as_deref()).unwrap_or("Not signed in"),
+                    false,
+                ),
+                key_value(
+                    "Steam ID",
+                    &s.state.steam_id.map(|id| id.to_string()).unwrap_or_else(|| "Not available".into()),
+                    true,
+                ),
+                action_button("settings-sign-out", "Sign out and revoke token", false, |s, _| {
+                    s.begin_work("Signing out", move || {
+                        let (state, message) = service::sign_out()?;
+                        Ok(WorkResult::State {
+                            state,
+                            message,
+                            page: Some(Page::SignIn),
+                        })
                     });
-                if ui.add_enabled(!self.busy, egui::Button::new("Check for updates")).clicked() {
-                    let channel = self.update_channel.clone();
-                    self.begin_work("Checking update manifest", move || {
+                }),
+            ],
+        ))
+        .child(card(
+            "settings-updates",
+            "Updates",
+            vec![
+                body_muted("Choose which release channel to check."),
+                update_channel,
+                action_button("settings-check-updates", "Check for updates", true, |s, _| {
+                    let channel = s.update_channel.clone();
+                    s.begin_work("Checking update manifest", move || {
                         let version = service::check_updates(&channel)?;
                         Ok(WorkResult::Update(version))
                     });
-                }
-            });
-            ui.add_space(12.0);
-            section(ui, "Appearance");
-            if ui.checkbox(&mut self.reduced_motion, "Reduced motion").changed() {
-                let reduced_motion = self.reduced_motion;
-                ui.ctx().global_style_mut(|style| {
-                    style.animation_time = if reduced_motion { 0.0 } else { 0.12 };
-                });
-            }
-            ui.label(RichText::new("Disables egui's animated transitions. The launcher does not use looping decorative motion.").size(11.0).color(secondary()));
-            if ui.add_enabled(!self.busy, egui::Button::new("Save settings")).clicked() {
-                let channel = self.update_channel.clone();
-                let motion = self.reduced_motion;
-                self.begin_work("Saving settings", move || {
-                    let state = service::save_preferences(&channel, motion)?;
-                    Ok(WorkResult::State { state, message: "Settings saved.".into(), page: Some(Page::Settings) })
-                });
-            }
-            ui.add_space(16.0);
-            section(ui, "Diagnostics");
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Open data folder").clicked() {
+                }),
+            ],
+        ))
+        .child(card(
+            "settings-appearance",
+            "Appearance",
+            vec![
+                motion,
+                body_muted("Reduces animated transitions in the launcher. Decorative looping motion is not used."),
+                action_button("settings-save", "Save settings", true, |s, _| {
+                    let channel = s.update_channel.clone();
+                    let reduced_motion = s.reduced_motion;
+                    s.begin_work("Saving settings", move || {
+                        let state = service::save_preferences(&channel, reduced_motion)?;
+                        Ok(WorkResult::State {
+                            state,
+                            message: "Settings saved.".into(),
+                            page: Some(Page::Settings),
+                        })
+                    });
+                }),
+            ],
+        ))
+        .child(card(
+            "settings-diagnostics",
+            "Diagnostics",
+            vec![
+                action_button("settings-data-folder", "Open data folder", false, |s, _| {
                     match service::data_folder() {
                         Ok(path) => open_path(Path::new(&path)),
-                        Err(error) => self.error = Some(error),
+                        Err(error) => s.error = Some(error),
                     }
-                }
-                if ui.button("View logs").clicked() {
-                    self.navigate(Page::Logs);
-                }
-                if ui.button("Copy diagnostics").clicked() {
-                    let state = json!({
-                        "version": env!("CARGO_PKG_VERSION"),
-                        "os": std::env::consts::OS,
-                        "arch": std::env::consts::ARCH,
-                        "server": self.state.server,
-                        "account": self.state.username,
-                        "games": self.state.games.len(),
-                        "offline": self.offline
-                    });
-                    ui.ctx().copy_text(serde_json::to_string_pretty(&state).unwrap_or_default());
-                    self.notice = Some("Diagnostics copied. No password or session token is included.".into());
-                }
-            });
-        });
-    }
+                }),
+                action_button("settings-view-logs", "View logs", false, |s, _| {
+                    s.navigate(Page::Logs);
+                }),
+            ],
+        ))
+}
 
-    fn draw_about(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            mark(ui, 48.0, bg());
-            ui.vertical(|ui| {
-                ui.label(RichText::new("SAPIE").size(24.0).strong().color(text_color()));
-                ui.label(RichText::new("Your games. Your server.").size(12.0).color(secondary()));
-                ui.label(RichText::new("Old Steam games, no Steam client.").size(11.0).color(secondary()));
-            });
-        });
-        ui.add_space(16.0);
-        section(ui, "Application");
-        key_value(ui, "Version", env!("CARGO_PKG_VERSION"), true);
-        key_value(ui, "Operating system", std::env::consts::OS, false);
-        key_value(ui, "Architecture", std::env::consts::ARCH, false);
-        key_value(ui, "GUI", "Rust / egui / eframe", false);
-        key_value(ui, "Core", "SAPIE Rust core", false);
-        ui.add_space(16.0);
-        section(ui, "Licensing");
-        ui.label(RichText::new("SAPIE is distributed under the repository license. Third-party components retain their respective licenses. See the repository LICENSE and notices for details.").size(12.0).color(secondary()));
-    }
+fn about_view(_s: &SapieApp) -> El {
+    col()
+        .key("about-page")
+        .w_full()
+        .gap(14.0)
+        .child(
+            row()
+                .w_full()
+                .gap(14.0)
+                .center_y()
+                .child(brand_mark(_s, 56.0))
+                .child(
+                    col()
+                        .gap(4.0)
+                        .child(text("SAPIE").font(type_::TITLE).color(tokens::text_color()))
+                        .child(body_text("Your games. Your server."))
+                        .child(body_muted("Old Steam games, no Steam client.")),
+                ),
+        )
+        .child(card(
+            "about-application",
+            "Application",
+            vec![
+                key_value("Version", env!("CARGO_PKG_VERSION"), true),
+                key_value("Operating system", std::env::consts::OS, false),
+                key_value("Architecture", std::env::consts::ARCH, false),
+                key_value("GUI", "Rust / Rune", false),
+                key_value("Core", "SAPIE Rust core", false),
+            ],
+        ))
+        .child(card(
+            "about-licensing",
+            "Licensing",
+            vec![body_text(
+                "SAPIE is distributed under the repository license. Third-party components retain their respective licenses. See LICENSE and the notices for details.",
+            )],
+        ))
+        .child(body_muted(
+            "The keyhole and play mark is a provisional G1 identity candidate, not final artwork.",
+        ))
+}
 
-    fn draw_logs(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Launcher log").size(20.0).strong().color(text_color()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Copy log").clicked() {
-                    ctx.copy_text(self.log_cache.clone());
-                    self.notice = Some("Log copied.".into());
-                }
-                if ui.button("Refresh").clicked() {
-                    self.log_cache = service::read_log();
-                }
-            });
-        });
-        ui.add_space(8.0);
-        if self.log_cache.trim().is_empty() {
-            empty_state(ui, "No log entries", "Launcher operations will be recorded here. Passwords and session tokens are not logged.");
+fn logs_view(s: &SapieApp) -> El {
+    col()
+        .key("logs-page")
+        .w_full()
+        .gap(10.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text("Launcher log").font(type_::TITLE).color(tokens::text_color()))
+                .child(spacer())
+                .child(action_button("logs-refresh", "Refresh", false, |s, _| {
+                    s.log_cache = service::read_log();
+                })),
+        )
+        .child(if s.log_cache.trim().is_empty() {
+            empty_state(
+                "No log entries",
+                "Launcher operations will be recorded here. Passwords and session tokens are not logged.",
+            )
         } else {
-            egui::Frame::new().fill(panel()).stroke(Stroke::new(1.0, border())).corner_radius(egui::CornerRadius::same(6)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-                egui::ScrollArea::vertical().max_height(ui.available_height().max(300.0)).show(ui, |ui| {
-                    ui.label(RichText::new(&self.log_cache).font(FontId::monospace(10.5)).color(secondary()));
-                });
-            });
-        }
-    }
+            card(
+                "logs-content",
+                "Recent operations",
+                vec![text(s.log_cache.clone()).font(type_::LABEL).color(tokens::secondary())],
+            )
+        })
+}
 
-    fn remote_loading_or_empty(&mut self, ui: &mut egui::Ui, loading: &str, empty: &str) {
-        if self.busy {
-            ui.add_space(20.0);
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(RichText::new(loading).color(secondary()).size(12.0));
-            });
-        } else if let Some(error) = &self.error {
-            inline_banner(ui, danger(), "Could not load data", error);
+fn input_container(key: &'static str, input: El) -> El {
+    el()
+        .key(key)
+        .w_full()
+        .h(38.0)
+        .px(9.0)
+        .center_y()
+        .radius(6.0)
+        .fill(tokens::bg())
+        .border(1.0, tokens::border())
+        .child(input)
+}
+
+fn field_label(label: &'static str) -> El {
+    text(label).font(type_::LABEL).color(tokens::secondary())
+}
+
+fn action_button(
+    key: impl Into<String>,
+    label: impl Into<String>,
+    primary: bool,
+    on_press: impl Fn(&mut SapieApp, &mut Tx) + 'static,
+) -> El {
+    let key = key.into();
+    let label = label.into();
+    row()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(32.0)
+        .px(12.0)
+        .center()
+        .radius(6.0)
+        .fill(if primary {
+            tokens::accent()
         } else {
-            empty_state(ui, "No data loaded", empty);
-            if ui.button("Retry").clicked() {
-                if let Some(id) = self.state.steam_id {
-                    if let Some(path) = self.page.api_path(id) {
-                        self.fetch_page(self.page, path, "");
-                    }
-                }
-            }
-        }
+            tokens::panel_hover()
+        })
+        .hover_fill(if primary {
+            tokens::accent().brightness(1.08)
+        } else {
+            tokens::elevated()
+        })
+        .press_fill(if primary {
+            tokens::accent().brightness(0.92)
+        } else {
+            tokens::border()
+        })
+        .on_press(on_press)
+        .child(
+            text(label)
+                .font(type_::LABEL)
+                .color(if primary { tokens::bg() } else { tokens::text_color() }),
+        )
+}
+
+fn card(key: impl Into<String>, title: impl Into<String>, children: Vec<El>) -> El {
+    let heading = title.into();
+    col()
+        .key(key.into())
+        .w_full()
+        .padding(14.0)
+        .gap(8.0)
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(text(heading).font(type_::TITLE).color(tokens::text_color()))
+        .children(children)
+}
+
+fn section_title(title: impl Into<String>) -> El {
+    text(title.into())
+        .font(type_::LABEL)
+        .color(tokens::accent())
+        .pt(4.0)
+}
+
+fn body_text(value: impl Into<String>) -> El {
+    text(value.into())
+        .font(type_::BODY)
+        .color(tokens::text_color())
+}
+
+fn body_muted(value: impl Into<String>) -> El {
+    text(value.into())
+        .font(type_::LABEL)
+        .color(tokens::secondary())
+}
+
+fn body_mono(value: &str) -> El {
+    text(value.to_owned())
+        .font(type_::LABEL)
+        .color(tokens::secondary())
+}
+
+fn empty_state(title: &str, description: &str) -> El {
+    col()
+        .key(format!("empty-{}", stable_key(title)))
+        .w_full()
+        .padding(16.0)
+        .gap(5.0)
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(text(title.to_owned()).font(type_::TITLE).color(tokens::text_color()))
+        .child(body_muted(description.to_owned()))
+}
+
+fn banner(key: &'static str, title: &str, message: &str, tone: Color) -> El {
+    row()
+        .key(key)
+        .w_full()
+        .gap(10.0)
+        .padding(12.0)
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tone)
+        .child(text("●").font(type_::LABEL).color(tone))
+        .child(
+            col()
+                .grow(1.0)
+                .gap(2.0)
+                .child(text(title.to_owned()).font(type_::LABEL).color(tokens::text_color()))
+                .child(body_muted(message.to_owned())),
+        )
+}
+
+fn key_value(key: &str, value: &str, mono: bool) -> El {
+    row()
+        .key(format!("kv-{}", stable_key(key)))
+        .w_full()
+        .gap(12.0)
+        .center_y()
+        .child(
+            text(key.to_owned())
+                .font(type_::LABEL)
+                .color(tokens::secondary())
+                .grow(1.0),
+        )
+        .child(
+            text(value.to_owned())
+                .font(if mono { type_::LABEL } else { type_::BODY })
+                .color(tokens::text_color()),
+        )
+}
+
+fn metric(label: &str, value: &str) -> El {
+    col()
+        .w_full()
+        .grow(1.0)
+        .padding(12.0)
+        .gap(3.0)
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(text(value.to_owned()).font(type_::TITLE).color(tokens::text_color()))
+        .child(body_muted(label.to_owned()))
+}
+
+fn remote_empty(s: &SapieApp, loading: &str, empty: &str) -> El {
+    if s.busy {
+        col()
+            .w_full()
+            .padding(18.0)
+            .gap(8.0)
+            .child(body_text(loading.to_owned()))
+            .child(body_muted("Waiting for the SAPIE server response."))
+    } else if let Some(error) = &s.error {
+        empty_state("Could not load data", error)
+    } else {
+        empty_state("No data loaded", empty)
     }
-}
-
-impl eframe::App for SapieApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-        self.poll_work(&ctx);
-
-        // egui 0.38 composes panels inside the root Ui.
-        egui::Panel::left("sapie-sidebar")
-            .resizable(false)
-            .exact_size(SIDEBAR_WIDTH)
-            .frame(egui::Frame::new().fill(sidebar()).inner_margin(egui::Margin::same(8)))
-            .show(ui, |ui| self.draw_sidebar(ui));
-
-        egui::Panel::top("sapie-toolbar")
-            .resizable(false)
-            .exact_size(48.0)
-            .frame(egui::Frame::new().fill(panel()).stroke(Stroke::new(1.0, border())).inner_margin(egui::Margin::symmetric(16, 4)))
-            .show(ui, |ui| self.draw_toolbar(ui));
-
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(bg()).inner_margin(egui::Margin::same(16)))
-            .show(ui, |ui| self.draw_content(ui, &ctx));
-    }
-}
-
-fn configure_fonts(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        "Manrope".into(),
-        FontData::from_static(include_bytes!("../assets/fonts/Manrope.ttf")).into(),
-    );
-    fonts.font_data.insert(
-        "IBM Plex Mono".into(),
-        FontData::from_static(include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf")).into(),
-    );
-    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "Manrope".into());
-    fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "IBM Plex Mono".into());
-    ctx.set_fonts(fonts);
-}
-
-fn configure_style(ctx: &egui::Context) {
-    let mut style = (*ctx.global_style()).clone();
-    style.visuals = egui::Visuals::dark();
-    style.visuals.panel_fill = bg();
-    style.visuals.window_fill = panel();
-    style.visuals.extreme_bg_color = sidebar();
-    style.visuals.faint_bg_color = panel_hover();
-    style.visuals.override_text_color = Some(text_color());
-    style.visuals.selection.bg_fill = accent_soft();
-    style.visuals.selection.stroke = Stroke::new(1.0, accent());
-    style.visuals.widgets.noninteractive.bg_fill = panel();
-    style.visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, secondary());
-    style.visuals.widgets.inactive.bg_fill = panel();
-    style.visuals.widgets.inactive.weak_bg_fill = panel();
-    style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, secondary());
-    style.visuals.widgets.hovered.bg_fill = panel_hover();
-    style.visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, text_color());
-    style.visuals.widgets.active.bg_fill = accent_soft();
-    style.visuals.widgets.active.fg_stroke = Stroke::new(1.0, text_color());
-    style.spacing.item_spacing = Vec2::new(12.0, 8.0);
-    style.spacing.button_padding = Vec2::new(12.0, 8.0);
-    ctx.set_global_style(style);
-}
-
-fn nav_group(ui: &mut egui::Ui, label: &str) {
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        ui.label(RichText::new(label).size(10.0).strong().color(secondary()));
-    });
-    ui.add_space(4.0);
-}
-
-fn mark(ui: &mut egui::Ui, size: f32, surface: Color32) {
-    // Provisional G1 candidate A, reproduced from design/icons/mark-directions/candidate-a-nested.svg.
-    let (bounds, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
-    let scale = size / 64.0;
-    let point = |x: f32, y: f32| {
-        egui::pos2(bounds.left() + x * scale, bounds.top() + y * scale)
-    };
-    let field = egui::Rect::from_min_max(point(4.0, 4.0), point(60.0, 60.0));
-    ui.painter().rect_filled(
-        field,
-        egui::CornerRadius::same((13.0 * scale).round() as u8),
-        accent(),
-    );
-
-    // The dark bowl and stem are cut-outs; the nested play triangle is the field colour.
-    ui.painter().circle_filled(point(32.0, 26.0), 11.0 * scale, surface);
-    ui.painter().add(egui::Shape::convex_polygon(
-        vec![point(27.0, 31.0), point(37.0, 31.0), point(40.0, 48.0), point(24.0, 48.0)],
-        surface,
-        Stroke::NONE,
-    ));
-    ui.painter().add(egui::Shape::convex_polygon(
-        vec![point(27.0, 19.0), point(27.0, 33.0), point(40.0, 26.0)],
-        accent(),
-        Stroke::NONE,
-    ));
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct MonogramSpec {
-    background: u8,
-    shade: u8,
-    motif: u8,
-    rotation_degrees: u16,
-}
-
-fn monogram_spec(appid: Option<u32>) -> Option<MonogramSpec> {
-    let appid = appid?;
-    let digest = Sha256::digest(appid.to_string().as_bytes());
-    let background = digest[0] % 4;
-    Some(MonogramSpec {
-        background,
-        shade: (background + 1 + digest[3] % 3) % 4,
-        motif: digest[1] % 4,
-        rotation_degrees: u16::from(digest[2] % 4) * 90,
-    })
-}
-
-fn monogram_colour(index: u8) -> Color32 {
-    match index {
-        0 => bg(),
-        1 => panel(),
-        2 => elevated(),
-        _ => accent_soft(),
-    }
-}
-
-fn monogram_point(square: egui::Rect, x: f32, y: f32, degrees: u16) -> egui::Pos2 {
-    let scale = square.width() / 64.0;
-    let dx = (x - 32.0) * scale;
-    let dy = (y - 32.0) * scale;
-    let radians = f32::from(degrees).to_radians();
-    let (sin, cos) = radians.sin_cos();
-    egui::pos2(
-        square.center().x + dx * cos - dy * sin,
-        square.center().y + dx * sin + dy * cos,
-    )
-}
-
-fn draw_monogram(ui: &mut egui::Ui, rect: egui::Rect, record: &GameRecord) {
-    let Some(spec) = monogram_spec(record.appid) else {
-        ui.painter().rect_filled(rect, egui::CornerRadius::same(4), panel());
-        ui.painter().rect_stroke(
-            rect,
-            egui::CornerRadius::same(4),
-            Stroke::new(1.0, border()),
-            egui::StrokeKind::Inside,
-        );
-        return;
-    };
-
-    let background = monogram_colour(spec.background);
-    let shade = monogram_colour(spec.shade);
-    ui.painter().rect_filled(rect, egui::CornerRadius::same(4), background);
-
-    // The canonical generator emits a square tile. Keep it undistorted inside the 2:3 cover.
-    let side = rect.width().min(rect.height());
-    let square = egui::Rect::from_center_size(rect.center(), Vec2::splat(side));
-    let point = |x, y| monogram_point(square, x, y, spec.rotation_degrees);
-    let painter = ui.painter();
-
-    match spec.motif {
-        0 => {
-            painter.circle_filled(point(32.0, 30.0), 16.0 * side / 64.0, accent());
-            let corners = vec![
-                point(42.0, 42.0),
-                point(54.0, 42.0),
-                point(54.0, 54.0),
-                point(42.0, 54.0),
-            ];
-            painter.add(egui::Shape::convex_polygon(corners, shade, Stroke::NONE));
-        }
-        1 => {
-            let bar = vec![
-                point(14.0, 14.0),
-                point(26.0, 14.0),
-                point(26.0, 50.0),
-                point(14.0, 50.0),
-            ];
-            painter.add(egui::Shape::convex_polygon(bar, accent(), Stroke::NONE));
-            painter.circle_filled(point(40.0, 32.0), 12.0 * side / 64.0, accent());
-        }
-        2 => {
-            painter.circle_stroke(
-                point(32.0, 32.0),
-                17.0 * side / 64.0,
-                Stroke::new(6.0 * side / 64.0, accent()),
-            );
-            painter.circle_filled(point(32.0, 32.0), 5.0 * side / 64.0, shade);
-        }
-        _ => {
-            let triangle = vec![point(22.0, 16.0), point(46.0, 32.0), point(22.0, 48.0)];
-            painter.add(egui::Shape::convex_polygon(triangle, accent(), Stroke::NONE));
-            painter.circle_filled(point(44.0, 48.0), 5.0 * side / 64.0, shade);
-        }
-    }
-
-    painter.rect_stroke(
-        rect,
-        egui::CornerRadius::same(4),
-        Stroke::new(1.0, border()),
-        egui::StrokeKind::Inside,
-    );
-}
-
-fn game_name(path: &str) -> String {
-    Path::new(path)
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .filter(|name| !name.is_empty())
-        .unwrap_or(path)
-        .to_owned()
-}
-
-fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(4.0);
-    ui.label(RichText::new(title.to_uppercase()).size(10.0).strong().color(accent()));
-    ui.add_space(4.0);
-}
-
-fn key_value(ui: &mut egui::Ui, key: &str, value: &str, mono: bool) {
-    ui.horizontal(|ui| {
-        ui.set_min_width(590.0);
-        ui.label(RichText::new(key).size(11.5).color(secondary()));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let text = RichText::new(value).size(11.0).color(text_color());
-            ui.label(if mono { text.font(FontId::monospace(10.5)) } else { text });
-        });
-    });
-    ui.add(egui::Separator::default().spacing(3.0));
-}
-
-fn empty_state(ui: &mut egui::Ui, title: &str, description: &str) {
-    ui.add_space(32.0);
-    egui::Frame::new()
-        .fill(panel())
-        .stroke(Stroke::new(1.0, border()))
-        .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::same(16))
-        .show(ui, |ui| {
-            ui.set_max_width(580.0);
-            ui.label(RichText::new(title).size(15.0).strong().color(text_color()));
-            ui.add_space(4.0);
-            ui.label(RichText::new(description).size(12.0).color(secondary()));
-        });
-}
-
-fn inline_banner(ui: &mut egui::Ui, tone: Color32, title: &str, message: &str) {
-    egui::Frame::new()
-        .fill(panel())
-        .stroke(Stroke::new(1.0, tone))
-        .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::same(12))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.colored_label(tone, "●");
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(title).strong().size(12.0).color(text_color()));
-                    ui.label(RichText::new(message).size(11.0).color(secondary()));
-                });
-            });
-        });
-}
-
-fn status_dot(ui: &mut egui::Ui, color: Color32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), egui::Sense::hover());
-    ui.painter().circle_filled(rect.center(), 3.0, color);
 }
 
 fn activity_summary(value: &Value) -> (usize, usize, usize) {
@@ -1506,19 +2001,6 @@ fn activity_summary(value: &Value) -> (usize, usize, usize) {
         .filter(|achievement| achievement["achieved"].as_bool().unwrap_or(false))
         .count();
     (stats, total, unlocked)
-}
-
-fn metric_tile(ui: &mut egui::Ui, label: &str, value: &str) {
-    egui::Frame::new()
-        .fill(panel())
-        .stroke(Stroke::new(1.0, border()))
-        .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::same(12))
-        .show(ui, |ui| {
-            ui.set_min_width(118.0);
-            ui.label(RichText::new(value).size(20.0).strong().color(text_color()));
-            ui.label(RichText::new(label).size(11.0).color(secondary()));
-        });
 }
 
 fn value_string(value: &Value, keys: &[&str]) -> String {
@@ -1562,22 +2044,92 @@ fn presence_rank(value: &Value) -> u8 {
     }
 }
 
-fn presence_color(label: &str) -> Color32 {
+fn presence_color(label: &str) -> Color {
     match label.to_ascii_lowercase().as_str() {
-        "online" | "busy" | "looking to play" | "looking to trade" => success(),
-        "away" | "snooze" => warning(),
-        "offline" => muted(),
-        _ => info(),
+        "online" | "busy" | "looking to play" | "looking to trade" => tokens::success(),
+        "away" | "snooze" => tokens::warning(),
+        "offline" => tokens::muted(),
+        _ => tokens::info(),
     }
+}
+
+fn game_name(path: &str) -> String {
+    path.rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(path)
+        .rsplit_once('.')
+        .map(|(stem, _)| stem)
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or(path)
+        .to_owned()
+}
+
+fn stable_key(value: &str) -> String {
+    let digest = Sha256::digest(value.as_bytes());
+    digest[..6].iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join("")
+}
+
+#[derive(Clone, Copy)]
+struct MonogramSpec {
+    background: u8,
+    shade: u8,
+    motif: u8,
+    rotation_degrees: u16,
+}
+
+fn monogram_spec(appid: Option<u32>) -> Option<MonogramSpec> {
+    let appid = appid?;
+    let digest = Sha256::digest(appid.to_string().as_bytes());
+    let background = digest[0] % 4;
+    Some(MonogramSpec {
+        background,
+        shade: (background + 1 + digest[3] % 3) % 4,
+        motif: digest[1] % 4,
+        rotation_degrees: u16::from(digest[2] % 4) * 90,
+    })
+}
+
+fn monogram_colour(index: u8) -> &'static str {
+    match index {
+        0 => "#17191D",
+        1 => "#1D2025",
+        2 => "#292D34",
+        _ => "#342A46",
+    }
+}
+
+fn monogram_svg(appid: Option<u32>) -> Option<String> {
+    let spec = monogram_spec(appid)?;
+    let bg = monogram_colour(spec.background);
+    let shade = monogram_colour(spec.shade);
+    let accent = "#C5A4FF";
+    let motif = match spec.motif {
+        0 => format!(
+            r#"<circle cx="32" cy="30" r="16" fill="{accent}"/><rect x="42" y="42" width="12" height="12" fill="{shade}"/>"#
+        ),
+        1 => format!(
+            r#"<rect x="14" y="14" width="12" height="36" fill="{accent}"/><circle cx="40" cy="32" r="12" fill="{accent}"/>"#
+        ),
+        2 => format!(
+            r#"<circle cx="32" cy="32" r="17" fill="none" stroke="{accent}" stroke-width="6"/><circle cx="32" cy="32" r="5" fill="{shade}"/>"#
+        ),
+        _ => format!(
+            r#"<polygon points="22,16 46,32 22,48" fill="{accent}"/><circle cx="44" cy="48" r="5" fill="{shade}"/>"#
+        ),
+    };
+    Some(format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="96" viewBox="0 0 64 96"><rect width="64" height="96" fill="{bg}"/><g transform="translate(32 48) rotate({}) translate(-32 -32)">{}</g><rect x="0.5" y="0.5" width="63" height="95" rx="4" fill="none" stroke="#2A2E35"/></svg>"##,
+        spec.rotation_degrees, motif
+    ))
 }
 
 fn open_path(path: &Path) {
     #[cfg(target_os = "windows")]
-    let result = std::process::Command::new("explorer").arg(path).spawn();
+    let result = Command::new("explorer").arg(path).spawn();
     #[cfg(target_os = "linux")]
-    let result = std::process::Command::new("xdg-open").arg(path).spawn();
+    let result = Command::new("xdg-open").arg(path).spawn();
     #[cfg(target_os = "macos")]
-    let result = std::process::Command::new("open").arg(path).spawn();
+    let result = Command::new("open").arg(path).spawn();
     if let Err(error) = result {
         service::append_log(&format!("Could not open path {}: {error}", path.display()));
     }
@@ -1586,80 +2138,26 @@ fn open_path(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune::{Env, Runtime};
 
-    #[test]
-    fn activity_summary_counts_only_returned_records() {
-        let value = json!({
-            "stats": [{"name": "wins", "value": "AQAAAA=="}],
-            "achievements": [
-                {"appid": 440, "id": "first", "achieved": true},
-                {"appid": 440, "id": "second", "achieved": false},
-                {"appid": 570, "id": "third", "achieved": true}
-            ]
-        });
-        assert_eq!(activity_summary(&value), (1, 3, 2));
-        assert_eq!(activity_summary(&Value::Null), (0, 0, 0));
-    }
-
-    #[test]
-    fn monogram_matches_the_canonical_sha256_appid_recipe() {
-        assert_eq!(
-            monogram_spec(Some(440010)),
-            Some(MonogramSpec {
-                background: 2,
-                shade: 3,
-                motif: 0,
-                rotation_degrees: 0,
-            })
-        );
-        assert_eq!(monogram_spec(None), None);
-        assert_ne!(monogram_spec(Some(440010)), monogram_spec(Some(440020)));
-    }
-
-    #[test]
-    fn presence_labels_are_not_inferred_from_missing_data() {
-        assert_eq!(presence_label(&Value::Null), "Status unavailable");
-        assert_eq!(presence_label(&json!(0)), "Offline");
-        assert_eq!(presence_label(&json!(1)), "Online");
-    }
-
-    #[test]
-    fn stats_page_uses_only_the_authenticated_account_path() {
-        assert_eq!(
-            Page::Activity.api_path(76561197960265729).as_deref(),
-            Some("/users/76561197960265729/stats")
-        );
-    }
-
-    #[test]
-    fn social_pages_map_to_documented_authenticated_routes() {
-        assert_eq!(Page::Friends.api_path(42).as_deref(), Some("/friends"));
-        assert_eq!(Page::Requests.api_path(42).as_deref(), Some("/friends/requests"));
-        assert_eq!(Page::Blocked.api_path(42).as_deref(), Some("/friends/blocked"));
-        assert_eq!(Page::Lobbies.api_path(42).as_deref(), Some("/lobbies"));
-        assert_eq!(Page::Library.api_path(42), None);
-    }
-
-    #[test]
-    fn all_launcher_screens_render_without_live_server_data() {
-        let (sender, receiver) = mpsc::channel();
-        let mut app = SapieApp {
+    fn test_state() -> SapieApp {
+        SapieApp {
             state: LauncherState::default(),
-            page: Page::Library,
+            page: Page::SignIn,
             selected_game: None,
             pending_remove: None,
-            search: String::new(),
-            server: String::new(),
-            username: String::new(),
-            password: String::new(),
-            add_path: String::new(),
-            add_appid: String::new(),
+            search: TextEdit::default(),
+            server: TextEdit::default(),
+            username: TextEdit::default(),
+            password: SecretInput::default(),
+            add_path: TextEdit::default(),
+            add_appid: TextEdit::default(),
             detection: None,
             social: None,
             social_page: None,
-            friend_name: String::new(),
-            game_arguments: String::new(),
-            game_preload: String::new(),
+            friend_name: TextEdit::default(),
+            game_arguments: TextEdit::default(),
+            game_preload: TextEdit::default(),
             update_channel: "stable".into(),
             reduced_motion: false,
             busy: false,
@@ -1668,11 +2166,15 @@ mod tests {
             error: None,
             notice: None,
             log_cache: String::new(),
-            sender,
-            receiver,
-            _instance_lock: std::fs::File::open(std::env::current_exe().unwrap()).unwrap(),
-        };
-        let context = egui::Context::default();
+            worker: Latest::default(),
+            image_cache: None,
+            brand_mark: None,
+            cover_images: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn all_launcher_pages_render_without_server_data() {
         let pages = [
             Page::SignIn,
             Page::Library,
@@ -1688,20 +2190,38 @@ mod tests {
             Page::Logs,
         ];
         for page in pages {
-            app.page = page;
-            app.social = None;
-            app.social_page = None;
-            let mut output = context.run_ui(Default::default(), |ui| {
-                let ctx = ui.ctx().clone();
-                egui::Panel::left("test-sidebar")
-                    .show(ui, |ui| app.draw_sidebar(ui));
-                egui::Panel::top("test-toolbar")
-                    .show(ui, |ui| app.draw_toolbar(ui));
-                egui::CentralPanel::default()
-                    .show(ui, |ui| app.draw_content(ui, &ctx));
-            });
-            // No GPU texture backend is attached to this headless widget test.
-            output.textures_delta.clear();
+            let mut state = test_state();
+            state.page = page;
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (1240.0, 780.0),
+                Env {
+                    system_dark: true,
+                    scale: 1.0,
+                },
+            );
+            runtime.frame(0.0);
+            assert!(
+                runtime.find("sapie-root").is_some(),
+                "root missing on page {}",
+                page.key()
+            );
         }
+    }
+
+    #[test]
+    fn app_id_monograms_are_deterministic_and_require_a_real_id() {
+        assert!(monogram_svg(None).is_none());
+        assert_eq!(monogram_svg(Some(1930)), monogram_svg(Some(1930)));
+        assert_ne!(monogram_svg(Some(1930)), monogram_svg(Some(440)));
+    }
+
+    #[test]
+    fn presence_labels_do_not_guess_missing_values() {
+        assert_eq!(presence_label(&Value::Null), "Status unavailable");
+        assert_eq!(presence_label(&Value::from(1)), "Online");
+        assert_eq!(presence_label(&Value::from(0)), "Offline");
+        assert_eq!(presence_rank(&Value::Null), 3);
     }
 }

@@ -1,7 +1,7 @@
 # SAPIE desktop launcher design
 
 The current desktop launcher is a Rust-native application in `launcher/native`, built with
-`egui/eframe`. It links `launcher/core` directly. There is no Qt, QML, Tauri, React or embedded
+`Rune`. It links `launcher/core` directly. There is no Qt, QML, Tauri, React or embedded
 WebView in the desktop application. The older Tauri/React launcher is historical 0.4 source only.
 
 ## Identity and tokens
@@ -37,7 +37,7 @@ is used. The token scale remains 12/13/14/16/20/24px, spacing 4/8/12/16/20/24/32
 
 The launcher is desktop-first, with a compact persistent sidebar, small top toolbar and a scrollable
 main workspace. The window is resizable, has a minimum size of 860×560 and follows native display
-scaling. egui's focus order supports keyboard navigation; AccessKit integration is enabled. No
+scaling. Rune's semantic elements and focus handling support keyboard and accessibility navigation. No
 non-essential animation is used. Loading, empty, error, offline and missing-executable states must be
 visually distinct.
 
@@ -49,7 +49,7 @@ must have real destinations and every actionable control must call a working ope
 ## Native architecture
 
 - `launcher/native/src/main.rs` owns the native window and per-user single-instance lock.
-- `launcher/native/src/app.rs` owns views, keyboard/focus order and UI state.
+- `launcher/native/src/app.rs` owns Rune views, keyboard/focus order and UI state.
 - `launcher/native/src/service.rs` runs filesystem, process and server work away from the UI thread.
 - `launcher/core` remains authoritative for login, keychain access, detection, install, configure,
   launch, repair, restore, state and platform-specific process/ACL behavior.
@@ -65,5 +65,5 @@ code-signing and platform store integration remain separate work.
 ## Build and tests
 
 Use the commands in `docs/BUILD.md`. CI checks and builds the native application on Windows and
-Linux, including Rust tests, formatting and clippy. Visual changes should include screenshots or a
-recorded UI-render test; never substitute mockups for a running implementation.
+Linux, including Rust tests, formatting and clippy. Linux CI also captures actual Rune scenes as
+PNG artifacts via `--snap`; never substitute mockups for a running implementation.

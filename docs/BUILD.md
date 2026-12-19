@@ -26,7 +26,7 @@ yay -S mingw-w64-protobuf
 - Host `protoc` comes from `protobuf`. Protobuf 36 requires C++17; the client
   CMake uses C++17.
 - CI uses an `archlinux` container for the ten client builds. The Rust core is tested separately
-  from the native desktop app. The desktop app uses `eframe/egui` and `rfd`; it has no Qt, QML,
+  from the native desktop app. The desktop app uses Rune and `rfd`; it has no Qt, QML,
   Tauri, React or WebView dependency. The native build requires Rust 1.95 or newer. Linux CI installs
   the X11/Wayland/OpenGL and D-Bus development packages used by eframe and the XDG desktop portal.
   No WebKitGTK or Qt runtime is needed by the desktop launcher.

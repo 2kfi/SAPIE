@@ -178,6 +178,21 @@ jobs:
         run: cargo clippy --manifest-path launcher/native/Cargo.toml --all-targets -- -D warnings
       - name: Release build
         run: cargo build --manifest-path launcher/native/Cargo.toml --release
+      - name: Capture real Rune UI states as PNG
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          snapshots="launcher/native/target/ui-snapshots"
+          mkdir -p "$snapshots"
+          cargo run --manifest-path launcher/native/Cargo.toml -- --snap "$snapshots/signed-out.png" --scene signed-out
+          cargo run --manifest-path launcher/native/Cargo.toml -- --snap "$snapshots/library-empty.png" --scene library-empty
+          cargo run --manifest-path launcher/native/Cargo.toml -- --snap "$snapshots/about.png" --scene about
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: runner.os == 'Linux'
+        with:
+          name: sapie-rune-ui-pngs
+          path: launcher/native/target/ui-snapshots/*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'Linux'
         with:
