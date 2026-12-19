@@ -23,7 +23,7 @@ The launcher uses a dark, low-glare instrument-panel style:
 | `--border-subtle` | `#2A2E35` | Panel and row boundaries |
 | `--text-primary` | `#E6E8EB` | Primary text |
 | `--text-secondary` | `#A0A5AE` | Labels and secondary text |
-| `--text-muted` | `#737984` | Low-priority metadata |
+| `--text-muted` | `#969DA8` | Low-priority metadata with WCAG AA normal-text contrast |
 | `--accent` | `#C5A4FF` | Focus, selected items and primary action |
 | `--accent-soft` | `#342A46` | Selected surface |
 | `--success` / `--warning` | `#73C991` / `#E6B86C` | Real status values |

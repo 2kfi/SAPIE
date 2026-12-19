@@ -26,7 +26,7 @@ instrument-panel language, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
 | Mark concept: a keyhole with a play triangle in the negative space. | Unlock and play are the two things the product actually does. |
 | One rounded square field, one keyhole cut, one triangle cut. | Three primitives keep the mark legible at 16px and at 512px. |
 | No gamepad, robot, sparkle or diamond. | Those shapes describe other products and borrowed genres. |
-| Wordmark: SAPIE in Manrope ExtraBold, tight tracking, mark to the left. | The wordmark stays text so it inherits the one type decision. |
+| Wordmark: SAPIE in Manrope at weight 700, tight tracking, mark to the left. | The wordmark stays text so it inherits the one type decision. |
 | App icon: mark on the brand background, one accent, no gradient or glow. | The icon must match the flat token language of the UI. |
 | Tray icon: the silhouette at 16 and 22px, monochrome on Linux where asked. | Tray renderers control colour themselves and need a clean silhouette. |
 | Monogram fallback: deterministic geometric tile derived from the appid. | The same appid always gets the same tile, with no invented cover art. |
@@ -49,7 +49,7 @@ Values live in `design/tokens.css`. The table names the job of each choice.
 | `--border-strong` | `#383E47` | A stronger edge is reserved for focus containers. |
 | `--text-primary` | `#E6E8EB` | Near-white stays legible at 12px on every dark surface. |
 | `--text-secondary` | `#A0A5AE` | One dimmer step separates labels from values without a new accent. |
-| `--text-muted` | `#737984` | Metadata is dimmer again. See the contrast note in `design/DESIGN.md`. |
+| `--text-muted` | `#969DA8` | Muted metadata remains subordinate while meeting WCAG AA normal-text contrast on dark surfaces. |
 | `--accent` | `#C5A4FF` | Violet marks active navigation, focus, selection and the primary action. |
 | `--accent-soft` | `#342A46` | A quiet violet fill marks a selected row without a wash. |
 | `--on-accent` | `#17191D` | Dark ink on violet keeps primary action text readable. |

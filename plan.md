@@ -1072,8 +1072,8 @@ The current ember `S` square is a placeholder. 0.5 replaces it with a mark that 
   which is the product. It is not a gamepad, a robot, a sparkle or a diamond.
 - Construction: one rounded square field, one keyhole cut, one triangle cut. Works at 16px as a
   solid silhouette and at 512px as a detailed icon.
-- Wordmark: `SAPIE` set in Manrope ExtraBold, tight tracking, with the mark to the left. The wordmark
-  is text, not custom lettering, until a type designer says otherwise.
+- Wordmark: `SAPIE` set in Manrope at weight 700, tight tracking, with the mark to the left. The
+  wordmark is text, not custom lettering, until a type designer says otherwise.
 - App icon: the mark on the brand background, one accent, no gradient, no glow.
 - Tray icon: the silhouette at 16/22px, monochrome on Linux where the desktop asks for it.
 - Monogram fallback for game covers: a deterministic geometric tile derived from the appid, not a
@@ -1096,7 +1096,7 @@ The 0.5 palette follows `AGENTS-UI.md`, with the ember retired as the brand acce
 | `--border-strong` | `#383E47` | Strong boundaries and focus containers |
 | `--text-primary` | `#E6E8EB` | Main text |
 | `--text-secondary` | `#A0A5AE` | Secondary text |
-| `--text-muted` | `#737984` | Metadata |
+| `--text-muted` | `#969DA8` | Muted metadata with WCAG AA normal-text contrast on dark surfaces |
 | `--accent` | `#C5A4FF` | Brand accent, active nav, focus, primary action |
 | `--accent-soft` | `#342A46` | Selected background |
 | `--success` | `#73C991` | Online and success |
@@ -2058,6 +2058,15 @@ recorded evidence. A failed gate blocks the next stage.
   rendered scene captures and interactive review. Contrast AA.
   Swap-the-logo test passes. No GOG clone. No fake content. Antislop audit passes.
 - **Evidence:** `docs/verification/0.5-identity-gate.md` with screenshots and the decisions.
+
+#### G1 owner decisions recorded 2026-12-19
+
+- Mark direction: candidate A, Nested.
+- Wordmark: Manrope weight 700; the older ExtraBold wording is superseded.
+- Game fallback: retain the deterministic AppID-derived geometric monogram.
+- Muted text: `--text-muted` is `#969DA8`, meeting WCAG AA normal-text contrast on app, panel and elevated surfaces.
+
+These decisions settle the identity direction. They do not pass G1: current Rune scenes, rendered contrast, interactive behavior, the swap-the-logo test and the GOG-clone check still require review.
 
 #### G2: Platform gate
 - **When:** after M24-c and M25-c, before M29 release work.

@@ -75,9 +75,9 @@ pub(crate) fn secondary() -> Color {
 
 pub(crate) fn muted() -> Color {
     Color {
-        r: 115.0 / 255.0,
-        g: 121.0 / 255.0,
-        b: 132.0 / 255.0,
+        r: 150.0 / 255.0,
+        g: 157.0 / 255.0,
+        b: 168.0 / 255.0,
         a: 1.0,
     }
 }

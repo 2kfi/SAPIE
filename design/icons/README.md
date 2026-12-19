@@ -1,7 +1,8 @@
 # SAPIE mark candidates
 
-These are candidates, not final art. G1 picks one direction. Until G1 signs off, nothing here is
-shipped as the SAPIE mark. See `plan.md` 13.2.2 and `design/identity.md`.
+These are direction studies, not final art. The owner selected candidate A (Nested) on 2026-12-19.
+The overall G1 gate remains open pending review of the running Rune UI and interaction evidence, so
+nothing here is yet treated as final shipped artwork. See `plan.md` 13.2.2 and `design/identity.md`.
 
 ## Directions
 
@@ -34,5 +35,5 @@ produces the same bytes. No font, no network, no invented cover art. Run
 ## Colour and type
 
 Only `#C5A4FF` and dark neutrals from `design/tokens.css`. No gradient, glow, glass or ember. The
-wordmark uses Manrope at weight 700 because the type system caps at 700. The brief calls it
-ExtraBold; that wording is resolved at G1.
+The owner selected Manrope weight 700 for the wordmark. The former ExtraBold wording is superseded
+by the defined 400/500/600/700 type scale.

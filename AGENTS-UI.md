@@ -58,7 +58,7 @@ Use a restrained dark palette. Avoid pure black backgrounds and overly bright ne
 | `--border-strong` | `#383E47` | Stronger borders / focus containers |
 | `--text-primary` | `#E6E8EB` | Main text |
 | `--text-secondary` | `#A0A5AE` | Secondary text |
-| `--text-muted` | `#737984` | Muted metadata |
+| `--text-muted` | `#969DA8` | Muted metadata with WCAG AA normal-text contrast on the dark surfaces |
 | `--text-disabled` | `#555B65` | Disabled controls |
 | `--accent` | `#C5A4FF` | Primary accent; muted violet |
 | `--accent-hover` | `#D2B8FF` | Accent hover |
