@@ -175,7 +175,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          icd_path="$(find /usr -type f \\( -iname '*lvp*.json' -o -iname '*lavapipe*.json' \\) -print -quit 2>/dev/null)"
+          icd_path="$(find /usr -type f \( -iname '*lvp*.json' -o -iname '*lavapipe*.json' \) -print -quit 2>/dev/null)"
           if [[ -z "$icd_path" ]]; then
             echo "::error::Mesa lavapipe ICD manifest was not found"
             find /usr -type f -path '*/vulkan/icd.d/*.json' -print 2>/dev/null || true
