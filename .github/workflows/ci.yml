@@ -165,7 +165,7 @@ jobs:
       - name: UI and service tests
         run: cargo test --manifest-path launcher/native/Cargo.toml
       - name: Rust formatting
-        run: cargo fmt --manifest-path launcher/native/Cargo.toml
+        run: cargo fmt --manifest-path launcher/native/Cargo.toml -- --check
       - name: Cargo clippy
         run: cargo clippy --manifest-path launcher/native/Cargo.toml --all-targets -- -D warnings
       - name: Release build

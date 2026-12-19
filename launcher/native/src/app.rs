@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::Duration;
+use sha2::{Digest, Sha256};
 
 const SIDEBAR_WIDTH: f32 = 176.0;
 const CARD_MIN_WIDTH: f32 = 184.0;
@@ -337,11 +338,11 @@ impl SapieApp {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add_space(8.0);
-            mark(ui, 28.0);
+            mark(ui, 28.0, sidebar());
             ui.add_space(4.0);
             ui.vertical(|ui| {
                 ui.label(RichText::new("SAPIE").strong().size(17.0).color(text_color()));
-                ui.label(RichText::new("Your games. Your server.").size(10.0).color(muted()));
+                ui.label(RichText::new("Your games. Your server.").size(11.0).color(secondary()));
             });
         });
         ui.add_space(16.0);
@@ -407,7 +408,7 @@ impl SapieApp {
 
     fn draw_toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
-            ui.label(RichText::new(self.page.title()).size(16.0).strong().color(text_color()));
+            ui.label(RichText::new(self.page.title()).size(20.0).strong().color(text_color()));
             ui.add_space(12.0);
             if self.busy {
                 ui.spinner();
@@ -422,7 +423,7 @@ impl SapieApp {
                     ui.label(RichText::new(name).size(11.0).color(secondary()));
                     ui.label(RichText::new("●").size(8.0).color(success()));
                 } else {
-                    ui.label(RichText::new("Not signed in").size(11.0).color(muted()));
+                    ui.label(RichText::new("Not signed in").size(11.0).color(secondary()));
                 }
             });
         });
@@ -492,7 +493,7 @@ impl SapieApp {
                                 Ok(WorkResult::State { state, message: "Signed in. The session token is held in the operating system credential store.".into(), page: Some(Page::Library) })
                             });
                         }
-                        ui.label(RichText::new("Your password is used for login only. The session token is stored in the OS keychain.").size(10.5).color(muted()));
+                        ui.label(RichText::new("Your password is used for login only. The session token is stored in the OS keychain.").size(11.0).color(secondary()));
                     });
                 });
         });
@@ -557,26 +558,36 @@ impl SapieApp {
             .corner_radius(egui::CornerRadius::same(6))
             .inner_margin(egui::Margin::same(12));
         frame.show(ui, |ui| {
-            ui.set_min_width(width - 20.0);
-            ui.set_max_width(width - 20.0);
-            let (rect, response) = ui.allocate_exact_size(Vec2::new(width - 20.0, 112.0), egui::Sense::click());
+            ui.set_min_width(width - 24.0);
+            ui.set_max_width(width - 24.0);
+            let cover_width = ui.available_width().max(1.0);
+            let cover_height = cover_width * 1.5;
+            let (rect, response) = ui.allocate_exact_size(
+                Vec2::new(cover_width, cover_height),
+                egui::Sense::click(),
+            );
             draw_monogram(ui, rect, record);
+            response.widget_info(|| egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                true,
+                format!("Open details for {}", game_name(&record.exe_path)),
+            ));
             if response.clicked() {
                 self.selected_game = Some(path.clone());
                 self.navigate(Page::Game);
             }
             ui.add_space(8.0);
             ui.label(RichText::new(game_name(&record.exe_path)).size(13.0).strong().color(text_color()));
-            ui.label(RichText::new(format!("App ID  {}", record.appid.map(|id| id.to_string()).unwrap_or_else(|| "not set".into()))).font(FontId::monospace(10.5)).color(secondary()));
+            ui.label(RichText::new(format!("App ID  {}", record.appid.map(|id| id.to_string()).unwrap_or_else(|| "not set".into()))).font(FontId::monospace(11.0)).color(secondary()));
             ui.horizontal(|ui| {
                 status_dot(ui, if installed { success() } else { warning() });
-                ui.label(RichText::new(if installed { "SAPIE installed" } else if record.configured { "Library missing" } else { "Not installed" }).size(10.5).color(secondary()));
+                ui.label(RichText::new(if installed { "SAPIE installed" } else if record.configured { "Library missing" } else { "Not installed" }).size(11.0).color(secondary()));
             });
             ui.horizontal(|ui| {
-                if ui.add_enabled(!self.busy && record.configured && installed, egui::Button::new("Play").fill(accent()).min_size([62.0, 30.0].into())).clicked() {
+                if ui.add_enabled(!self.busy && record.configured && installed, egui::Button::new("Play").fill(accent()).min_size([62.0, 32.0].into())).clicked() {
                     self.game_action(path.clone(), GameCommand::Play, "Launching game");
                 }
-                if ui.add_enabled(!self.busy, egui::Button::new("Details").min_size([70.0, 30.0].into())).clicked() {
+                if ui.add_enabled(!self.busy, egui::Button::new("Details").min_size([70.0, 32.0].into())).clicked() {
                     self.selected_game = Some(path.clone());
                     self.navigate(Page::Game);
                 }
@@ -642,7 +653,7 @@ impl SapieApp {
             ui.add_space(16.0);
 
             section(ui, "Launch options");
-            ui.label(RichText::new("One argument per line").size(11.0).color(muted()));
+            ui.label(RichText::new("One argument per line").size(11.0).color(secondary()));
             ui.add(egui::TextEdit::multiline(&mut self.game_arguments).desired_rows(3).desired_width(560.0));
             ui.add_space(8.0);
             ui.label("Linux LD_PRELOAD override");
@@ -732,7 +743,7 @@ impl SapieApp {
                 ui.add_space(12.0);
                 section(ui, "Steam App ID");
                 ui.add_sized([180.0, 32.0], egui::TextEdit::singleline(&mut self.add_appid).hint_text("Required numeric ID"));
-                ui.label(RichText::new("Use the game's actual Steam App ID. SAPIE will not guess an ID for an unknown executable.").size(10.5).color(muted()));
+                ui.label(RichText::new("Use the game's actual Steam App ID. SAPIE will not guess an ID for an unknown executable.").size(11.0).color(secondary()));
                 ui.add_space(16.0);
                 let appid = self.add_appid.trim().parse::<u32>().ok().filter(|value| *value > 0);
                 if ui.add_enabled(!self.busy && appid.is_some() && self.state.username.is_some(), egui::Button::new("Add to library").fill(accent()).min_size([142.0, 38.0].into())).clicked() {
@@ -791,7 +802,7 @@ impl SapieApp {
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if !appid.is_empty() && appid != "0" {
-                            ui.label(RichText::new(format!("App {appid}")).font(FontId::monospace(10.0)).color(muted()));
+                            ui.label(RichText::new(format!("App {appid}")).font(FontId::monospace(11.0)).color(secondary()));
                         }
                         if !rich_presence.is_empty() {
                             ui.label(RichText::new(rich_presence).size(10.5).color(secondary()));
@@ -816,7 +827,7 @@ impl SapieApp {
                     });
                 });
                 if !connect_str.is_empty() {
-                    ui.label(RichText::new(format!("Connect address available: {connect_str}")).font(FontId::monospace(10.0)).color(muted()));
+                    ui.label(RichText::new(format!("Connect address available: {connect_str}")).font(FontId::monospace(11.0)).color(secondary()));
                 }
             });
             ui.add_space(4.0);
@@ -942,7 +953,7 @@ impl SapieApp {
                                 self.run_social_action(Page::Lobbies, "POST", format!("/lobbies/{id}/join"), None, "Join request sent to the server.");
                             }
                         } else {
-                            ui.label(RichText::new("Not joinable").size(10.5).color(muted()));
+                            ui.label(RichText::new("Not joinable").size(11.0).color(secondary()));
                         }
                     });
                 });
@@ -1008,7 +1019,7 @@ impl SapieApp {
                     style.animation_time = if reduced_motion { 0.0 } else { 0.12 };
                 });
             }
-            ui.label(RichText::new("Disables egui's animated transitions. The launcher does not use looping decorative motion.").size(10.5).color(muted()));
+            ui.label(RichText::new("Disables egui's animated transitions. The launcher does not use looping decorative motion.").size(11.0).color(secondary()));
             if ui.add_enabled(!self.busy, egui::Button::new("Save settings")).clicked() {
                 let channel = self.update_channel.clone();
                 let motion = self.reduced_motion;
@@ -1049,11 +1060,11 @@ impl SapieApp {
     fn draw_about(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            mark(ui, 48.0);
+            mark(ui, 48.0, bg());
             ui.vertical(|ui| {
                 ui.label(RichText::new("SAPIE").size(24.0).strong().color(text_color()));
                 ui.label(RichText::new("Your games. Your server.").size(12.0).color(secondary()));
-                ui.label(RichText::new("Old Steam games, no Steam client.").size(11.0).color(muted()));
+                ui.label(RichText::new("Old Steam games, no Steam client.").size(11.0).color(secondary()));
             });
         });
         ui.add_space(16.0);
@@ -1182,68 +1193,144 @@ fn nav_group(ui: &mut egui::Ui, label: &str) {
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.add_space(8.0);
-        ui.label(RichText::new(label).size(9.5).strong().color(muted()));
+        ui.label(RichText::new(label).size(10.0).strong().color(secondary()));
     });
     ui.add_space(4.0);
 }
 
-fn mark(ui: &mut egui::Ui, size: f32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
-    let painter = ui.painter();
-    let center = rect.center();
-    painter.rect_filled(rect, egui::CornerRadius::same(6), accent());
-
-    // Keyhole cut-out: round head with a narrow stem.
-    let keyhole_center = egui::pos2(center.x, rect.top() + size * 0.34);
-    painter.circle_filled(keyhole_center, size * 0.16, bg());
-    let stem = egui::Rect::from_min_max(
-        egui::pos2(center.x - size * 0.085, keyhole_center.y + size * 0.02),
-        egui::pos2(center.x + size * 0.085, rect.bottom() - size * 0.16),
+fn mark(ui: &mut egui::Ui, size: f32, surface: Color32) {
+    // Provisional G1 candidate A, reproduced from design/icons/mark-directions/candidate-a-nested.svg.
+    let (bounds, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
+    let scale = size / 64.0;
+    let point = |x: f32, y: f32| {
+        egui::pos2(bounds.left() + x * scale, bounds.top() + y * scale)
+    };
+    let field = egui::Rect::from_min_max(point(4.0, 4.0), point(60.0, 60.0));
+    ui.painter().rect_filled(
+        field,
+        egui::CornerRadius::same((13.0 * scale).round() as u8),
+        accent(),
     );
-    painter.rect_filled(stem, egui::CornerRadius::same(2), bg());
 
-    // The violet play triangle sits inside the keyhole's stem.
-    let triangle = vec![
-        egui::pos2(center.x - size * 0.035, keyhole_center.y + size * 0.11),
-        egui::pos2(center.x + size * 0.085, keyhole_center.y + size * 0.19),
-        egui::pos2(center.x - size * 0.035, keyhole_center.y + size * 0.27),
-    ];
-    painter.add(egui::Shape::convex_polygon(triangle, accent(), Stroke::NONE));
+    // The dark bowl and stem are cut-outs; the nested play triangle is the field colour.
+    ui.painter().circle_filled(point(32.0, 26.0), 11.0 * scale, surface);
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![point(27.0, 31.0), point(37.0, 31.0), point(40.0, 48.0), point(24.0, 48.0)],
+        surface,
+        Stroke::NONE,
+    ));
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![point(27.0, 19.0), point(27.0, 33.0), point(40.0, 26.0)],
+        accent(),
+        Stroke::NONE,
+    ));
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MonogramSpec {
+    background: u8,
+    shade: u8,
+    motif: u8,
+    rotation_degrees: u16,
+}
+
+fn monogram_spec(appid: Option<u32>) -> Option<MonogramSpec> {
+    let appid = appid?;
+    let digest = Sha256::digest(appid.to_string().as_bytes());
+    let background = digest[0] % 4;
+    Some(MonogramSpec {
+        background,
+        shade: (background + 1 + digest[3] % 3) % 4,
+        motif: digest[1] % 4,
+        rotation_degrees: u16::from(digest[2] % 4) * 90,
+    })
+}
+
+fn monogram_colour(index: u8) -> Color32 {
+    match index {
+        0 => bg(),
+        1 => panel(),
+        2 => elevated(),
+        _ => accent_soft(),
+    }
+}
+
+fn monogram_point(square: egui::Rect, x: f32, y: f32, degrees: u16) -> egui::Pos2 {
+    let scale = square.width() / 64.0;
+    let dx = (x - 32.0) * scale;
+    let dy = (y - 32.0) * scale;
+    let radians = f32::from(degrees).to_radians();
+    let (sin, cos) = radians.sin_cos();
+    egui::pos2(
+        square.center().x + dx * cos - dy * sin,
+        square.center().y + dx * sin + dy * cos,
+    )
 }
 
 fn draw_monogram(ui: &mut egui::Ui, rect: egui::Rect, record: &GameRecord) {
-    ui.painter().rect_filled(rect, egui::CornerRadius::same(4), elevated());
-    ui.painter().rect_stroke(rect, egui::CornerRadius::same(4), Stroke::new(1.0, border()), egui::StrokeKind::Inside);
-    let seed = monogram_seed(record.appid);
-    let x = rect.left() + rect.width() * (0.22 + (seed % 5) as f32 * 0.035);
-    let y = rect.top() + rect.height() * 0.18;
-    let w = rect.width() * (0.22 + ((seed >> 3) % 4) as f32 * 0.035);
-    let h = rect.height() * 0.42;
-    let shape_rect = egui::Rect::from_min_size(egui::pos2(x, y), Vec2::new(w, h));
-    ui.painter().rect_filled(shape_rect, egui::CornerRadius::same(4), accent_soft());
-    let inner = egui::Rect::from_min_size(
-        egui::pos2(x + w * 0.26, y + h * 0.23),
-        Vec2::new(w * 0.48, h * 0.54),
-    );
-    ui.painter().rect_filled(inner, egui::CornerRadius::same(2), accent());
-    let initials = game_name(&record.exe_path)
-        .split(|character: char| !character.is_ascii_alphanumeric())
-        .filter(|part| !part.is_empty())
-        .take(2)
-        .filter_map(|part| part.chars().next())
-        .collect::<String>()
-        .to_uppercase();
-    ui.painter().text(
-        egui::pos2(rect.center().x, rect.bottom() - 22.0),
-        egui::Align2::CENTER_CENTER,
-        if initials.is_empty() { "?" } else { &initials },
-        FontId::proportional(16.0),
-        text_color(),
-    );
-}
+    let Some(spec) = monogram_spec(record.appid) else {
+        ui.painter().rect_filled(rect, egui::CornerRadius::same(4), panel());
+        ui.painter().rect_stroke(
+            rect,
+            egui::CornerRadius::same(4),
+            Stroke::new(1.0, border()),
+            egui::StrokeKind::Inside,
+        );
+        return;
+    };
 
-fn monogram_seed(appid: Option<u32>) -> u32 {
-    appid.unwrap_or(0)
+    let background = monogram_colour(spec.background);
+    let shade = monogram_colour(spec.shade);
+    ui.painter().rect_filled(rect, egui::CornerRadius::same(4), background);
+
+    // The canonical generator emits a square tile. Keep it undistorted inside the 2:3 cover.
+    let side = rect.width().min(rect.height());
+    let square = egui::Rect::from_center_size(rect.center(), Vec2::splat(side));
+    let point = |x, y| monogram_point(square, x, y, spec.rotation_degrees);
+    let painter = ui.painter();
+
+    match spec.motif {
+        0 => {
+            painter.circle_filled(point(32.0, 30.0), 16.0 * side / 64.0, accent());
+            let corners = vec![
+                point(42.0, 42.0),
+                point(54.0, 42.0),
+                point(54.0, 54.0),
+                point(42.0, 54.0),
+            ];
+            painter.add(egui::Shape::convex_polygon(corners, shade, Stroke::NONE));
+        }
+        1 => {
+            let bar = vec![
+                point(14.0, 14.0),
+                point(26.0, 14.0),
+                point(26.0, 50.0),
+                point(14.0, 50.0),
+            ];
+            painter.add(egui::Shape::convex_polygon(bar, accent(), Stroke::NONE));
+            painter.circle_filled(point(40.0, 32.0), 12.0 * side / 64.0, accent());
+        }
+        2 => {
+            painter.circle_stroke(
+                point(32.0, 32.0),
+                17.0 * side / 64.0,
+                Stroke::new(6.0 * side / 64.0, accent()),
+            );
+            painter.circle_filled(point(32.0, 32.0), 5.0 * side / 64.0, shade);
+        }
+        _ => {
+            let triangle = vec![point(22.0, 16.0), point(46.0, 32.0), point(22.0, 48.0)];
+            painter.add(egui::Shape::convex_polygon(triangle, accent(), Stroke::NONE));
+            painter.circle_filled(point(44.0, 48.0), 5.0 * side / 64.0, shade);
+        }
+    }
+
+    painter.rect_stroke(
+        rect,
+        egui::CornerRadius::same(4),
+        Stroke::new(1.0, border()),
+        egui::StrokeKind::Inside,
+    );
 }
 
 fn game_name(path: &str) -> String {
@@ -1377,9 +1464,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn monogram_seed_uses_only_the_real_app_id() {
-        assert_eq!(monogram_seed(Some(440)), 440);
-        assert_eq!(monogram_seed(None), 0);
+    fn monogram_matches_the_canonical_sha256_appid_recipe() {
+        assert_eq!(
+            monogram_spec(Some(440010)),
+            Some(MonogramSpec {
+                background: 2,
+                shade: 3,
+                motif: 0,
+                rotation_degrees: 0,
+            })
+        );
+        assert_eq!(monogram_spec(None), None);
+        assert_ne!(monogram_spec(Some(440010)), monogram_spec(Some(440020)));
     }
 
     #[test]
@@ -1457,7 +1553,7 @@ mod tests {
             app.page = page;
             app.social = None;
             app.social_page = None;
-            let _ = context.run_ui(Default::default(), |ui| {
+            let mut output = context.run_ui(Default::default(), |ui| {
                 let ctx = ui.ctx().clone();
                 egui::Panel::left("test-sidebar")
                     .show(ui, |ui| app.draw_sidebar(ui));
@@ -1466,6 +1562,8 @@ mod tests {
                 egui::CentralPanel::default()
                     .show(ui, |ui| app.draw_content(ui, &ctx));
             });
+            // No GPU texture backend is attached to this headless widget test.
+            output.textures_delta.clear();
         }
     }
 }

@@ -11,6 +11,19 @@ The UI is dark only. Data shown in either surface comes from local launcher stat
 executable, or actual server API responses. Missing values remain missing; the desktop launcher
 does not invent game art, player counts, achievements or statistics.
 
+## Brand implementation status
+
+The desktop shell uses the **provisional candidate A (nested)** geometry from
+`design/icons/mark-directions/candidate-a-nested.svg`. The Rust drawing matches its inset violet
+field, dark keyhole cut-out and nested violet play triangle. This is not final brand art: the identity
+gate states that G1 has not been signed off. Do not treat the candidate as an approved product mark.
+
+Missing cover art follows the exact AppID/SHA-256 recipe in `tools/gen-monogram.py`, reproduced by
+the native painter. It is geometric placeholder treatment, not generated game art. Game cards keep
+the specified 2:3 portrait proportion. The `AGENTS-BRANDING.md` guide is not present in this
+repository revision; `design/identity.md`, `design/icons/README.md` and the identity-gate record
+remain the available sources of truth.
+
 ## Web routes
 
 Hash routing keeps the SPA servable from any path without server rewrites.

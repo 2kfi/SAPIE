@@ -18,3 +18,4 @@ eframe = { version = "0.38.1", default-features = false, features = ["accesskit"
 rfd = { version = "0.15.4", default-features = false, features = ["xdg-portal", "async-std"] }
 fs2 = "0.4"
 serde_json = "1"
+sha2 = "0.10.9"
