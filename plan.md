@@ -2066,7 +2066,7 @@ recorded evidence. A failed gate blocks the next stage.
 - Game fallback: retain the deterministic AppID-derived geometric monogram.
 - Muted text: `--text-muted` is `#969DA8`, meeting WCAG AA normal-text contrast on app, panel and elevated surfaces.
 
-These decisions settle the identity direction. They do not pass G1: current Rune scenes, rendered contrast, interactive behavior, the swap-the-logo test and the GOG-clone check still require review.
+G1 was explicitly signed off by the user on 2026-12-19 after review of the current Rune scene captures from CI run `50522703764` and confirmation that the corrected palette is acceptable. The identity gate is closed. This does not close G2, G3 or G4, or claim physical-platform and assistive-technology coverage. Evidence is recorded in `docs/verification/0.5-identity-gate.md`.
 
 #### G2: Platform gate
 - **When:** after M24-c and M25-c, before M29 release work.
