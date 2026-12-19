@@ -74,7 +74,6 @@ enum WorkResult {
         message: String,
     },
     Detection(Value),
-    Message(String),
     Update(Option<String>),
 }
 
@@ -220,10 +219,6 @@ impl SapieApp {
                         Ok(WorkResult::Detection(value)) => {
                             self.detection = Some(value);
                             self.notice = Some("Executable inspection completed.".to_owned());
-                        }
-                        Ok(WorkResult::Message(message)) => {
-                            self.notice = Some(message.clone());
-                            service::append_log(&message);
                         }
                         Ok(WorkResult::Update(version)) => {
                             self.notice = Some(match version {
@@ -1007,7 +1002,12 @@ impl SapieApp {
             });
             ui.add_space(12.0);
             section(ui, "Appearance");
-            ui.checkbox(&mut self.reduced_motion, "Reduced motion");
+            if ui.checkbox(&mut self.reduced_motion, "Reduced motion").changed() {
+                let reduced_motion = self.reduced_motion;
+                ui.ctx().global_style_mut(|style| {
+                    style.animation_time = if reduced_motion { 0.0 } else { 0.12 };
+                });
+            }
             ui.label(RichText::new("Disables egui's animated transitions. The launcher does not use looping decorative motion.").size(10.5).color(muted()));
             if ui.add_enabled(!self.busy, egui::Button::new("Save settings")).clicked() {
                 let channel = self.update_channel.clone();
@@ -1214,7 +1214,7 @@ fn mark(ui: &mut egui::Ui, size: f32) {
 fn draw_monogram(ui: &mut egui::Ui, rect: egui::Rect, record: &GameRecord) {
     ui.painter().rect_filled(rect, egui::CornerRadius::same(4), elevated());
     ui.painter().rect_stroke(rect, egui::CornerRadius::same(4), Stroke::new(1.0, border()), egui::StrokeKind::Inside);
-    let seed = record.appid.unwrap_or(0);
+    let seed = monogram_seed(record.appid);
     let x = rect.left() + rect.width() * (0.22 + (seed % 5) as f32 * 0.035);
     let y = rect.top() + rect.height() * 0.18;
     let w = rect.width() * (0.22 + ((seed >> 3) % 4) as f32 * 0.035);
@@ -1242,8 +1242,8 @@ fn draw_monogram(ui: &mut egui::Ui, rect: egui::Rect, record: &GameRecord) {
     );
 }
 
-fn stable_hash(value: &str) -> u32 {
-    value.bytes().fold(2166136261u32, |hash, byte| (hash ^ byte as u32).wrapping_mul(16777619))
+fn monogram_seed(appid: Option<u32>) -> u32 {
+    appid.unwrap_or(0)
 }
 
 fn game_name(path: &str) -> String {
@@ -1377,9 +1377,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn monogram_seed_is_stable() {
-        assert_eq!(stable_hash("game.exe"), stable_hash("game.exe"));
-        assert_ne!(stable_hash("game.exe"), stable_hash("other.exe"));
+    fn monogram_seed_uses_only_the_real_app_id() {
+        assert_eq!(monogram_seed(Some(440)), 440);
+        assert_eq!(monogram_seed(None), 0);
     }
 
     #[test]
