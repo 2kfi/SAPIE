@@ -769,7 +769,7 @@ impl SapieApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.add_enabled(!self.busy && !self.friend_name.trim().is_empty(), egui::Button::new("Send request").fill(accent())).clicked() {
                     let username = std::mem::take(&mut self.friend_name);
-                    self.run_social_action(Page::Friends, "POST", "/friends/requests".into(), Some(json!({"username": username})), "Friend request sent.");
+                    self.run_social_action(Page::Friends, "POST", "/friends/requests".into(), Some(service::request_body_username(&username)), "Friend request sent.");
                 }
                 ui.add_sized([200.0, 30.0], egui::TextEdit::singleline(&mut self.friend_name).hint_text("Username to add"));
             });
