@@ -965,17 +965,112 @@ impl SapieApp {
     fn draw_activity(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("Account activity").size(20.0).strong().color(text_color()));
         ui.add_space(4.0);
-        ui.label(RichText::new("This view shows the statistics returned for your authenticated account.").size(11.0).color(secondary()));
+        ui.label(RichText::new("Statistics and achievements stored by your SAPIE server.").size(11.0).color(secondary()));
         ui.add_space(8.0);
-        let Some(value) = self.social.as_ref().filter(|_| self.social_page == Some(Page::Activity)) else {
+        let Some(value) = self.social.as_ref().filter(|_| self.social_page == Some(Page::Activity)).cloned() else {
             self.remote_loading_or_empty(ui, "Loading account activity", "The server has not returned account statistics.");
             return;
         };
-        egui::Frame::new().fill(panel()).stroke(Stroke::new(1.0, border())).corner_radius(egui::CornerRadius::same(6)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-            ui.label(RichText::new("Server response").font(FontId::monospace(11.0)).color(accent()));
+
+        let (stat_count, achievement_count, unlocked_count) = activity_summary(&value);
+        let steam_id = value_string(&value, &["steam_id"]);
+        if !steam_id.is_empty() {
+            ui.label(RichText::new(format!("Steam ID  {steam_id}")).font(FontId::monospace(11.0)).color(secondary()));
             ui.add_space(8.0);
-            ui.label(RichText::new(serde_json::to_string_pretty(value).unwrap_or_else(|_| "{}".into())).font(FontId::monospace(10.5)).color(text_color()));
+        }
+        ui.horizontal(|ui| {
+            metric_tile(ui, "Stored stats", &stat_count.to_string());
+            metric_tile(ui, "Achievements", &achievement_count.to_string());
+            metric_tile(ui, "Unlocked", &unlocked_count.to_string());
         });
+        ui.add_space(16.0);
+
+        let stats = value["stats"].as_array().cloned().unwrap_or_default();
+        section(ui, "Stored stats");
+        if stats.is_empty() {
+            ui.label(RichText::new("No stat records have been stored for this account.").size(12.0).color(secondary()));
+        } else {
+            egui::Frame::new()
+                .fill(panel())
+                .stroke(Stroke::new(1.0, border()))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::same(12))
+                .show(ui, |ui| {
+                    egui::Grid::new("activity-stat-grid")
+                        .num_columns(2)
+                        .spacing(Vec2::new(18.0, 8.0))
+                        .striped(true)
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("STAT").size(10.0).strong().color(secondary()));
+                            ui.label(RichText::new("VALUE (BASE64)").size(10.0).strong().color(secondary()));
+                            ui.end_row();
+                            for stat in &stats {
+                                let name = value_string(stat, &["name"]);
+                                let raw_value = value_string(stat, &["value"]);
+                                ui.label(RichText::new(if name.is_empty() { "Unnamed stat" } else { &name }).size(11.0).color(text_color()));
+                                ui.label(RichText::new(if raw_value.is_empty() { "—" } else { &raw_value }).font(FontId::monospace(10.5)).color(secondary()));
+                                ui.end_row();
+                            }
+                        });
+                });
+        }
+
+        ui.add_space(16.0);
+        section(ui, "Achievements");
+        let mut achievements = value["achievements"].as_array().cloned().unwrap_or_default();
+        achievements.sort_by(|left, right| {
+            value_string(left, &["appid"])
+                .cmp(&value_string(right, &["appid"]))
+                .then_with(|| value_string(left, &["display_name", "id"]).cmp(&value_string(right, &["display_name", "id"])))
+        });
+        if achievements.is_empty() {
+            empty_state(ui, "No achievements recorded", "The server has not stored any achievements for this account.");
+            return;
+        }
+
+        let mut current_appid = String::new();
+        for achievement in achievements {
+            let appid = value_string(&achievement, &["appid"]);
+            if appid != current_appid {
+                current_appid.clone_from(&appid);
+                section(ui, if appid.is_empty() { "Unknown App ID" } else { &format!("App {appid}") });
+            }
+
+            let achieved = achievement["achieved"].as_bool().unwrap_or(false);
+            let hidden = achievement["hidden"].as_bool().unwrap_or(false);
+            let title = if hidden && !achieved {
+                "Hidden achievement".to_owned()
+            } else {
+                let display_name = value_string(&achievement, &["display_name", "id"]);
+                if display_name.is_empty() { "Unnamed achievement".to_owned() } else { display_name }
+            };
+            let description = if hidden && !achieved {
+                "Details are hidden by the game.".to_owned()
+            } else {
+                value_string(&achievement, &["description"])
+            };
+
+            egui::Frame::new()
+                .fill(panel())
+                .stroke(Stroke::new(1.0, border()))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::same(10))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        status_dot(ui, if achieved { success() } else { muted() });
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(title).size(12.0).strong().color(text_color()));
+                            if !description.is_empty() {
+                                ui.label(RichText::new(description).size(11.0).color(secondary()));
+                            }
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(RichText::new(if achieved { "Unlocked" } else { "Locked" }).size(11.0).color(if achieved { success() } else { secondary() }));
+                        });
+                    });
+                });
+            ui.add_space(4.0);
+        }
     }
 
     fn draw_settings(&mut self, ui: &mut egui::Ui) {
@@ -1397,6 +1492,30 @@ fn status_dot(ui: &mut egui::Ui, color: Color32) {
     ui.painter().circle_filled(rect.center(), 3.0, color);
 }
 
+fn activity_summary(value: &Value) -> (usize, usize, usize) {
+    let stats = value["stats"].as_array().map_or(0, Vec::len);
+    let achievements = value["achievements"].as_array().map_or(&[][..], Vec::as_slice);
+    let total = achievements.len();
+    let unlocked = achievements
+        .iter()
+        .filter(|achievement| achievement["achieved"].as_bool().unwrap_or(false))
+        .count();
+    (stats, total, unlocked)
+}
+
+fn metric_tile(ui: &mut egui::Ui, label: &str, value: &str) {
+    egui::Frame::new()
+        .fill(panel())
+        .stroke(Stroke::new(1.0, border()))
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_min_width(118.0);
+            ui.label(RichText::new(value).size(20.0).strong().color(text_color()));
+            ui.label(RichText::new(label).size(11.0).color(secondary()));
+        });
+}
+
 fn value_string(value: &Value, keys: &[&str]) -> String {
     for key in keys {
         if let Some(value) = value.get(*key) {
@@ -1462,6 +1581,20 @@ fn open_path(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn activity_summary_counts_only_returned_records() {
+        let value = json!({
+            "stats": [{"name": "wins", "value": "AQAAAA=="}],
+            "achievements": [
+                {"appid": 440, "id": "first", "achieved": true},
+                {"appid": 440, "id": "second", "achieved": false},
+                {"appid": 570, "id": "third", "achieved": true}
+            ]
+        });
+        assert_eq!(activity_summary(&value), (1, 3, 2));
+        assert_eq!(activity_summary(&Value::Null), (0, 0, 0));
+    }
 
     #[test]
     fn monogram_matches_the_canonical_sha256_appid_recipe() {

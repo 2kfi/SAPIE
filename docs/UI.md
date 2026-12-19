@@ -83,7 +83,7 @@ and its views; `service.rs` is the task boundary to the existing `sapie-core` cr
 | Requests | Server-backed incoming/outgoing requests, accept, decline and cancel |
 | Blocked | Server-backed list and unblock |
 | Lobbies | Server-backed lobby list and join only when the server marks it joinable |
-| Activity | Authenticated account stats response, rendered from returned data |
+| Activity | Authenticated stat records, achievement totals, and real achievement rows |
 | Settings | Update channel, reduced-motion preference, account sign-out and data-folder access |
 | Logs / About | Local operation log, copy diagnostics and build/platform information |
 
