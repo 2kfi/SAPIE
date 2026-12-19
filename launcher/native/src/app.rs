@@ -880,9 +880,13 @@ fn sign_in_view(s: &SapieApp) -> El {
         .child(
             action_button("sign-in-submit", "Sign in", true, |s, _| s.sign_in()),
         )
-        .child(body_muted(
-            "Your password is used for login only. The session token is stored in the operating system credential store.",
-        ));
+        .child(
+            col()
+                .w_full()
+                .gap(2.0)
+                .child(body_muted("Password is used for login only."))
+                .child(body_muted("Session token stays in your OS credential store.")),
+        );
     col()
         .key("sign-in-page")
         .w_full()
