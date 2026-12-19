@@ -568,7 +568,7 @@ impl SapieApp {
             );
             draw_monogram(ui, rect, record);
             response.widget_info(|| egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 true,
                 format!("Open details for {}", game_name(&record.exe_path)),
             ));
@@ -1033,7 +1033,12 @@ impl SapieApp {
             let appid = value_string(&achievement, &["appid"]);
             if appid != current_appid {
                 current_appid.clone_from(&appid);
-                section(ui, if appid.is_empty() { "Unknown App ID" } else { &format!("App {appid}") });
+                let app_section = if appid.is_empty() {
+                    "Unknown App ID".to_owned()
+                } else {
+                    format!("App {appid}")
+                };
+                section(ui, &app_section);
             }
 
             let achieved = achievement["achieved"].as_bool().unwrap_or(false);
