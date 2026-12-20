@@ -2208,12 +2208,6 @@ fn finalize_install_artifact(
     }
 }
 
-fn output_paths_conflict(left: &str, right: &str) -> bool {
-    let left = left.to_ascii_lowercase();
-    let right = right.to_ascii_lowercase();
-    left == right || left.starts_with(&format!("{right}/")) || right.starts_with(&format!("{left}/"))
-}
-
 fn select_parallel_install_batch(plans: &[InstallPlan], maximum: usize) -> Vec<usize> {
     let mut selected = Vec::new();
     let mut output_paths: Vec<String> = Vec::new();
@@ -2225,8 +2219,17 @@ fn select_parallel_install_batch(plans: &[InstallPlan], maximum: usize) -> Vec<u
             .manifest
             .files
             .iter()
-            .map(|file| file.path.as_str())
+            .filter_map(|file| {
+                safe_relative(&file.path).ok().map(|path| {
+                    path.to_string_lossy()
+                        .replace('\\', "/")
+                        .to_ascii_lowercase()
+                })
+            })
             .collect::<Vec<_>>();
+        if candidate_paths.len() != plan.manifest.files.len() {
+            continue;
+        }
         let conflicts = candidate_paths.iter().any(|candidate| {
             output_paths
                 .iter()
@@ -2236,7 +2239,7 @@ fn select_parallel_install_batch(plans: &[InstallPlan], maximum: usize) -> Vec<u
             continue;
         }
         selected.push(index);
-        output_paths.extend(candidate_paths.into_iter().map(str::to_owned));
+        output_paths.extend(candidate_paths);
     }
     selected
 }
@@ -2252,7 +2255,6 @@ fn extract_install_batch(
             let sender = sender.clone();
             let install_root = install_root.to_path_buf();
             let data_dir = data_dir.to_path_buf();
-            let game_id = metadata.game_id.clone();
             scope.spawn(move || {
                 let result = extract_archive(
                     &plan.archive_path,
