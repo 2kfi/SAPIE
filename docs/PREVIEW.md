@@ -4,7 +4,7 @@ CI's Rune PNG captures use a deterministic, populated preview profile rather tha
 
 ## Preview library
 
-The preview contains these seven real Steam AppIDs:
+The preview contains these nine real Steam AppIDs:
 
 | Game | Steam AppID | Fixture state |
 | --- | ---: | --- |
