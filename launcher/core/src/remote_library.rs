@@ -2648,8 +2648,13 @@ fn extract_archive(
         .map_err(|error| io_error("Could not read game archive", error))?;
     let mut seen = HashSet::new();
     let mut expanded = 0u64;
+    let mut entry_count = 0usize;
     for entry in entries {
         let mut entry = entry.map_err(|error| io_error("Could not read archive entry", error))?;
+        entry_count += 1;
+        if entry_count > MAX_ARCHIVE_ENTRIES {
+            return Err(invalid("Archive exceeds the file-count safety limit."));
+        }
         let entry_type = entry.header().entry_type();
         let raw_path = entry
             .path()
@@ -2678,7 +2683,7 @@ fn extract_archive(
         expanded = expanded
             .checked_add(entry.size())
             .ok_or_else(|| invalid("Archive expanded size overflowed."))?;
-        if expanded > MAX_EXPANDED_BYTES || seen.len() > MAX_ARCHIVE_ENTRIES {
+        if expanded > MAX_EXPANDED_BYTES {
             return Err(invalid(
                 "Archive exceeds the expanded-size or file-count safety limit.",
             ));
