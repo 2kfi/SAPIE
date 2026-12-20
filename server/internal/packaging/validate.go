@@ -131,6 +131,12 @@ func validateArtifact(directory string,item Artifact,ids map[string]Artifact,gam
 		outputPaths[key]=struct{}{}
 		if _,exists:=archivePaths[cleanArchive];exists{return fmt.Errorf("artifact %s manifest has duplicate archive path %s",item.ID,cleanArchive)}
 		entry.ArchivePath=cleanArchive
+		mapped, mapErr := destinationPaths(cleanArchive, item.Install)
+		if mapErr != nil { return fmt.Errorf("artifact %s destination for %s: %w", item.ID, cleanArchive, mapErr) }
+		if len(mapped) == 0 { return fmt.Errorf("artifact %s archive path %s is not selected by its installation method", item.ID, cleanArchive) }
+		matchedOutput := false
+		for _, output := range mapped { if output == cleanOutput { matchedOutput = true; break } }
+		if !matchedOutput { return fmt.Errorf("artifact %s output path %s does not match its install destination", item.ID, cleanOutput) }
 		archivePaths[cleanArchive]=entry
 	}
 	if err:=verifyArchive(archivePath,item.ID,archivePaths);err!=nil{return err}
@@ -208,7 +214,7 @@ func validateDependencyGraphs(ids map[string]Artifact,required map[string]bool,g
 		// A game-installed condition is a barrier over every required base artifact.
 		for _,raw:=range conditions {
 			if strings.HasPrefix(raw,"game:") {
-				for requiredID:=range required{if requiredID!=id{installEdges[id]=appendUnique(installEdges[id],requiredID)}}
+				for requiredID:=range required{installEdges[id]=appendUnique(installEdges[id],requiredID)}
 			} else if strings.HasPrefix(raw,"artifact:") {
 				installEdges[id]=appendUnique(installEdges[id],strings.TrimPrefix(raw,"artifact:"))
 			}
