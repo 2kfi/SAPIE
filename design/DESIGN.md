@@ -44,10 +44,49 @@ scaling. Rune's semantic elements and focus handling support keyboard and access
 non-essential animation is used. Loading, empty, error, offline and missing-executable states must be
 visually distinct.
 
-The library is backed only by persisted game records. Game names and state come from the executable,
-the Rust core and the server. Do not make up covers, players, statistics or activity. Games without
+The library is backed by persisted game records and optional normalized metadata from the
+credential-free public providers documented in `docs/METADATA.md`. Use a cached provider title
+when available and fall back to the executable-derived name. Game readiness and launch state come
+from the executable and Rust core; multiplayer and account values come from actual server responses.
+Do not make up covers, players, statistics or activity. Games without
 verified art use the deterministic monogram treatment, not generic fake artwork. Navigation entries
 must have real destinations and every actionable control must call a working operation.
+
+## Home / gaming hub composition
+
+The authenticated landing page is Home, not the full collection grid. It should read as a gaming environment: one large featured-game presentation followed by compact shelves for Jump Back In, Favorites and Your Games. The featured game is selected from actual saved state, preferring the latest saved launch; the fallback is deterministic and drawn from the user's real collection. The empty-library state is an intentional welcome surface with Add Game and Library actions, never demo games.
+
+The featured presentation uses a wide crop of the game's selected or verified cached artwork, the actual game title and real installation/readiness state. Play appears only when the executable exists and the configured SAPIE library is present. The shelves show actual records only: Jump Back In requires a saved last-played timestamp, Favorites requires the persisted favorite flag, and Your Games reflects the local library. Each shelf has a path to the full Library view.
+
+The Game page uses a larger landscape artwork presentation as its visual anchor, with real game state and the existing management controls retained below. Home, Library and Game may show optional fields from the normalized public-provider metadata model, including title, description, developers, publishers, release date, genres, platforms, requirements and verified artwork. Never invent metadata, activity, ratings, player counts or compatibility claims. Show cached provider values immediately and retain them offline.
+
+## Library-first desktop composition
+
+Home is the launcher's first authenticated destination and the visual entry point to the product. The dedicated Library remains the collection-browsing and management destination.
+Its interaction reference is the user's Playnite screenshots: dense cover-led collection browsing,
+compact collection filters and sorting, a grid/list switch, and a selected-game poster with a
+prominent Play action and details below. This is an interaction/layout reference only. Do not copy
+Playnite branding, assets, wordmark, icons, palette or exact composition.
+
+The default library grid uses 2:3 cover proportions, with five columns around a 1280 px window and
+six on wider displays, adapting down to three columns at the minimum supported window width. Tiles
+show only real data: the game name from its executable, install state and favorite state. Selecting a
+tile keeps the grid visible and opens a compact inspector on the right with the selected cover, title,
+executable path, install/launch state, App ID, last-launched state and valid Play/Favorite actions.
+Closing the inspector returns the grid to full width. A separate Game details page uses the chosen
+cover, real App ID, detected architecture/interface era, last-launched state, launch options and
+existing management actions. It shows optional genres and descriptions only when supplied by the normalized public metadata
+cache. Ratings, playtime and player counts remain absent unless a verified source or implemented
+SAPIE feature actually provides them.
+
+A user can select a local PNG, JPEG, WebP, BMP or GIF cover (up to 32 MiB). The launcher persists
+its canonical file path without moving the image. Missing or unreadable artwork falls back to the
+exact AppID-derived monogram. No App ID and no selected cover produces a neutral missing-art state.
+Cover metadata is independent from the game DLL backup and restore transaction.
+
+Social, settings, activity, diagnostics and account surfaces remain available, but they are secondary
+to the game library. The visual direction keeps SAPIE's approved Nested identity and violet/dark
+token system; it is not a Playnite reskin.
 
 ## Native architecture
 

@@ -2,6 +2,7 @@
 
 mod app;
 mod service;
+mod preview;
 mod tokens;
 
 use fs2::FileExt;
@@ -26,11 +27,31 @@ fn acquire_instance_lock() -> Result<File, String> {
 }
 
 fn main() {
-    let _instance_lock = match acquire_instance_lock() {
-        Ok(lock) => lock,
-        Err(message) => {
-            eprintln!("{message}");
-            return;
+    if std::env::args().any(|argument| argument == "--prefetch-preview-metadata") {
+        match preview::prefetch_live_metadata() {
+            Ok(count) => {
+                println!("Preview metadata prefetch completed for {count} games.");
+            }
+            Err(error) => {
+                eprintln!("Preview metadata prefetch failed: {error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
+    // Snapshot scenes run against disposable fixtures and must not create or hold the
+    // normal per-user launcher lock file.
+    let preview_mode = std::env::args().any(|argument| argument == "--scene");
+    let _instance_lock = if preview_mode {
+        None
+    } else {
+        match acquire_instance_lock() {
+            Ok(lock) => Some(lock),
+            Err(message) => {
+                eprintln!("{message}");
+                return;
+            }
         }
     };
 

@@ -482,3 +482,58 @@ Missing game artwork uses the deterministic monogram treatment described in
 `design/identity.md`. Rune semantic roles and keyboard focus, native DPI scaling, window resizing, clear busy/error/offline
 states and reduced-motion behavior are required for every new surface. Use Rune's `--snap` mode to
 capture real UI scenes as PNGs in CI; do not replace a running UI with mockups.
+
+
+## 19. Native desktop gaming experience
+
+The latest desktop direction is a **console-grade, Home-first Rune gaming environment**, using the user's Playnite screenshots as interaction references only. Use the cover-grid browsing, compact filters, view
+switching, selected-game hero and detail hierarchy as inspiration. Do not copy Playnite's logo,
+wordmark, colours, icons, product copy or exact screen composition. SAPIE's identity remains
+governed by \`design/identity.md\` and \`AGENTS-BRANDING.md\`.
+
+### Home / gaming hub
+
+- Home is the authenticated landing page. It should feel like entering a PC gaming environment, not an account dashboard.
+- Lead with one featured game chosen from saved user activity: most recently launched when available, otherwise a deterministic game from the actual collection.
+- Show a wide artwork-led feature, real title, actual readiness state and only actions that are valid for that game. Play is shown only when the executable and configured SAPIE library are present.
+- Follow the feature with compact game shelves: Jump Back In (only games with saved last-played timestamps), Favorites (only saved favorites) and Your Games. Shelves contain real local records and link to the dedicated Library.
+- When the collection is empty, show an intentional welcome state with Add Game and Library actions. Never populate the production UI with sample titles, invented artwork, player counts or activity.
+- Use locally selected or verified cached artwork when available. Keep the deterministic AppID monogram and missing-art state as honest fallbacks.
+- The feature and shelves should scale cleanly from the 860×560 minimum viewport through desktop sizes. Keep navigation, keyboard focus and reduced-motion behavior intact.
+
+### Library landing page
+
+- Home is the first authenticated destination: a gaming hub built around the user's actual collection. The dedicated Library remains the place for full collection browsing and management.
+- Default to a responsive 2:3 cover grid. Aim for five columns around a 1280 px window and six at
+  wider desktop sizes; reduce to three at the minimum supported width.
+- Keep the top of the page compact: collection title and count, search and Add Game; a second
+  control row contains All, Recently Played, Favorites and Installed filters, sorting and Grid/List.
+- Cover tiles show artwork first, then the actual executable-derived game name, install state and
+  favorite state. Selecting a tile keeps the collection in view and opens a compact inspector to
+  its right.
+- The inspector shows the selected cover, title, executable path, install/launch state, App ID and
+  last-launched state. Play appears only when the executable and configured SAPIE library are present.
+  Favorite and Game details remain secondary actions.
+- Closing the inspector returns the grid to full width. List mode uses the same selection and
+  inspector behavior while keeping artwork and real facts in denser rows.
+- Game details opens a separate full page with the large 2:3 poster, title, installation facts,
+  detected interfaces, launch options, repair, restore and other management actions.
+
+### Artwork and metadata
+
+- A user may choose a local PNG, JPEG, WebP, BMP or GIF cover image from the native file picker.
+  Persist only its canonical local path in the game record; do not move or modify the user's file.
+- Verified remote artwork may be downloaded into SAPIE's per-user disk cache. It must never overwrite a user-selected local cover; use remote artwork only when local artwork is absent.
+- Limit the selected image file to 32 MiB. If the file is removed, unavailable or unsupported, fall
+  back to the exact deterministic AppID monogram when a real App ID exists.
+- If no cover and no App ID exist, show a neutral missing-art surface and an explicit prompt. Never
+  derive a pseudo-AppID from the executable name.
+- Remote metadata must come only from the credential-free public providers documented in `docs/METADATA.md` once implemented. Never embed API keys, OAuth secrets or provider credentials in a distributed client.
+- Metadata fields are optional. Display only values actually returned by a provider or saved by SAPIE; never fabricate descriptions, genres, ratings, playtime, players or compatibility claims.
+- Preserve provider attribution, licensing information and source identifiers. Keep cached metadata and artwork usable offline.
+- Keep the user's cover path separate from SAPIE's DLL backup/restore paths. Changing artwork must
+  never touch a game installation.
+
+The target is a premium PC gaming environment: Home and the game library dominate; social, settings,
+activity and diagnostics remain available but visually secondary. It must still feel like SAPIE,
+not a Playnite reskin or a generic work dashboard.

@@ -23,6 +23,9 @@ pub struct GameRecord {
     pub library: Option<String>,
     #[serde(default)]
     pub appid: Option<u32>,
+    /// A user-selected local cover image. Missing or unreadable paths fall back to the AppID monogram.
+    #[serde(default)]
+    pub cover_path: Option<String>,
     #[serde(default)]
     pub configured: bool,
     #[serde(default)]
@@ -255,12 +258,12 @@ mod tests {
     fn saves_and_reloads_state() {
         let path = temp_state("roundtrip");
         let _ = std::fs::remove_file(&path);
+        let mut game = GameRecord::new("/games/a.exe");
+        game.cover_path = Some("/covers/a.webp".into());
         let state = LauncherState {
             server: Some("127.0.0.1:8081".into()),
             token_expires_at: Some(1_800_000_000),
-            games: [("/games/a.exe".into(), GameRecord::new("/games/a.exe"))]
-                .into_iter()
-                .collect(),
+            games: [("/games/a.exe".into(), game)].into_iter().collect(),
             ..Default::default()
         };
         save_at(&path, &state).unwrap();
@@ -268,7 +271,10 @@ mod tests {
         assert_eq!(loaded.schema_version, SCHEMA_VERSION);
         assert_eq!(loaded.server, state.server);
         assert_eq!(loaded.token_expires_at, state.token_expires_at);
-        assert!(loaded.games.contains_key("/games/a.exe"));
+        assert_eq!(
+            loaded.games["/games/a.exe"].cover_path.as_deref(),
+            Some("/covers/a.webp")
+        );
         std::fs::remove_file(&path).unwrap();
     }
 
@@ -299,6 +305,7 @@ mod tests {
         assert_eq!(loaded.persona_name.as_deref(), Some("Alice"));
         assert_eq!(loaded.token_expires_at, Some(1_800_000_000));
         let game = &loaded.games["/games/mw2/iw4mp.exe"];
+        assert_eq!(game.cover_path, None);
         assert_eq!(game.arch, "x86");
         assert_eq!(game.era, "modern");
         assert_eq!(game.interfaces, ["SteamUser019"]);

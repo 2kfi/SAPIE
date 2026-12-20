@@ -1,9 +1,11 @@
 use sapie_core::auth;
 use sapie_core::error::ErrorKind;
 use sapie_core::game;
+use sapie_core::metadata::{self, GameMetadata};
 use sapie_core::platform::{Platform, SystemPlatform};
 use sapie_core::state::{self, GameRecord, LauncherState};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
@@ -11,6 +13,95 @@ use std::path::Path;
 pub fn load_state() -> Result<LauncherState, String> {
     let platform = SystemPlatform;
     state::load(&platform).map_err(|error| error.to_string())
+}
+
+/// Load the metadata cache without contacting any provider. This is called while
+/// constructing the launcher so cached content is available before background refresh.
+pub fn cached_game_metadata(state: &LauncherState) -> HashMap<String, GameMetadata> {
+    let platform = SystemPlatform;
+    let Ok(data_dir) = platform.paths().data_dir() else {
+        return HashMap::new();
+    };
+    cached_game_metadata_at(state, &data_dir)
+}
+
+/// Load cached game metadata from an explicitly selected data directory.
+pub fn cached_game_metadata_at(
+    state: &LauncherState,
+    data_dir: &Path,
+) -> HashMap<String, GameMetadata> {
+    state
+        .games
+        .values()
+        .filter_map(|record| {
+            let app_id = record.appid.filter(|value| *value > 0)?;
+            metadata::load_cached_metadata(data_dir, app_id)
+                .map(|metadata| (record.exe_path.clone(), metadata))
+        })
+        .collect()
+}
+
+/// Fill only metadata records that have never been successfully cached. This is safe
+/// on startup and after library changes because established cache entries never expire.
+pub fn refresh_game_metadata(
+    state: &LauncherState,
+) -> Result<HashMap<String, GameMetadata>, String> {
+    refresh_metadata_records(state, None, false)
+}
+
+/// Force a provider revalidation for one game, or every game when no path is supplied.
+/// Existing cache values are returned even when a provider is temporarily unavailable.
+pub fn force_recache_game_metadata(
+    state: &LauncherState,
+    executable: Option<&str>,
+) -> Result<HashMap<String, GameMetadata>, String> {
+    if let Some(path) = executable {
+        let record = state
+            .games
+            .get(path)
+            .ok_or_else(|| "This game is no longer in the library.".to_owned())?;
+        if !record.appid.is_some_and(|value| value > 0) {
+            return Err("Set a valid Steam App ID for this game before refreshing its metadata.".to_owned());
+        }
+    }
+    refresh_metadata_records(state, executable, true)
+}
+
+fn refresh_metadata_records(
+    state: &LauncherState,
+    executable: Option<&str>,
+    force: bool,
+) -> Result<HashMap<String, GameMetadata>, String> {
+    let platform = SystemPlatform;
+    let data_dir = platform
+        .paths()
+        .data_dir()
+        .map_err(|error| error.to_string())?;
+    // Start with the local cache so a game-specific refresh cannot clear other titles.
+    let mut refreshed = cached_game_metadata(state);
+    for record in state.games.values() {
+        if executable.is_some_and(|path| path != record.exe_path.as_str()) {
+            continue;
+        }
+        let Some(app_id) = record.appid.filter(|value| *value > 0) else {
+            continue;
+        };
+        let (metadata, errors) = if force {
+            metadata::force_refresh_metadata(&data_dir, app_id)
+        } else {
+            metadata::refresh_metadata(&data_dir, app_id)
+        };
+        for error in errors {
+            append_log(&format!(
+                "Metadata provider {} failed: {}",
+                error.provider_id, error.message
+            ));
+        }
+        if let Some(metadata) = metadata {
+            refreshed.insert(record.exe_path.clone(), metadata);
+        }
+    }
+    Ok(refreshed)
 }
 
 pub fn sign_in(server: &str, username: &str, password: &str) -> Result<LauncherState, String> {
@@ -45,6 +136,53 @@ pub fn sign_out() -> Result<(LauncherState, String), String> {
         None => "Session revoked and local token cleared.".to_owned(),
     };
     Ok((current, message))
+}
+
+fn cover_extension_supported(path: &Path) -> bool {
+    path.extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|extension| {
+            matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif")
+        })
+}
+
+/// Persist a local image path for a game. Images are loaded by Rune's bounded ImageCache;
+/// this function never downloads or copies artwork into the game directory.
+pub fn set_game_cover(executable: &str, cover_path: Option<&str>) -> Result<LauncherState, String> {
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    let mut record = current
+        .games
+        .get(executable)
+        .cloned()
+        .ok_or_else(|| "This game is no longer in the library.".to_owned())?;
+
+    let normalized = cover_path
+        .map(|value| {
+            let path = Path::new(value);
+            if !path.is_file() {
+                return Err("The selected cover image no longer exists.".to_owned());
+            }
+            if !cover_extension_supported(path) {
+                return Err("Choose a PNG, JPEG, WebP, BMP or GIF image.".to_owned());
+            }
+            let size = fs::metadata(path)
+                .map_err(|error| format!("Could not read the cover image: {error}"))?
+                .len();
+            if size > 32 * 1024 * 1024 {
+                return Err("Cover images must be 32 MiB or smaller.".to_owned());
+            }
+            path.canonicalize()
+                .map(|resolved| resolved.to_string_lossy().into_owned())
+                .map_err(|error| format!("Could not resolve the cover image path: {error}"))
+        })
+        .transpose()?;
+
+    record.cover_path = normalized;
+    current.games.insert(executable.to_owned(), record);
+    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    Ok(current)
 }
 
 pub fn inspect_game(executable: &str) -> Result<Value, String> {
@@ -301,6 +439,17 @@ mod tests {
     #[test]
     fn friend_request_body_contains_only_the_username() {
         assert_eq!(request_body_username("alice"), json!({"username":"alice"}));
+    }
+
+    #[test]
+    fn cover_file_extensions_are_limited_to_common_local_image_formats() {
+        assert!(cover_extension_supported(Path::new("/covers/game.png")));
+        assert!(cover_extension_supported(Path::new("/covers/game.JPEG")));
+        assert!(cover_extension_supported(Path::new("/covers/game.webp")));
+        assert!(cover_extension_supported(Path::new("/covers/game.gif")));
+        assert!(cover_extension_supported(Path::new("/covers/game.bmp")));
+        assert!(!cover_extension_supported(Path::new("/covers/game.exe")));
+        assert!(!cover_extension_supported(Path::new("/covers/game.svg")));
     }
 
     #[test]

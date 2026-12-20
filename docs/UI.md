@@ -7,22 +7,31 @@ The Go server hosts the web SPA on the LAN with `--ui-listen 0.0.0.0:8081` (defa
 `--ui-dir ./web/dist`. Port 8081 proxies user API routes; admin paths stay on the loopback admin
 listener at 8080.
 
-The UI is dark only. Data shown in either surface comes from local launcher state, the selected game
-executable, or actual server API responses. Missing values remain missing; the desktop launcher
-does not invent game art, player counts, achievements or statistics.
+The UI is dark only. Desktop game metadata and artwork may also come from the
+credential-free public providers documented in `docs/METADATA.md`. Their normalized responses are
+cached in the user's per-user data directory; cached values are displayed offline. Local user-selected
+covers take precedence over downloaded artwork. Data from executables, the Rust core and server APIs
+must remain grounded in actual state. Missing values remain missing; the launcher does not invent
+game art, player counts, achievements or statistics.
 
 ## Brand implementation status
 
-The desktop shell uses the **provisional candidate A (nested)** geometry from
-`design/icons/mark-directions/candidate-a-nested.svg`. The Rust drawing matches its inset violet
-field, dark keyhole cut-out and nested violet play triangle. This is not final brand art: the identity
-gate states that G1 has not been signed off. Do not treat the candidate as an approved product mark.
+The desktop shell uses the **candidate A (Nested)** geometry from
+`design/icons/mark-directions/candidate-a-nested.svg`. The owner signed off G1 on 2026-12-19;
+see `docs/verification/0.5-identity-gate.md`. The active UI preserves the inset violet field,
+dark keyhole cut-out and nested violet play triangle.
 
 Missing cover art follows the exact AppID/SHA-256 recipe in `tools/gen-monogram.py`, reproduced by
 the native painter. It is geometric placeholder treatment, not generated game art. Game cards keep
-the specified 2:3 portrait proportion. The `AGENTS-BRANDING.md` guide is not present in this
-repository revision; `design/identity.md`, `design/icons/README.md` and the identity-gate record
-remain the available sources of truth.
+the specified 2:3 portrait proportion. `AGENTS-BRANDING.md` and `design/identity.md` are binding
+identity sources, with `design/tokens.css` as the canonical token source. The library also allows a
+user to select a local cover image; the launcher stores its canonical path and never downloads,
+moves or invents artwork.
+
+The desktop launcher is Home-first and game-first: a featured-game presentation and real library shelves form the authenticated landing page. The dedicated Library retains the cover grid, compact collection filters and selected-game inspector. Selecting a cover keeps the collection
+visible and opens a right-side inspector; the full Game details page remains a separate destination. Interaction patterns are
+informed by the user's Playnite screenshots, but SAPIE does not copy Playnite's branding, palette,
+assets or product identity.
 
 ## Web routes
 
@@ -59,13 +68,13 @@ license notices are bundled under `launcher/native/assets/fonts`; no remote font
 | Border | `#2A2E35` |
 | Primary text | `#E6E8EB` |
 | Secondary text | `#A0A5AE` |
-| Muted text | `#737984` |
-| Violet accent | `#C5A4FF` |
+| Muted text | `#969DA8` |
+| Violet accent | `#B18AF0` |
 | Success / warning / danger / info | `#73C991` / `#E6B86C` / `#E17B7B` / `#82B8E8` |
 
 Type is Manrope for interface text and IBM Plex Mono for paths, app IDs, Steam IDs and log values.
 The font scale is 12/13/14/16/20/24, spacing is 4/8/12/16/20/24/32, and corner radii are 4/6px.
-The UI has no gradients, glow, glass effects or decorative motion. Linux CI exports all twelve launcher pages as real PNG snapshots using Rune's headless `--snap` mode. The scenes are explicitly preview-only: they contain no real account, game, friend, lobby, activity, or log data.
+The UI has no gradients, glow, glass effects or decorative motion. Linux CI exports the launcher scenes as real PNG snapshots using Rune's headless `--snap` mode. The scenes are explicitly preview-only: they contain no real account, game, friend, lobby, activity, or log data.
 
 ## Native Rust launcher
 
@@ -76,21 +85,26 @@ and its views; `service.rs` is the task boundary to the existing `sapie-core` cr
 | Surface | Connected behavior |
 | --- | --- |
 | Sign in | Real server login; token is stored by the core in the OS credential store |
-| Library | Local game records, search, favorites, recent-play ordering and real installation state |
+| Home | Featured game selected from saved activity, Jump Back In, Favorites and Your Games shelves; empty state with Add Game and Library actions |
+| Library | Responsive 2:3 cover grid, All/Recently Played/Favorites/Installed filters, search, sorting, Grid/List views, right-side selected-game inspector, local user-selected covers and real installation state |
 | Add game | Native executable picker, executable inspection and explicit Steam App ID entry |
-| Game details | Play, repair, restore original library, remove, launch arguments and Linux preload |
+| Game details | Wide artwork-led hero, real install facts, Play, local cover selection/removal, repair, restore original library, remove, launch arguments and Linux preload |
 | Friends | Server-backed list, send request, remove friend and block |
 | Requests | Server-backed incoming/outgoing requests, accept, decline and cancel |
 | Blocked | Server-backed list and unblock |
 | Lobbies | Server-backed lobby list and join only when the server marks it joinable |
 | Activity | Authenticated stat records, achievement totals, and real achievement rows |
 | Settings | Update channel, reduced-motion preference, account sign-out and data-folder access |
-| Logs / About | Local operation log, local operation log and build/platform information |
+| Logs / About | Local operation log and build/platform information |
+
+A custom cover is a path to a user-owned local image, not an imported or downloaded game asset.
+PNG, JPEG, WebP, BMP and GIF files up to 32 MiB are supported. A missing custom file falls back to
+the deterministic AppID monogram where an actual App ID is available.
 
 The launcher performs network and filesystem operations away from the UI thread. Loading, empty,
 error, offline and missing-executable states are distinct. When the server is unreachable, the cached
 local library remains available; server-backed actions report the failure rather than displaying
-sample content. The UI has a minimum window size of 860×560, supports resizing and uses native
+sample content. The Home landing page features the latest saved game launch when available, followed by Jump Back In, Favorites and Your Games shelves. The UI has a minimum window size of 860×560, supports resizing and uses native
 window scaling. Keyboard navigation and semantic accessibility roles are provided by Rune's UI tree and native runtime. No non-essential animated transitions are used, so reduced
 motion is respected by default; the preference is persisted for future animated surfaces.
 
