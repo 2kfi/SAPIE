@@ -34,8 +34,9 @@ These are API-shaped test responses, not records inserted into a real SAPIE acco
 ## Safety and isolation
 
 - CI sets `XDG_DATA_HOME` to a disposable workspace directory. Metadata records and downloaded artwork therefore cannot enter a developer's profile. The prefetch command refuses to run unless this variable is explicitly set.
-- Placeholder executable/library files exist only to exercise the installed/readiness presentation branches. They are not game binaries, cannot be launched, and are stored under the operating system's temporary directory for preview snapshots.
-- Preview game actions never execute placeholder files. Play records local preview activity; install, repair, restore and remove are disabled.
+- Snapshot mode is detected before launcher initialization. It does not load the user's saved launcher state, read the OS keychain, or read the launcher log.
+- Sign-in/out, executable inspection/add, update checks, profile-folder access and metadata recache are disabled in preview mode. Preferences, favorites, launch history and custom-cover selection change only fixture state in memory. Friend/lobby actions mutate only the in-memory API-shaped preview response.
+- Placeholder executable/library files exist only to exercise installed/readiness presentation branches. They are non-executable data files under the operating system's temporary directory. Preview Play records local fixture activity and never invokes a process.
 - Normal signed-out and empty-library scenes remain in the capture matrix to preserve empty-state regression coverage.
 - No sample games, friends or invented activity are written to a production profile or returned by production API calls.
 
