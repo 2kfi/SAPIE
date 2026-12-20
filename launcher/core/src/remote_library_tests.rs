@@ -762,11 +762,11 @@ fn parallel_install_batches_only_disjoint_write_manifests() {
 
 #[test]
 fn output_path_conflicts_include_duplicates_and_parent_child_collisions() {
-    assert!(output_paths_conflict("bin/game.exe", "bin/game.exe"));
-    assert!(output_paths_conflict("data", "data/maps/map01.iwd"));
-    assert!(output_paths_conflict("data/maps", "data/maps"));
-    assert!(!output_paths_conflict("data/maps/map01.iwd", "data/maps/map02.iwd"));
-    assert!(!output_paths_conflict("bin/game.exe", "bin/game.dat"));
+    assert!(paths_conflict("bin/game.exe", "bin/game.exe"));
+    assert!(paths_conflict("data", "data/maps/map01.iwd"));
+    assert!(paths_conflict("data/maps", "data/maps"));
+    assert!(!paths_conflict("data/maps/map01.iwd", "data/maps/map02.iwd"));
+    assert!(!paths_conflict("bin/game.exe", "bin/game.dat"));
 }
 
 #[test]
