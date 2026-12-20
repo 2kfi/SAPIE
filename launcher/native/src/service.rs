@@ -22,12 +22,20 @@ pub fn cached_game_metadata(state: &LauncherState) -> HashMap<String, GameMetada
     let Ok(data_dir) = platform.paths().data_dir() else {
         return HashMap::new();
     };
+    cached_game_metadata_at(state, &data_dir)
+}
+
+/// Load cached game metadata from an explicitly selected data directory.
+pub fn cached_game_metadata_at(
+    state: &LauncherState,
+    data_dir: &Path,
+) -> HashMap<String, GameMetadata> {
     state
         .games
         .values()
         .filter_map(|record| {
             let app_id = record.appid.filter(|value| *value > 0)?;
-            metadata::load_cached_metadata(&data_dir, app_id)
+            metadata::load_cached_metadata(data_dir, app_id)
                 .map(|metadata| (record.exe_path.clone(), metadata))
         })
         .collect()
