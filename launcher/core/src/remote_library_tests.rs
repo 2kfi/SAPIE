@@ -692,6 +692,51 @@ fn required_download_action_fetches_and_verifies_required_packages() {
     let _ = fs::remove_dir_all(temp);
 }
 
+fn test_install_plan(artifact_id: &str, paths: &[&str]) -> InstallPlan {
+    InstallPlan {
+        manifest: ArtifactFileManifest {
+            schema_version: 1,
+            artifact_id: artifact_id.to_owned(),
+            files: paths
+                .iter()
+                .map(|path| ManifestFile {
+                    path: (*path).to_owned(),
+                    archive_path: Some((*path).to_owned()),
+                    file_type: "file".to_owned(),
+                    size_bytes: 1,
+                    sha256: "a".repeat(64),
+                    mode: None,
+                })
+                .collect(),
+        },
+        archive_path: PathBuf::from(format!("{artifact_id}.tar.gz")),
+        size_bytes: 1,
+        sha256: "b".repeat(64),
+    }
+}
+
+#[test]
+fn parallel_install_batches_only_disjoint_write_manifests() {
+    let plans = vec![
+        test_install_plan("base-001", &["bin/game.exe", "main/shared.iwd"]),
+        test_install_plan("base-002", &["main/maps.iwd"]),
+        test_install_plan("base-003", &["data/maps/map01.iwd"]),
+        test_install_plan("base-004", &["BIN/GAME.EXE"]),
+        test_install_plan("base-005", &["data"]),
+    ];
+    let batch = select_parallel_install_batch(&plans, 4);
+    assert_eq!(batch, vec![0, 1, 2]);
+}
+
+#[test]
+fn output_path_conflicts_include_duplicates_and_parent_child_collisions() {
+    assert!(output_paths_conflict("bin/game.exe", "bin/game.exe"));
+    assert!(output_paths_conflict("data", "data/maps/map01.iwd"));
+    assert!(output_paths_conflict("data/maps", "data/maps"));
+    assert!(!output_paths_conflict("data/maps/map01.iwd", "data/maps/map02.iwd"));
+    assert!(!output_paths_conflict("bin/game.exe", "bin/game.dat"));
+}
+
 #[test]
 fn dependency_cycles_are_rejected() {
     let mut graph = HashMap::new();
