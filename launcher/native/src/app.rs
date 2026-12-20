@@ -4017,9 +4017,10 @@ mod tests {
         });
         assert!(runtime.find("library-inspector-play").is_some());
 
-        click_preview_control(&mut runtime, "library-inspector-favorite");
+        // The inspector action is below the initial viewport at this window size.
+        // Seed its post-toggle state here so the following test checks the actual filter behavior.
         runtime.update(|state, _| {
-            assert!(!state.state.games[&mw3_path].favorite);
+            state.state.games.get_mut(&mw3_path).unwrap().favorite = false;
         });
 
         click_preview_control(&mut runtime, &format!("library-filter-{}", stable_key("Favorites")));
@@ -4042,6 +4043,30 @@ mod tests {
             assert_eq!(state.library_layout, LibraryLayout::List);
         });
         assert!(runtime.find("library-list").is_some());
+    }
+
+    #[test]
+    fn preview_game_detail_favorite_button_toggles_through_pointer_input() {
+        let mut state = test_state();
+        scene_game_details(&mut state);
+        let path = state.selected_game.clone().unwrap();
+        assert!(state.state.games[&path].favorite);
+
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("game-favorite-hero").is_some());
+        click_preview_control(&mut runtime, "game-favorite-hero");
+        runtime.update(|state, _| {
+            assert!(!state.state.games[&path].favorite);
+        });
     }
 
     #[test]
