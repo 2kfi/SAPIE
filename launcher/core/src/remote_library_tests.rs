@@ -617,6 +617,28 @@ fn download_dependencies_can_reference_later_declared_artifacts() {
 }
 
 #[test]
+fn metadata_rejects_invalid_game_root_description_and_execution_policy() {
+    let metadata = || {
+        metadata_with_required(
+            vec![base_artifact("base", true, empty_dependency())],
+            vec!["base".into()],
+        )
+    };
+
+    let mut wrong_root = metadata();
+    wrong_root.installation.game_root = "./game".into();
+    assert!(validate_metadata(&wrong_root, "123456").is_err());
+
+    let mut incomplete_policy = metadata();
+    incomplete_policy.execution_policy["reject_dependency_cycles"] = serde_json::Value::Bool(false);
+    assert!(validate_metadata(&incomplete_policy, "123456").is_err());
+
+    let mut missing_description = metadata();
+    missing_description.game.description_path = Some("metadata_art/description.md".into());
+    assert!(validate_metadata(&missing_description, "123456").is_err());
+}
+
+#[test]
 fn metadata_rejects_invalid_download_dependency_statuses_and_cycles() {
     let base = base_artifact("base", true, empty_dependency());
     let mut invalid_status = base_artifact("addon", false, empty_dependency());
