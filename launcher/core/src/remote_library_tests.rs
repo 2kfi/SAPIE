@@ -414,6 +414,25 @@ fn download_selection_includes_only_requested_artifacts_and_prerequisites() {
 }
 
 #[test]
+fn installation_preflight_skips_already_installed_packages_without_cached_archives() {
+    let temp = std::env::temp_dir().join(format!("sapie-install-preflight-resume-{}", unique_stamp()));
+    let payload = b"verified base package bytes";
+    let mut artifact = base_artifact("base-001", true, empty_dependency());
+    artifact.file = "game-package-001.tar.gz".into();
+    artifact.archive.size_bytes = payload.len() as u64;
+    artifact.archive.sha256 = hex_sha256(payload);
+    let metadata = metadata_with_required(vec![artifact], vec!["base-001".into()]);
+    let mut state = PersistedRemoteState {
+        schema_version: SCHEMA_VERSION,
+        games: BTreeMap::new(),
+    };
+    artifact_state_mut(&mut state, "123456", "base-001").install = InstallState::Installed;
+
+    verify_required_artifact_downloads(&metadata, &temp, &state).unwrap();
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
 fn installation_preflight_requires_a_verified_matching_archive() {
     let temp = std::env::temp_dir().join(format!("sapie-install-preflight-{}", unique_stamp()));
     let payload = b"verified base package bytes";
