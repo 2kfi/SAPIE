@@ -836,13 +836,9 @@ fn disjoint_artifacts_extract_concurrently_into_separate_staging_roots() {
         size_bytes: 1,
         sha256: "b".repeat(64),
     };
-    let metadata = metadata_with_required(
-        vec![artifact_a.clone(), artifact_b.clone()],
-        vec!["base-a".into(), "base-b".into()],
-    );
     let plans = vec![(artifact_a, plan_a), (artifact_b, plan_b)];
 
-    let results = extract_install_batch(&plans, &metadata, &install_root, &data_dir);
+    let results = extract_install_batch(&plans, &install_root, &data_dir);
     assert_eq!(results.len(), 2);
     for (artifact_id, _, result) in results {
         let stage = result.unwrap();
