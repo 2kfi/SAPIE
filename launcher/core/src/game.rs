@@ -528,7 +528,10 @@ pub fn launch_remote(path: &str, record: &GameRecord, platform: &dyn Platform) -
     let root = root_path.canonicalize().map_err(|error| {
         CommandError::new(
             ErrorKind::NotFound,
-            format!("Remote game directory unavailable at {}: {error}", root_path.display()),
+            format!(
+                "Remote game directory unavailable at {}: {error}",
+                root_path.display()
+            ),
         )
     })?;
     if !root.is_dir() {
