@@ -353,6 +353,35 @@ fn committed_install_recovery_keeps_files_and_finishes_state() {
 }
 
 #[test]
+fn download_selection_includes_only_requested_artifacts_and_prerequisites() {
+    let mut base = base_artifact("base", true, empty_dependency());
+    base.download.depends_on = Vec::new();
+    let mut addon = base_artifact("addon-001", false, empty_dependency());
+    addon.download.depends_on = vec!["base".into()];
+    let mut patch = base_artifact("patch-001", false, empty_dependency());
+    patch.kind = "patch".into();
+    patch.download.depends_on = vec!["addon-001".into()];
+    let metadata = metadata_with_required(
+        vec![base, addon, patch],
+        vec!["base".into()],
+    );
+
+    let base_only = download_dependency_closure(&metadata, &["base".into()]).unwrap();
+    assert_eq!(base_only, HashSet::from(["base".to_owned()]));
+
+    let patch_selection = download_dependency_closure(&metadata, &["patch-001".into()]).unwrap();
+    assert_eq!(
+        patch_selection,
+        HashSet::from([
+            "base".to_owned(),
+            "addon-001".to_owned(),
+            "patch-001".to_owned(),
+        ])
+    );
+    assert!(download_dependency_closure(&metadata, &["missing".into()]).is_err());
+}
+
+#[test]
 fn dependency_cycles_are_rejected() {
     let mut graph = HashMap::new();
     graph.insert("base-a".into(), vec!["base-b".into()]);
