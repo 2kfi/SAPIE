@@ -749,6 +749,78 @@ fn test_install_plan(artifact_id: &str, paths: &[&str]) -> InstallPlan {
 }
 
 #[test]
+fn missing_remote_manifest_is_synthesized_and_kept_sequential() {
+    use flate2::write::GzEncoder;
+    use flate2::Compression;
+    use std::net::TcpListener;
+
+    let temp = std::env::temp_dir().join(format!("sapie-missing-manifest-{}", unique_stamp()));
+    let download_root = downloads_dir(&temp, "123456");
+    fs::create_dir_all(&download_root).unwrap();
+    let archive_path = download_root.join("game-package-001.tar.gz");
+    let payload = b"manifest fallback payload";
+    let encoder = GzEncoder::new(File::create(&archive_path).unwrap(), Compression::default());
+    let mut builder = tar::Builder::new(encoder);
+    let mut header = tar::Header::new_gnu();
+    header.set_size(payload.len() as u64);
+    header.set_mode(0o644);
+    header.set_cksum();
+    builder
+        .append_data(&mut header, "data/file.bin", payload.as_slice())
+        .unwrap();
+    builder.into_inner().unwrap().finish().unwrap();
+
+    let (archive_size, archive_hash) = hash_file(&archive_path).unwrap();
+    let mut artifact = base_artifact("base-001", true, empty_dependency());
+    artifact.file = "game-package-001.tar.gz".into();
+    artifact.archive.size_bytes = archive_size;
+    artifact.archive.sha256 = archive_hash;
+    let metadata = metadata_with_required(
+        vec![artifact.clone()],
+        vec!["base-001".into()],
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 1024];
+        while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+            let count = stream.read(&mut buffer).unwrap();
+            if count == 0 {
+                break;
+            }
+            request.extend_from_slice(&buffer[..count]);
+        }
+        stream
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .unwrap();
+    });
+
+    let plan =
+        load_install_plan(&address.to_string(), &metadata, &artifact, &temp).unwrap();
+    server.join().unwrap();
+
+    assert!(!plan.manifest_known);
+    assert_eq!(plan.manifest.files.len(), 1);
+    assert_eq!(plan.manifest.files[0].path, "data/file.bin");
+    assert_eq!(plan.manifest.files[0].size_bytes, payload.len() as u64);
+    assert_eq!(
+        plan.manifest.files[0].sha256,
+        format!("{:x}", Sha256::digest(payload))
+    );
+    let other = test_install_plan("base-002", &["main/maps.iwd"]);
+    assert_eq!(
+        select_parallel_install_batch(&[plan, other], 4),
+        vec![0],
+        "a synthesized manifest must force its artifact to install alone"
+    );
+
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
 fn unknown_write_manifests_force_single_item_install_batches() {
     let known_before = test_install_plan("base-a", &["bin/game.exe"]);
     let mut unknown = test_install_plan("base-b", &["data/one.bin"]);
