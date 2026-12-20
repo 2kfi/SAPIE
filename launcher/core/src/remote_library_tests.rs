@@ -157,6 +157,122 @@ mod tests {
     }
 
     #[test]
+    fn multi_step_manifest_paths_map_to_the_declared_destinations() {
+        let install = InstallDefinition {
+            method: "steps".into(),
+            destination: None,
+            steps: vec![
+                InstallStep {
+                    method: "extract".into(),
+                    source: "payload/root".into(),
+                    destination: Destination { root: "game".into(), path: ".".into() },
+                },
+                InstallStep {
+                    method: "extract".into(),
+                    source: "payload/maps".into(),
+                    destination: Destination { root: "game".into(), path: "zone/maps".into() },
+                },
+            ],
+            depends_on: empty_dependency(),
+            write_manifest: "manifests/patch.files.json".into(),
+            overwrite: true,
+        };
+        assert_eq!(
+            installation_output_paths(Path::new("payload/root/game.exe"), &install).unwrap(),
+            vec![PathBuf::from("game.exe")]
+        );
+        assert_eq!(
+            installation_output_paths(Path::new("payload/maps/map.bin"), &install).unwrap(),
+            vec![PathBuf::from("zone/maps/map.bin")]
+        );
+        assert!(installation_output_paths(Path::new("../escape.bin"), &install).is_err());
+        assert!(installation_output_paths(Path::new("unmapped/file.bin"), &install).unwrap().is_empty());
+    }
+
+    #[test]
+    fn interrupted_uncommitted_install_rolls_back_files_and_marks_failed() {
+        let temp = std::env::temp_dir().join(format!("sapie-remote-rollback-{}", unique_stamp()));
+        let data_dir = temp.join("data");
+        let install_root = temp.join("game");
+        let stage = remote_root(&data_dir).join("staging").join("base-rollback");
+        let target = install_root.join("bin/game.exe");
+        let backup = stage.join("backup/bin/game.exe");
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::create_dir_all(backup.parent().unwrap()).unwrap();
+        fs::create_dir_all(stage.join("files")).unwrap();
+        fs::write(&target, b"new").unwrap();
+        fs::write(&backup, b"old").unwrap();
+        let journal = InstallJournal {
+            game_id: "123456".into(),
+            artifact_id: "base".into(),
+            install_root: install_root.to_string_lossy().into_owned(),
+            staging_root: stage.to_string_lossy().into_owned(),
+            committed: false,
+            files: vec![JournalFile {
+                path: "bin/game.exe".into(),
+                had_existing: true,
+                backup: backup.to_string_lossy().into_owned(),
+            }],
+        };
+        let journal_path = transactions_dir(&data_dir).join("123456-base.json");
+        atomic_write(&journal_path, &serde_json::to_vec(&journal).unwrap()).unwrap();
+        let mut state = PersistedRemoteState { schema_version: 1, games: BTreeMap::new() };
+        artifact_state_mut(&mut state, "123456", "base").install = InstallState::Installing;
+        recover_install_journals(&data_dir, &mut state).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"old");
+        assert_eq!(state.games["123456"].artifacts["base"].install, InstallState::Failed);
+        assert!(!journal_path.exists());
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
+    fn committed_install_recovery_keeps_files_and_finishes_state() {
+        let temp = std::env::temp_dir().join(format!("sapie-remote-commit-{}", unique_stamp()));
+        let data_dir = temp.join("data");
+        let install_root = temp.join("game");
+        let stage = remote_root(&data_dir).join("staging").join("base-commit");
+        let target = install_root.join("bin/game.exe");
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::create_dir_all(stage.join("files")).unwrap();
+        fs::write(&target, b"verified").unwrap();
+        let receipt = InstallReceipt {
+            schema_version: 1,
+            game_id: "123456".into(),
+            artifact_id: "base".into(),
+            installed_at: 1,
+            files: vec![ReceiptFile {
+                path: "bin/game.exe".into(),
+                size_bytes: 8,
+                sha256: hex_sha256(b"verified"),
+            }],
+            retained_backup_dir: None,
+        };
+        let receipt_path = receipts_dir(&data_dir, "123456").join("base.json");
+        atomic_write(&receipt_path, &serde_json::to_vec(&receipt).unwrap()).unwrap();
+        let journal = InstallJournal {
+            game_id: "123456".into(),
+            artifact_id: "base".into(),
+            install_root: install_root.to_string_lossy().into_owned(),
+            staging_root: stage.to_string_lossy().into_owned(),
+            committed: true,
+            files: vec![JournalFile {
+                path: "bin/game.exe".into(),
+                had_existing: false,
+                backup: stage.join("backup/bin/game.exe").to_string_lossy().into_owned(),
+            }],
+        };
+        let journal_path = transactions_dir(&data_dir).join("123456-base.json");
+        atomic_write(&journal_path, &serde_json::to_vec(&journal).unwrap()).unwrap();
+        let mut state = PersistedRemoteState { schema_version: 1, games: BTreeMap::new() };
+        artifact_state_mut(&mut state, "123456", "base").install = InstallState::Installing;
+        recover_install_journals(&data_dir, &mut state).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"verified");
+        assert_eq!(state.games["123456"].artifacts["base"].install, InstallState::Installed);
+        assert!(!journal_path.exists());
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
     fn dependency_cycles_are_rejected() {
         let mut graph = HashMap::new();
         graph.insert("base-a".into(), vec!["base-b".into()]);
