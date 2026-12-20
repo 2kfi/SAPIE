@@ -41,6 +41,7 @@ enum LibraryLayout {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     SignIn,
+    Home,
     Library,
     Game,
     AddGame,
@@ -58,6 +59,7 @@ impl Page {
     fn title(self) -> &'static str {
         match self {
             Self::SignIn => "Sign in",
+            Self::Home => "Home",
             Self::Library => "Library",
             Self::Game => "Game details",
             Self::AddGame => "Add a game",
@@ -75,6 +77,7 @@ impl Page {
     fn key(self) -> &'static str {
         match self {
             Self::SignIn => "sign-in",
+            Self::Home => "home",
             Self::Library => "library",
             Self::Game => "game",
             Self::AddGame => "add-game",
@@ -180,7 +183,7 @@ impl SapieApp {
             server: TextEdit::new(state.server.clone().unwrap_or_default()),
             username: TextEdit::new(state.username.clone().unwrap_or_default()),
             state,
-            page: if authenticated { Page::Library } else { Page::SignIn },
+            page: if authenticated { Page::Home } else { Page::SignIn },
             selected_game: None,
             pending_remove: None,
             search: TextEdit::default(),
@@ -310,7 +313,7 @@ impl SapieApp {
                 Ok(WorkResult::State {
                     state,
                     message: "Signed in. The session token is held in the operating system credential store.".into(),
-                    page: Some(Page::Library),
+                    page: Some(Page::Home),
                 })
             })
         });
@@ -497,6 +500,7 @@ pub fn spec() -> AppSpec<SapieApp> {
         poll: Some(poll),
         scenes: &[
             ("signed-out", scene_signed_out),
+            ("home-empty", scene_home_empty),
             ("library-empty", scene_library_empty),
             ("game-details", scene_game_details),
             ("add-game", scene_add_game),
@@ -549,6 +553,10 @@ fn scene_signed_out(s: &mut SapieApp) {
     s.server.clear();
     s.username.clear();
     s.password.clear();
+}
+
+fn scene_home_empty(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Home);
 }
 
 fn scene_library_empty(s: &mut SapieApp) {
@@ -734,6 +742,8 @@ fn sidebar(s: &SapieApp) -> El {
     let mut nav = col().key("navigation").w_full().gap(3.0);
     if s.state.username.is_some() {
         nav = nav
+            .child(nav_group("PLAY"))
+            .child(nav_item(s, Page::Home, "Home"))
             .child(nav_group("LIBRARY"))
             .child(nav_item(s, Page::Library, "All games"))
             .child(nav_item(s, Page::AddGame, "Add a game"))
@@ -867,6 +877,7 @@ fn nav_item(s: &SapieApp, page: Page, label: &'static str) -> El {
 fn page_view(s: &SapieApp, content_width: f32) -> El {
     match s.page {
         Page::SignIn => sign_in_view(s),
+        Page::Home => home_view(s, content_width),
         Page::Library => library_view(s, content_width),
         Page::Game => game_view(s),
         Page::AddGame => add_game_view(s),
@@ -949,6 +960,395 @@ fn sign_in_view(s: &SapieApp) -> El {
         .h_full()
         .center()
         .child(col().w(480.0).gap(12.0).child(form))
+}
+
+fn home_view(s: &SapieApp, content_width: f32) -> El {
+    let mut games: Vec<&GameRecord> = s.state.games.values().collect();
+    games.sort_by(|a, b| {
+        b.last_played
+            .cmp(&a.last_played)
+            .then_with(|| game_name(&a.exe_path).to_lowercase().cmp(&game_name(&b.exe_path).to_lowercase()))
+    });
+
+    let recent: Vec<&GameRecord> = games
+        .iter()
+        .copied()
+        .filter(|record| record.last_played.is_some())
+        .collect();
+    let favorites: Vec<&GameRecord> = games
+        .iter()
+        .copied()
+        .filter(|record| record.favorite)
+        .collect();
+
+    let mut page = col()
+        .key("home-page")
+        .w_full()
+        .gap(20.0)
+        .child(
+            row()
+                .key("home-heading")
+                .w_full()
+                .center_y()
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(
+                            text("YOUR GAMING SPACE")
+                                .font(type_::LABEL)
+                                .color(tokens::accent()),
+                        )
+                        .child(
+                            text(if games.is_empty() {
+                                "Make yourself at home"
+                            } else {
+                                "Ready when you are"
+                            })
+                            .font(type_::TITLE)
+                            .color(tokens::text_color()),
+                        ),
+                )
+                .child(spacer())
+                .child(action_button("home-add-game", "Add game", true, |s, _| {
+                    s.detection = None;
+                    s.add_path.clear();
+                    s.add_appid.clear();
+                    s.navigate(Page::AddGame);
+                })),
+        );
+
+    if let Some(featured) = games.first().copied() {
+        let path = featured.exe_path.clone();
+        let ready = game_is_ready(featured);
+        let installed = featured
+            .library
+            .as_deref()
+            .is_some_and(|value| Path::new(value).is_file());
+        let art_width = (content_width * 0.43).clamp(228.0, 430.0);
+        let art_height = (art_width * 0.59).clamp(154.0, 254.0);
+        let last_played = featured.last_played.is_some();
+
+        let mut info = col()
+            .key("home-featured-info")
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(9.0)
+            .child(
+                text(if last_played {
+                    "PICK UP WHERE YOU LEFT OFF"
+                } else {
+                    "FROM YOUR LIBRARY"
+                })
+                .font(type_::LABEL)
+                .color(tokens::accent()),
+            )
+            .child(
+                text(game_name(&path))
+                    .font(type_::TITLE)
+                    .color(tokens::text_color())
+                    .max_lines(2),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(7.0)
+                    .child(
+                        text("●")
+                            .font(type_::LABEL)
+                            .color(if ready {
+                                tokens::success()
+                            } else {
+                                tokens::warning()
+                            }),
+                    )
+                    .child(
+                        body_muted(if ready {
+                            "Ready to play"
+                        } else if !Path::new(&path).is_file() {
+                            "Executable missing"
+                        } else if featured.configured && !installed {
+                            "SAPIE library needs repair"
+                        } else {
+                            "Not configured"
+                        }),
+                    ),
+            );
+
+        let mut facts = Vec::new();
+        if let Some(appid) = featured.appid {
+            facts.push(format!("APP ID  {appid}"));
+        }
+        if featured.arch != "unknown" {
+            facts.push(format!("{}-BIT", featured.arch.to_uppercase()));
+        }
+        if featured.era != "unknown" {
+            facts.push(format!("{} INTERFACE", featured.era.to_uppercase()));
+        }
+        if !facts.is_empty() {
+            info = info.child(
+                text(facts.join("  ·  "))
+                    .font(type_::LABEL)
+                    .color(tokens::secondary()),
+            );
+        }
+
+        let details_path = path.clone();
+        let mut actions = row().w_full().gap(8.0);
+        if ready {
+            let play_path = path.clone();
+            actions = actions.child(action_button(
+                "home-featured-play",
+                "▶  Play",
+                true,
+                move |s, _| {
+                    s.game_action(
+                        play_path.clone(),
+                        GameCommand::Play,
+                        "Launching game",
+                        Page::Home,
+                    )
+                },
+            ));
+        }
+        actions = actions.child(action_button(
+            "home-featured-details",
+            "Game details",
+            false,
+            move |s, _| {
+                s.selected_game = Some(details_path.clone());
+                s.navigate(Page::Game);
+            },
+        ));
+        let favorite_path = path.clone();
+        actions = actions.child(action_button(
+            "home-featured-favorite",
+            if featured.favorite { "★" } else { "☆" },
+            false,
+            move |s, _| {
+                s.game_action(
+                    favorite_path.clone(),
+                    GameCommand::Favorite(!featured.favorite),
+                    "Updating favorite",
+                    Page::Home,
+                );
+            },
+        ));
+        info = info.child(actions);
+
+        page = page.child(
+            row()
+                .key("home-featured")
+                .w_full()
+                .gap(18.0)
+                .padding(16.0)
+                .radius(8.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border())
+                .center_y()
+                .child(cover_element(s, featured, art_width, art_height))
+                .child(info),
+        );
+
+        if !recent.is_empty() {
+            page = page.child(home_game_rail(
+                s,
+                "Jump Back In",
+                "Games you've launched before",
+                "home-recent",
+                &recent,
+                content_width,
+            ));
+        }
+        if !favorites.is_empty() {
+            page = page.child(home_game_rail(
+                s,
+                "Your Favorites",
+                "Your pinned games",
+                "home-favorites",
+                &favorites,
+                content_width,
+            ));
+        }
+        page = page.child(home_game_rail(
+            s,
+            "Your Games",
+            "The games in your SAPIE library",
+            "home-library",
+            &games,
+            content_width,
+        ));
+    } else {
+        page = page.child(
+            row()
+                .key("home-empty-feature")
+                .w_full()
+                .min_h(250.0)
+                .padding(22.0)
+                .gap(20.0)
+                .radius(8.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border())
+                .center_y()
+                .child(
+                    col()
+                        .size(74.0, 74.0)
+                        .center()
+                        .radius(12.0)
+                        .fill(tokens::accent_soft())
+                        .child(brand_mark(s, 48.0)),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(8.0)
+                        .child(
+                            text("YOUR LIBRARY, YOUR RULES")
+                                .font(type_::LABEL)
+                                .color(tokens::accent()),
+                        )
+                        .child(
+                            text("Your next game starts here.")
+                                .font(type_::TITLE)
+                                .color(tokens::text_color()),
+                        )
+                        .child(body_muted(
+                            "Bring a game you already own into SAPIE. Your collection will live here, ready to launch and play with your server.",
+                        ))
+                        .child(
+                            row()
+                                .gap(8.0)
+                                .child(action_button(
+                                    "home-empty-add",
+                                    "Add your first game",
+                                    true,
+                                    |s, _| {
+                                        s.detection = None;
+                                        s.add_path.clear();
+                                        s.add_appid.clear();
+                                        s.navigate(Page::AddGame);
+                                    },
+                                ))
+                                .child(action_button(
+                                    "home-empty-library",
+                                    "Open library",
+                                    false,
+                                    |s, _| s.navigate(Page::Library),
+                                )),
+                        ),
+                ),
+        );
+        page = page.child(
+            col()
+                .key("home-empty-note")
+                .gap(5.0)
+                .child(section_title("BUILT AROUND YOUR GAMES"))
+                .child(body_muted(
+                    "SAPIE keeps your game setup, friends and multiplayer tools together. No storefront or extra launcher account is required.",
+                )),
+        );
+    }
+
+    page
+}
+
+fn home_game_rail(
+    s: &SapieApp,
+    title: &'static str,
+    subtitle: &'static str,
+    key: &'static str,
+    games: &[&GameRecord],
+    content_width: f32,
+) -> El {
+    let columns = ((content_width.max(0.0) + 14.0) / 196.0)
+        .floor()
+        .clamp(2.0, 5.0) as usize;
+    let gap = 12.0;
+    let tile_width = ((content_width.max(0.0) - gap * columns.saturating_sub(1) as f32)
+        / columns as f32)
+        .clamp(132.0, 210.0);
+
+    let mut cards = Vec::new();
+    for record in games.iter().take(columns) {
+        let path = record.exe_path.clone();
+        let ready = game_is_ready(record);
+        let status = if ready {
+            "Ready to play"
+        } else if !Path::new(&path).is_file() {
+            "Missing executable"
+        } else if record.configured {
+            "Needs repair"
+        } else {
+            "Not configured"
+        };
+        cards.push(
+            col()
+                .key(format!("{key}-{}", stable_key(&path)))
+                .w(tile_width)
+                .gap(6.0)
+                .role("button")
+                .label(format!("Open {}", game_name(&path)))
+                .focusable(true)
+                .press_on_return()
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut SapieApp| {
+                    s.selected_game = Some(path.clone());
+                    s.navigate(Page::Game);
+                })
+                .child(cover_element(s, record, tile_width, tile_width * 0.58))
+                .child(
+                    text(game_name(&path))
+                        .font(type_::BODY)
+                        .color(tokens::text_color())
+                        .max_lines(1),
+                )
+                .child(
+                    text(status)
+                        .font(type_::LABEL)
+                        .color(if ready {
+                            tokens::success()
+                        } else {
+                            tokens::muted()
+                        }),
+                ),
+        );
+    }
+
+    let mut rail = col()
+        .key(key)
+        .w_full()
+        .gap(9.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(text(title).font(type_::SECTION).color(tokens::text_color()))
+                        .child(text(subtitle).font(type_::LABEL).color(tokens::muted())),
+                )
+                .child(spacer())
+                .child(action_button(
+                    format!("{key}-view-all"),
+                    "View library  →",
+                    false,
+                    |s, _| s.navigate(Page::Library),
+                )),
+        );
+    if !cards.is_empty() {
+        rail = rail.child(row().w_full().gap(gap).children(cards));
+    }
+    rail
+}
+
+fn game_is_ready(record: &GameRecord) -> bool {
+    Path::new(&record.exe_path).is_file()
+        && record
+            .library
+            .as_deref()
+            .is_some_and(|value| Path::new(value).is_file())
+        && record.configured
 }
 
 fn library_view(s: &SapieApp, content_width: f32) -> El {
@@ -1508,11 +1908,11 @@ fn game_view(s: &SapieApp) -> El {
         .w_full()
         .gap(20.0)
         .padding(16.0)
-        .radius(6.0)
+        .radius(8.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
         .center_y()
-        .child(cover_element(s, &record, 180.0, 270.0))
+        .child(cover_element(s, &record, 320.0, 190.0))
         .child(hero_info);
 
     let cover_path = path.clone();
@@ -2756,6 +3156,39 @@ mod tests {
     }
 
     #[test]
+    fn home_shows_an_honest_empty_state_and_uses_real_saved_games() {
+        let mut empty = test_state();
+        empty.page = Page::Home;
+        let mut runtime = Runtime::new(
+            empty,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("home-empty-feature").is_some());
+        assert!(runtime.find("home-featured").is_none());
+
+        let mut populated = test_state();
+        populated.page = Page::Home;
+        let mut record = GameRecord::new("/games/quake/quake.exe");
+        record.appid = Some(220);
+        record.last_played = Some(1_800_000_000);
+        populated.state.games.insert(record.exe_path.clone(), record);
+        let mut runtime = Runtime::new(
+            populated,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("home-featured").is_some());
+        assert!(runtime.find("home-recent").is_some());
+        assert!(runtime.find("home-library").is_some());
+        assert!(runtime.find("home-featured-play").is_none());
+    }
+
+    #[test]
     fn selected_library_game_renders_the_inline_inspector_in_grid_and_list_modes() {
         for layout in [LibraryLayout::Grid, LibraryLayout::List] {
             let mut state = test_state();
@@ -2786,6 +3219,7 @@ mod tests {
     fn all_launcher_pages_render_without_server_data() {
         let pages = [
             Page::SignIn,
+            Page::Home,
             Page::Library,
             Page::Game,
             Page::AddGame,
@@ -2825,6 +3259,7 @@ mod tests {
     fn every_page_has_a_headless_snapshot_scene() {
         let scenes = [
             ("signed-out", scene_signed_out as fn(&mut SapieApp), Page::SignIn),
+            ("home-empty", scene_home_empty, Page::Home),
             ("library-empty", scene_library_empty, Page::Library),
             ("game-details", scene_game_details, Page::Game),
             ("add-game", scene_add_game, Page::AddGame),
