@@ -1855,12 +1855,13 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
         .radius(6.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
+        .child(text("⌕").font(type_::BODY).color(tokens::muted()))
         .child(
             text_input(&s.search, type_::BODY)
                 .key("library-search")
                 .label("Search library")
                 .single_line()
-                .placeholder("Search games", tokens::muted())
+                .placeholder("Search library...", tokens::muted())
                 .color(tokens::text_color())
                 .on_edit(|s: &mut SapieApp| &mut s.search),
         );
@@ -2001,14 +2002,15 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
     let installed = record.library.as_deref()
         .is_some_and(|value| Path::new(value).is_file());
     let ready = exists && installed && record.configured;
-    let cover_width = (width - 34.0).clamp(150.0, 184.0);
-    let cover_height = cover_width * 1.5;
+    let cover_width = (width - 24.0).clamp(170.0, 246.0);
+    let cover_height = (cover_width * 0.58).clamp(96.0, 140.0);
+
     let mut panel = col()
         .key("library-inspector")
         .w(width)
         .padding(12.0)
         .gap(9.0)
-        .radius(6.0)
+        .radius(8.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
         .child(
@@ -2021,20 +2023,23 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
                     s.selected_game = None;
                 })),
         )
-        .child(cover_element(s, &record, cover_width, cover_height))
+        .child(hero_element(s, &record, cover_width, cover_height))
         .child(
             text(display_game_name(s, &path))
                 .font(type_::BODY)
                 .color(tokens::text_color())
                 .wrap(),
         )
-        .child(body_mono(&path))
         .child(
             row()
                 .w_full()
                 .center_y()
                 .gap(6.0)
-                .child(text("●").font(type_::LABEL).color(if ready { tokens::success() } else { tokens::warning() }))
+                .child(text("●").font(type_::LABEL).color(if ready {
+                    tokens::success()
+                } else {
+                    tokens::warning()
+                }))
                 .child(body_muted(if ready {
                     "Ready to play"
                 } else if !exists {
@@ -2045,67 +2050,80 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
                     "Not configured"
                 })),
         )
-        .child(key_value(
-            "Steam App ID",
-            &record.appid.map(|id| id.to_string()).unwrap_or_else(|| "Not set".into()),
-            true,
-        ))
-        .child(body_muted(if record.last_played.is_some() {
-            "Previously launched"
-        } else {
-            "Not launched yet"
-        }));
+        .child(
+            row()
+                .gap(6.0)
+                .child(inspector_pill(&format!(
+                    "App ID {}",
+                    record.appid.map(|id| id.to_string()).unwrap_or_else(|| "—".into())
+                )))
+                .child(inspector_pill(if installed { "Installed" } else { "Not installed" })),
+        );
+
     if let Some(metadata) = s.metadata.get(&path) {
-        if let Some(description) = metadata
-            .short_description
-            .as_deref()
-            .or(metadata.description.as_deref())
-        {
-            let summary = description.chars().take(180).collect::<String>();
-            panel = panel.child(body_muted(summary));
+        if let Some(description) = metadata.short_description.as_deref().or(metadata.description.as_deref()) {
+            panel = panel.child(body_muted(description.chars().take(180).collect::<String>()));
         }
         if !metadata.developers.is_empty() {
-            panel = panel.child(body_muted(format!(
-                "Developed by {}",
-                metadata.developers.join(", ")
-            )));
+            panel = panel.child(body_muted(format!("Developer: {}", metadata.developers.join(", "))));
         }
     }
+
+    let mut actions = row().key("library-inspector-actions").w_full().center_y().gap(5.0);
     if ready {
         let play_path = path.clone();
-        panel = panel.child(action_button("library-inspector-play", "Play", true, move |s, _| {
+        actions = actions.child(action_button("library-inspector-play", "Play", true, move |s, _| {
             s.game_action(play_path.clone(), GameCommand::Play, "Launching game", Page::Library);
         }));
     } else {
-        panel = panel.child(body_muted(if !exists {
-            "Locate the executable again before launching."
-        } else if record.configured && !installed {
-            "Repair the SAPIE library before launching."
-        } else {
-            "Install SAPIE into this game before launching."
+        let configure_path = path.clone();
+        actions = actions.child(action_button("library-inspector-configure", "Configure", false, move |s, _| {
+            s.selected_game = Some(configure_path.clone());
+            s.load_selected_game_options();
+            s.navigate(Page::Game);
         }));
     }
-    let details_path = path.clone();
-    panel = panel.child(action_button("library-inspector-details", "Game details", false, move |s, _| {
-        s.navigate(Page::Game);
-        if s.selected_game.is_none() {
-            s.selected_game = Some(details_path.clone());
-        }
-    }));
-    let favorite_path = path.clone();
-    panel.child(action_button(
-        "library-inspector-favorite",
-        if record.favorite { "★  Favorited" } else { "☆  Favorite" },
-        false,
-        move |s, _| {
-            s.game_action(
-                favorite_path.clone(),
-                GameCommand::Favorite(!record.favorite),
-                "Updating favorite",
-                Page::Library,
-            );
-        },
-    ))
+    actions = actions
+        .child(action_button("library-inspector-folder", "Folder", false, |s, _| {
+            s.open_selected_folder();
+        }))
+        .child(action_button("library-inspector-details", "Details", false, move |s, _| {
+            s.selected_game = Some(path.clone());
+            s.load_selected_game_options();
+            s.navigate(Page::Game);
+        }))
+        .child(action_button(
+            "library-inspector-favorite",
+            if record.favorite { "★" } else { "☆" },
+            false,
+            {
+                let favorite_path = record.exe_path.clone();
+                let next = !record.favorite;
+                move |s, _| s.game_action(
+                    favorite_path.clone(),
+                    GameCommand::Favorite(next),
+                    "Updating favorite",
+                    Page::Library,
+                )
+            },
+        ))
+        .child(library_overflow_menu(
+            s,
+            &record.exe_path,
+            record.appid.is_some_and(|id| id > 0),
+        ));
+    panel.child(actions)
+}
+
+fn inspector_pill(label: &str) -> El {
+    row()
+        .h(23.0)
+        .px(8.0)
+        .center_y()
+        .radius(5.0)
+        .fill(tokens::panel_hover())
+        .border(1.0, tokens::border())
+        .child(text(label.to_owned()).font(type_::LABEL).color(tokens::secondary()))
 }
 
 fn library_filter_tab(
@@ -2217,44 +2235,86 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
 }
 
 fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
-    let mut list = col().key("library-list").w_full().gap(6.0);
+    let header = row()
+        .key("library-list-header")
+        .w_full()
+        .h(25.0)
+        .px(12.0)
+        .gap(12.0)
+        .center_y()
+        .child(text("GAME").font(type_::LABEL).color(tokens::muted()).grow(1.0))
+        .child(text("STATUS").font(type_::LABEL).color(tokens::muted()).w(112.0))
+        .child(text("APP ID").font(type_::LABEL).color(tokens::muted()).w(76.0))
+        .child(text("ACTIONS").font(type_::LABEL).color(tokens::muted()).w(204.0));
+
+    let mut list = col()
+        .key("library-list")
+        .w_full()
+        .gap(4.0)
+        .child(header);
+
     for record in games {
         let path = record.exe_path.clone();
-        let installed = record.library.as_deref().is_some_and(|value| Path::new(value).is_file());
-        let status = if installed { "Installed" } else if record.configured { "Needs repair" } else { "Not installed" };
-        let item = row()
-            .key(format!("library-list-{}", stable_key(&path)))
-            .w_full()
-            .h(if s.metadata_menu_open.as_deref() == Some(path.as_str()) { 86.0 } else { 66.0 })
-            .gap(12.0)
-            .padding(6.0)
-            .radius(5.0)
-            .fill(tokens::panel())
-            .hover_fill(tokens::panel_hover())
-            .child(cover_element(s, record, 36.0, 54.0))
-            .child(
-                col()
-                    .grow(1.0)
-                    .center_y()
-                    .gap(2.0)
-                    .child(text(display_game_name(s, &path)).font(type_::BODY).color(tokens::text_color()))
-                    .child(text(status).font(type_::LABEL).color(if installed { tokens::success() } else { tokens::muted() })),
-            )
-            .child(if record.favorite {
-                text("★").font(type_::BODY).color(tokens::accent())
-            } else {
-                text("").font(type_::BODY).color(tokens::muted())
-            })
+        let title = display_game_name(s, &path);
+        let installed = record.library.as_deref()
+            .is_some_and(|value| Path::new(value).is_file());
+        let ready = game_is_ready(record);
+        let status = if ready {
+            "Installed"
+        } else if record.configured && installed {
+            "Needs repair"
+        } else if installed {
+            "Installed"
+        } else {
+            "Not installed"
+        };
+
+        let row_path = path.clone();
+        let mut actions = row()
+            .key(format!("library-list-actions-{}", stable_key(&path)))
+            .w(204.0)
+            .gap(4.0)
+            .center_y();
+        if ready {
+            let play_path = path.clone();
+            actions = actions.child(action_button(
+                format!("library-list-play-{}", stable_key(&path)),
+                "Play",
+                true,
+                move |s, _| s.game_action(
+                    play_path.clone(),
+                    GameCommand::Play,
+                    "Launching game",
+                    Page::Library,
+                ),
+            ));
+        } else {
+            let configure_path = path.clone();
+            actions = actions.child(action_button(
+                format!("library-list-configure-{}", stable_key(&path)),
+                if Path::new(&path).is_file() { "Configure" } else { "Locate" },
+                false,
+                move |s, _| {
+                    s.selected_game = Some(configure_path.clone());
+                    s.load_selected_game_options();
+                    s.navigate(Page::Game);
+                },
+            ));
+        }
+        actions = actions
             .child(action_button(
-                format!("library-list-select-{}", stable_key(&path)),
-                "Select",
+                format!("library-list-favorite-{}", stable_key(&path)),
+                if record.favorite { "★" } else { "☆" },
                 false,
                 {
-                    let path = path.clone();
-                    move |s, _| {
-                        s.selected_game = Some(path.clone());
-                        s.metadata_menu_open = None;
-                    }
+                    let favorite_path = path.clone();
+                    let next = !record.favorite;
+                    move |s, _| s.game_action(
+                        favorite_path.clone(),
+                        GameCommand::Favorite(next),
+                        "Updating favorite",
+                        Page::Library,
+                    )
                 },
             ))
             .child(library_overflow_menu(
@@ -2262,6 +2322,56 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
                 &path,
                 record.appid.is_some_and(|id| id > 0),
             ));
+
+        let item = row()
+            .key(format!("library-list-{}", stable_key(&path)))
+            .role("button")
+            .label(format!("Open details for {title}"))
+            .focusable(true)
+            .press_on_return()
+            .cursor(Cursor::Pointer)
+            .w_full()
+            .h(62.0)
+            .gap(12.0)
+            .padding(6.0)
+            .radius(6.0)
+            .fill(tokens::panel())
+            .border(1.0, Color::WHITE.alpha(0.045))
+            .hover_fill(tokens::panel_hover())
+            .on_press(move |s: &mut SapieApp| {
+                s.selected_game = Some(row_path.clone());
+                s.load_selected_game_options();
+                s.navigate(Page::Game);
+            })
+            .child(cover_element(s, record, 34.0, 50.0))
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .center_y()
+                    .gap(2.0)
+                    .child(text(title).font(type_::BODY).color(tokens::text_color()).wrap())
+                    .child(text("Game details").font(type_::LABEL).color(tokens::muted())),
+            )
+            .child(
+                row()
+                    .w(112.0)
+                    .center_y()
+                    .gap(6.0)
+                    .child(text("●").font(type_::LABEL).color(if installed {
+                        tokens::success()
+                    } else {
+                        tokens::muted()
+                    }))
+                    .child(text(status).font(type_::LABEL).color(tokens::secondary())),
+            )
+            .child(
+                text(record.appid.map(|id| id.to_string()).unwrap_or_else(|| "—".into()))
+                    .font(type_::LABEL)
+                    .color(tokens::secondary())
+                    .w(76.0),
+            )
+            .child(actions);
         list = list.child(item);
     }
     list
@@ -3178,20 +3288,28 @@ fn activity_view(s: &SapieApp) -> El {
 }
 
 fn settings_view(s: &SapieApp) -> El {
-    let mut update_channel = row().gap(8.0)
+    let update_channel = row().gap(8.0)
         .child(action_button("update-stable", "Stable", s.update_channel == "stable", |s, _| {
             s.update_channel = "stable".into();
         }))
         .child(action_button("update-beta", "Beta", s.update_channel == "beta", |s, _| {
             s.update_channel = "beta".into();
         }));
-    update_channel = update_channel.child(body_muted(format!("Current channel: {}", s.update_channel)));
-    let motion = action_button(
-        "toggle-reduced-motion",
-        if s.reduced_motion { "Reduced motion: On" } else { "Reduced motion: Off" },
-        s.reduced_motion,
-        |s, _| s.reduced_motion = !s.reduced_motion,
-    );
+    let motion = row()
+        .key("settings-motion-row")
+        .w_full()
+        .h(48.0)
+        .center_y()
+        .gap(16.0)
+        .child(
+            col()
+                .grow(1.0)
+                .gap(2.0)
+                .child(body_text("Reduced motion"))
+                .child(body_muted("Reduce nonessential animated transitions in the launcher.")),
+        )
+        .child(reduced_motion_switch(s));
+
     let mut metadata_controls = vec![body_muted(
         "Game metadata and artwork stay cached until you explicitly request a refresh.",
     )];
@@ -3205,16 +3323,23 @@ fn settings_view(s: &SapieApp) -> El {
     } else if s.state.games.values().any(|game| game.appid.is_some_and(|id| id > 0)) {
         metadata_controls.push(action_button(
             "settings-recache-metadata",
-            if s.metadata_refreshing { "Queue force recache" } else { "Force recache all game metadata" },
+            if s.metadata_refreshing { "Queue force recache" } else { "Refresh metadata" },
             false,
             |s, _| s.force_recache_metadata(None),
         ));
     } else {
         metadata_controls.push(body_muted(
-            "Add a game with a valid Steam App ID to enable metadata recaching.",
+            "Add a game with a valid Steam App ID to enable metadata refreshing.",
         ));
     }
-    col()
+
+    let saved_channel = s.state.preferences.get("update_channel")
+        .map(String::as_str).unwrap_or("stable");
+    let saved_motion = s.state.preferences.get("reduced_motion")
+        .is_some_and(|value| value == "true");
+    let settings_dirty = s.update_channel != saved_channel || s.reduced_motion != saved_motion;
+
+    let mut page = col()
         .key("settings-page")
         .w_full()
         .gap(12.0)
@@ -3233,38 +3358,21 @@ fn settings_view(s: &SapieApp) -> El {
                     &s.state.steam_id.map(|id| id.to_string()).unwrap_or_else(|| "Not available".into()),
                     true,
                 ),
-                action_button("settings-sign-out", "Sign out and revoke token", false, |s, _| {
-                    if s.preview_mode {
-                        s.notice = Some("Sign-out is disabled in the isolated UI preview.".to_owned());
-                        return;
-                    }
-                    s.begin_work("Signing out", move || {
-                        let (state, message) = service::sign_out()?;
-                        Ok(WorkResult::State {
-                            state,
-                            message,
-                            page: Some(Page::SignIn),
-                        })
-                    });
+                destructive_button("settings-sign-out", "Sign out and revoke token", |s, _| {
+                    perform_sign_out(s);
                 }),
             ],
         ))
-        .child(card(
-            "settings-metadata",
-            "Game metadata",
-            metadata_controls,
-        ))
+        .child(card("settings-metadata", "Game metadata", metadata_controls))
         .child(card(
             "settings-updates",
             "Updates",
             vec![
                 body_muted("Choose which release channel to check."),
                 update_channel,
-                action_button("settings-check-updates", "Check for updates", true, |s, _| {
+                action_button("settings-check-updates", "Check for updates", false, |s, _| {
                     if s.preview_mode {
-                        s.notice = Some(
-                            "Update checks are disabled in the isolated UI preview.".to_owned(),
-                        );
+                        s.notice = Some("Update checks are disabled in the isolated UI preview.".to_owned());
                         return;
                     }
                     let channel = s.update_channel.clone();
@@ -3280,31 +3388,7 @@ fn settings_view(s: &SapieApp) -> El {
             "Appearance",
             vec![
                 motion,
-                body_muted("Reduces animated transitions in the launcher. Decorative looping motion is not used."),
-                action_button("settings-save", "Save settings", true, |s, _| {
-                    let channel = s.update_channel.clone();
-                    let reduced_motion = s.reduced_motion;
-                    if s.preview_mode {
-                        s.state.preferences.insert("update_channel".to_owned(), channel);
-                        s.state.preferences.insert(
-                            "reduced_motion".to_owned(),
-                            reduced_motion.to_string(),
-                        );
-                        s.notice = Some(
-                            "Preview preferences saved in memory only; no user profile was modified."
-                                .to_owned(),
-                        );
-                        return;
-                    }
-                    s.begin_work("Saving settings", move || {
-                        let state = service::save_preferences(&channel, reduced_motion)?;
-                        Ok(WorkResult::State {
-                            state,
-                            message: "Settings saved.".into(),
-                            page: Some(Page::Settings),
-                        })
-                    });
-                }),
+                body_muted("Changes are saved only when you use Save settings below."),
             ],
         ))
         .child(card(
@@ -3325,7 +3409,27 @@ fn settings_view(s: &SapieApp) -> El {
                     s.navigate(Page::Logs);
                 }),
             ],
-        ))
+        ));
+
+    if settings_dirty {
+        page = page.child(
+            row()
+                .key("settings-save-bar")
+                .w_full()
+                .h(54.0)
+                .px(12.0)
+                .center_y()
+                .radius(7.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border())
+                .child(body_muted("You have unsaved settings changes."))
+                .child(spacer())
+                .child(action_button("settings-save", "Save settings", true, |s, _| {
+                    save_settings(s);
+                })),
+        );
+    }
+    page
 }
 
 fn about_view(s: &SapieApp) -> El {
@@ -3653,7 +3757,7 @@ fn action_button(
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .h(32.0)
+        .h(35.0)
         .px(12.0)
         .center()
         .radius(6.0)
@@ -3678,6 +3782,104 @@ fn action_button(
                 .font(type_::LABEL)
                 .color(if primary { tokens::bg() } else { tokens::text_color() }),
         )
+}
+
+fn reduced_motion_switch(s: &SapieApp) -> El {
+    let enabled = s.reduced_motion;
+    let knob = el().size(16.0, 16.0).radius(8.0).fill(Color::WHITE);
+    let children = if enabled {
+        vec![spacer(), knob]
+    } else {
+        vec![knob, spacer()]
+    };
+    row()
+        .key("toggle-reduced-motion")
+        .role("switch")
+        .label("Reduced motion")
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .w(42.0)
+        .h(24.0)
+        .px(3.0)
+        .center_y()
+        .gap(0.0)
+        .radius(12.0)
+        .fill(if enabled { tokens::accent() } else { tokens::elevated() })
+        .border(1.0, tokens::border())
+        .on_press(|s: &mut SapieApp| s.reduced_motion = !s.reduced_motion)
+        .children(children)
+}
+
+fn destructive_button(
+    key: impl Into<String>,
+    label: impl Into<String>,
+    on_press: impl Fn(&mut SapieApp, &mut Tx) + 'static,
+) -> El {
+    let key = key.into();
+    let label = label.into();
+    row()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(35.0)
+        .px(12.0)
+        .center()
+        .radius(6.0)
+        .fill(Color::TRANSPARENT)
+        .border(1.0, tokens::danger())
+        .hover_fill(tokens::danger().alpha(0.10))
+        .press_fill(tokens::danger().alpha(0.16))
+        .on_press(on_press)
+        .child(text(label).font(type_::LABEL).color(tokens::danger()))
+}
+
+fn clean_game_description(description: &str) -> String {
+    let mut value = description.trim().to_owned();
+    for prefix in ["About the Game", "ABOUT THE GAME", "Edition Comparison", "Edition Comparison:"] {
+        if value.starts_with(prefix) {
+            value = value[prefix.len()..].trim_start_matches([' ', ':', '-', '\\n']).to_owned();
+        }
+    }
+    let mut plain = String::with_capacity(value.len());
+    let mut inside_tag = false;
+    for character in value.chars() {
+        match character {
+            '<' => inside_tag = true,
+            '>' => inside_tag = false,
+            _ if !inside_tag => plain.push(character),
+            _ => {}
+        }
+    }
+    plain = plain
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">");
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn save_settings(s: &mut SapieApp) {
+    let channel = s.update_channel.clone();
+    let reduced_motion = s.reduced_motion;
+    if s.preview_mode {
+        s.state.preferences.insert("update_channel".to_owned(), channel);
+        s.state.preferences.insert("reduced_motion".to_owned(), reduced_motion.to_string());
+        s.notice = Some("Preview preferences saved in memory only; no user profile was modified.".to_owned());
+        return;
+    }
+    s.begin_work("Saving settings", move || {
+        let state = service::save_preferences(&channel, reduced_motion)?;
+        Ok(WorkResult::State {
+            state,
+            message: "Settings saved.".into(),
+            page: Some(Page::Settings),
+        })
+    });
 }
 
 fn card(key: impl Into<String>, title: impl Into<String>, children: Vec<El>) -> El {
