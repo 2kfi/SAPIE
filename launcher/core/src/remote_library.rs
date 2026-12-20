@@ -1194,6 +1194,7 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
 }
 
 fn installation_output_paths(archive_path: &Path, install: &InstallDefinition) -> Result<Vec<PathBuf>> {
+    let archive_path = safe_relative(&archive_path.to_string_lossy())?;
     match install.method.as_str() {
         "extract" => {
             let destination = install.destination.as_ref().ok_or_else(|| invalid("Extract installation is missing its destination."))?;
