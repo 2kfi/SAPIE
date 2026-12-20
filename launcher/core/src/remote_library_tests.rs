@@ -385,6 +385,37 @@ fn download_selection_includes_only_requested_artifacts_and_prerequisites() {
 }
 
 #[test]
+fn metadata_rejects_invalid_download_dependency_statuses_and_cycles() {
+    let base = base_artifact("base", true, empty_dependency());
+    let mut invalid_status = base_artifact("addon", false, empty_dependency());
+    invalid_status.download.depends_on = vec![DownloadDependency {
+        artifact_id: "base".into(),
+        status: "installed".into(),
+    }];
+    let metadata = metadata_with_required(
+        vec![base.clone(), invalid_status],
+        vec!["base".into()],
+    );
+    assert!(validate_metadata(&metadata, "123456").is_err());
+
+    let mut cyclic_base = base_artifact("base", true, empty_dependency());
+    let mut cyclic_addon = base_artifact("addon", false, empty_dependency());
+    cyclic_base.download.depends_on = vec![DownloadDependency {
+        artifact_id: "addon".into(),
+        status: "verified".into(),
+    }];
+    cyclic_addon.download.depends_on = vec![DownloadDependency {
+        artifact_id: "base".into(),
+        status: "verified".into(),
+    }];
+    let cyclic = metadata_with_required(
+        vec![cyclic_base, cyclic_addon],
+        vec!["base".into()],
+    );
+    assert!(validate_metadata(&cyclic, "123456").is_err());
+}
+
+#[test]
 fn artifact_progress_preserves_live_download_state_and_byte_counts() {
     let temp = std::env::temp_dir().join(format!("sapie-progress-{}", unique_stamp()));
     let mut state = PersistedRemoteState {
