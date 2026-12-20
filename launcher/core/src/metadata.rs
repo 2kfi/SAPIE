@@ -206,7 +206,7 @@ pub struct ProviderError {
 #[derive(Clone, Debug)]
 pub enum ProviderResponse {
     Modified {
-        metadata: GameMetadata,
+        metadata: Box<GameMetadata>,
         etag: Option<String>,
         last_modified: Option<String>,
     },
@@ -498,7 +498,7 @@ impl MetadataProvider for SteamStorefrontProvider {
                         retry_after: None,
                     })?;
                 Ok(ProviderResponse::Modified {
-                    metadata,
+                    metadata: Box::new(metadata),
                     etag,
                     last_modified,
                 })
@@ -565,7 +565,7 @@ impl MetadataProvider for WikidataProvider {
             } => {
                 let metadata = parse_wikidata_response(app_id, &value);
                 Ok(ProviderResponse::Modified {
-                    metadata,
+                    metadata: Box::new(metadata),
                     etag,
                     last_modified,
                 })
@@ -659,7 +659,7 @@ fn refresh_with_providers(
                 source.last_validation = Some(now);
                 let updated = CacheEntry {
                     app_id,
-                    metadata,
+                    metadata: *metadata,
                     source,
                     etag,
                     last_modified,
@@ -1524,11 +1524,11 @@ mod tests {
         let provider = FixtureProvider {
             id: "steam",
             response: Ok(ProviderResponse::Modified {
-                metadata: GameMetadata {
+                metadata: Box::new(GameMetadata {
                     app_id: 88,
                     title: Some("Refreshed title".to_owned()),
                     ..Default::default()
-                },
+                }),
                 etag: Some("\"new-etag\"".to_owned()),
                 last_modified: None,
             }),
@@ -1573,11 +1573,11 @@ mod tests {
         let supplemental = FixtureProvider {
             id: "wikidata",
             response: Ok(ProviderResponse::Modified {
-                metadata: GameMetadata {
+                metadata: Box::new(GameMetadata {
                     app_id: 91,
                     short_description: Some("Verified supplemental description".to_owned()),
                     ..Default::default()
-                },
+                }),
                 etag: None,
                 last_modified: None,
             }),
