@@ -54,7 +54,9 @@ The server accepts schema version 1 only.
 
 The server verifies that each requested referenced file is a regular file, rejects symlinks and unsafe relative paths, and checks the on-disk file size against its declared size. It does not recompute archive or artwork SHA-256 values while serving them. The launcher must verify downloaded bytes against the manifest before accepting an asset or installing an artifact.
 
-The server hides unlisted games and files not referenced by the catalog or that game's manifest. Missing files, malformed metadata or a size mismatch produce `503 Service Unavailable`; an unknown game or an unreferenced path produces `404 Not Found`. A missing catalog also produces `503`.
+The server hides unlisted games and files not referenced by the catalog or that game's manifest. A request for a missing referenced file, malformed metadata or a size mismatch produces `503 Service Unavailable`; an unknown game or an unreferenced path produces `404 Not Found`. A missing catalog also produces `503`.
+
+This is a serving boundary, not an installer or scheduler. The server does not evaluate download or installation dependency conditions, inspect archive contents, compare write manifests for path conflicts, or extract files. `SAPIE-package` is responsible for authoring and validating packages; the launcher is responsible for dependency scheduling, archive verification and safe installation.
 
 ## Operator setup
 
