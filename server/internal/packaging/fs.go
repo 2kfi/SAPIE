@@ -121,8 +121,6 @@ func importSource(source, destination string) error {
 			return importTAR(source, destination, true)
 		}
 		return fmt.Errorf("unsupported .gz source; use a .tar.gz archive")
-	case ".exe", ".msi", ".7z", ".rar", ".iso":
-		return fmt.Errorf("source format %s is not parsed by SAPIE-package; extract it with the vendor's installer/tool first, then import the resulting directory", extension)
 	default:
 		return fmt.Errorf("unsupported source file %s; supported formats are directories, ZIP, TAR and TAR.GZ", source)
 	}
