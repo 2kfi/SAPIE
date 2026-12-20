@@ -758,9 +758,14 @@ pub fn spec() -> AppSpec<SapieApp> {
             ("library-selected", scene_library_selected),
             ("library-list", scene_library_list),
             ("game-details", scene_game_details),
+            ("game-details-stardew-valley", scene_game_details_stardew_valley),
+            ("game-details-call-of-duty-1", scene_game_details_call_of_duty_1),
+            ("game-details-just-cause-2", scene_game_details_just_cause_2),
             ("game-details-far-cry-6", scene_game_details_far_cry_6),
             ("game-details-bread-fred", scene_game_details_bread_fred),
             ("game-details-hypnospace", scene_game_details_hypnospace),
+            ("game-details-jazzpunk", scene_game_details_jazzpunk),
+            ("game-details-cruelty-squad", scene_game_details_cruelty_squad),
             ("add-game", scene_add_game),
             ("friends", scene_friends),
             ("requests", scene_requests),
@@ -776,7 +781,7 @@ pub fn spec() -> AppSpec<SapieApp> {
 }
 
 const PREVIEW_NOTICE: &str =
-    "Preview data only. Friend actions are simulated locally; public game metadata is fetched separately.";
+    "Isolated test profile. Game metadata is fetched live; friend and lobby actions update a local API-shaped test backend.";
 
 fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     s.error = None;
@@ -901,6 +906,21 @@ fn scene_game_details(s: &mut SapieApp) {
     select_preview_game(s, 42680);
 }
 
+fn scene_game_details_stardew_valley(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 413150);
+}
+
+fn scene_game_details_call_of_duty_1(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 2620);
+}
+
+fn scene_game_details_just_cause_2(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 8190);
+}
+
 fn scene_game_details_far_cry_6(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::Game, true);
     select_preview_game(s, 2_369_390);
@@ -914,6 +934,16 @@ fn scene_game_details_bread_fred(s: &mut SapieApp) {
 fn scene_game_details_hypnospace(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::Game, true);
     select_preview_game(s, 844_590);
+}
+
+fn scene_game_details_jazzpunk(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 250_260);
+}
+
+fn scene_game_details_cruelty_squad(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 1_388_770);
 }
 
 fn scene_add_game(s: &mut SapieApp) {
@@ -3678,6 +3708,20 @@ mod tests {
         }
     }
 
+    fn click_preview_control(runtime: &mut Runtime<SapieApp>, key: &str) {
+        let rect = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("preview control {key:?} is not rendered"))
+            .rect;
+        let x = rect[0] + rect[2] * 0.5;
+        let y = rect[1] + rect[3] * 0.5;
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        runtime.frame(1.0 / 60.0);
+    }
+
     #[test]
     fn preview_social_actions_update_the_visible_server_shaped_state_locally() {
         let mut state = test_state();
@@ -3770,6 +3814,124 @@ mod tests {
         );
         runtime.frame(0.0);
         assert!(runtime.find(&format!("lobby-join-{lobby_id}")).is_some());
+    }
+
+    #[test]
+    fn populated_preview_uses_requested_titles_and_mixed_install_states() {
+        let mut state = test_state();
+        scene_library(&mut state);
+        assert_eq!(state.state.games.len(), preview::PREVIEW_GAMES.len());
+        for app_id in [
+            42680, 413150, 2620, 8190, 2_369_390, 1_607_680, 844_590, 250_260, 1_388_770,
+        ] {
+            assert!(
+                state.state.games.values().any(|record| record.appid == Some(app_id)),
+                "preview library is missing AppID {app_id}"
+            );
+        }
+        assert!(state.state.games.values().any(|record| record.configured));
+        assert!(state.state.games.values().any(|record| !record.configured));
+    }
+
+    #[test]
+    fn preview_friend_controls_execute_actions_through_pointer_input() {
+        let mut state = test_state();
+        scene_friends(&mut state);
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+
+        runtime.update(|state, _| state.friend_name.replace_text("Taylor"));
+        click_preview_control(&mut runtime, "friend-send-request");
+        runtime.update(|state, _| {
+            assert_eq!(state.preview_social["outgoing"].as_array().unwrap().len(), 1);
+            assert_eq!(state.preview_social["outgoing"][0]["persona_name"], "Taylor");
+        });
+
+        let loqman = stable_key("preview-loqman");
+        click_preview_control(&mut runtime, &format!("friend-invite-{loqman}"));
+        runtime.update(|state, _| {
+            assert_eq!(state.preview_social["invites"].as_array().unwrap().len(), 1);
+            assert_eq!(state.preview_social["invites"][0]["sent_by"], "2kfi");
+        });
+
+        click_preview_control(&mut runtime, &format!("friend-block-{loqman}"));
+        runtime.update(|state, _| {
+            assert!(
+                !state.preview_social["friends"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|friend| friend["steam_id"] == "preview-loqman")
+            );
+            assert!(
+                state.preview_social["blocked"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|friend| friend["steam_id"] == "preview-loqman")
+            );
+        });
+
+        let james = stable_key("preview-james");
+        click_preview_control(&mut runtime, &format!("friend-remove-{james}"));
+        runtime.update(|state, _| {
+            assert!(state.preview_social["friends"].as_array().unwrap().is_empty());
+            assert_eq!(state.preview_social["blocked"].as_array().unwrap().len(), 2);
+        });
+    }
+
+    #[test]
+    fn preview_request_and_lobby_controls_execute_state_transitions() {
+        let mut requests = test_state();
+        scene_requests(&mut requests);
+        let request_id = stable_key("preview-request-sami");
+        let mut runtime = Runtime::new(
+            requests,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        click_preview_control(&mut runtime, &format!("request-accept-{request_id}"));
+        runtime.update(|state, _| {
+            assert!(state.preview_social["incoming"].as_array().unwrap().is_empty());
+            assert!(state.preview_social["friends"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|friend| friend["persona_name"] == "Sami"));
+        });
+
+        let mut lobbies = test_state();
+        scene_lobbies(&mut lobbies);
+        let lobby_id = stable_key("preview-lobby-bread-and-fred");
+        let mut runtime = Runtime::new(
+            lobbies,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        click_preview_control(&mut runtime, &format!("lobby-join-{lobby_id}"));
+        runtime.update(|state, _| {
+            assert_eq!(state.preview_social["lobbies"][0]["joinable"], false);
+            assert_eq!(state.preview_social["lobbies"][0]["members"].as_array().unwrap().len(), 2);
+            assert_eq!(state.preview_social["lobbies"][0]["members"][1]["persona_name"], "2kfi");
+        });
     }
 
     #[test]
