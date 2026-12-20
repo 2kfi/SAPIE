@@ -1084,23 +1084,52 @@ fn fetch_bytes(server: &str, relative: &str, maximum: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+fn download_dependency_closure(
+    metadata: &GameMetadata,
+    requested_ids: &[String],
+) -> Result<HashSet<String>> {
+    let artifacts = metadata.installation.artifacts.iter()
+        .map(|artifact| (artifact.id.as_str(), artifact))
+        .collect::<HashMap<_, _>>();
+    let mut selected = HashSet::new();
+    let mut pending = VecDeque::new();
+    for id in requested_ids {
+        if !artifacts.contains_key(id.as_str()) {
+            return Err(invalid(format!("Requested artifact {id} is not present in game metadata.")));
+        }
+        pending.push_back(id.clone());
+    }
+    while let Some(id) = pending.pop_front() {
+        if !selected.insert(id.clone()) {
+            continue;
+        }
+        let artifact = artifacts.get(id.as_str())
+            .ok_or_else(|| invalid(format!("Download dependency {id} is not present in game metadata.")))?;
+        for dependency in &artifact.download.depends_on {
+            if !artifacts.contains_key(dependency.as_str()) {
+                return Err(invalid(format!("Artifact {} depends on missing download artifact {dependency}.", artifact.id)));
+            }
+            pending.push_back(dependency.clone());
+        }
+    }
+    Ok(selected)
+}
+
 fn download_artifacts(
     server: &str,
     metadata: &GameMetadata,
     data_dir: &Path,
     state: &mut PersistedRemoteState,
+    requested_ids: &[String],
 ) -> Result<()> {
+    let selected = download_dependency_closure(metadata, requested_ids)?;
     let mut remaining = metadata
         .installation
         .artifacts
         .iter()
-        .filter(|artifact| {
-            state
-                .games
-                .get(&metadata.game_id)
-                .and_then(|game| game.artifacts.get(&artifact.id))
-                .is_none_or(|record| record.download != DownloadState::Verified)
-        })
+        .filter(|artifact| selected.contains(&artifact.id))
+        // download_one rechecks existing bytes before deciding to use them. Including
+        // already-verified artifacts here also recovers missing/corrupt local files.
         .cloned()
         .collect::<VecDeque<_>>();
     while !remaining.is_empty() {
@@ -1113,6 +1142,7 @@ fn download_artifacts(
                         .get(&metadata.game_id)
                         .and_then(|game| game.artifacts.get(dependency))
                         .is_some_and(|record| record.download == DownloadState::Verified)
+                        || !selected.contains(dependency)
                 })
             })
             .cloned()
@@ -1381,7 +1411,7 @@ pub fn install_game(
     let metadata = fetch_game_metadata(server, game_id, data_dir)?;
     validate_metadata(&metadata, game_id)?;
     let mut state = load_state(data_dir)?;
-    download_artifacts(server, &metadata, data_dir, &mut state)?;
+    download_artifacts(server, &metadata, data_dir, &mut state, &metadata.installation.required_artifacts)?;
     fs::create_dir_all(install_root)
         .map_err(|error| io_error("Could not create game installation directory", error))?;
     let install_root = install_root
@@ -1469,14 +1499,8 @@ pub fn install_optional_artifact(
             .or_default()
             .install_root = Some(install_root.to_string_lossy().into_owned());
     }
-    if state
-        .games
-        .get(game_id)
-        .and_then(|game| game.artifacts.get(artifact_id))
-        .is_none_or(|record| record.download != DownloadState::Verified)
-    {
-        download_artifacts(server, &metadata, data_dir, &mut state)?;
-    }
+    let requested = vec![artifact_id.to_owned()];
+    download_artifacts(server, &metadata, data_dir, &mut state, &requested)?;
     if !evaluate_dependency(&artifact.install.depends_on, game_id, &metadata, &state) {
         return Err(invalid(format!(
             "Artifact {artifact_id} is waiting for installation dependencies."
