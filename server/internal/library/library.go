@@ -541,11 +541,36 @@ func validateRelativePath(value string) error {
 		return errors.New("path is not clean")
 	}
 	for _, segment := range strings.Split(value, "/") {
-		if segment == "" || segment == "." || segment == ".." {
+		if segment == "" || segment == "." || segment == ".." || !validPortableSegment(segment) {
 			return errors.New("path contains an unsafe segment")
 		}
 	}
 	return nil
+}
+
+func validPortableSegment(segment string) bool {
+	if segment == "" || strings.HasSuffix(segment, ".") || strings.HasSuffix(segment, " ") {
+		return false
+	}
+	for _, char := range segment {
+		if char < 0x20 || strings.ContainsRune(`<>:"|?*`, char) {
+			return false
+		}
+	}
+	base := strings.ToUpper(strings.TrimRight(strings.SplitN(segment, ".", 2)[0], " ."))
+	switch base {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$", "COM¹", "COM²", "COM³", "LPT¹", "LPT²", "LPT³":
+		return false
+	}
+	for _, prefix := range []string{"COM", "LPT"} {
+		if strings.HasPrefix(base, prefix) && len(base) == len(prefix)+1 {
+			digit := base[len(prefix)]
+			if digit >= '1' && digit <= '9' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func sixDigitID(value string) bool {
