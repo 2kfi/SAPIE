@@ -15,8 +15,6 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
 
-const SIDEBAR_WIDTH: f32 = 176.0;
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum LibraryFilter {
     #[default]
@@ -65,24 +63,6 @@ enum Page {
 }
 
 impl Page {
-    fn title(self) -> &'static str {
-        match self {
-            Self::SignIn => "Sign in",
-            Self::Home => "Home",
-            Self::Library => "Library",
-            Self::Game => "Game details",
-            Self::AddGame => "Add a game",
-            Self::Friends => "Friends",
-            Self::Requests => "Friend requests",
-            Self::Blocked => "Blocked accounts",
-            Self::Lobbies => "Lobbies",
-            Self::Activity => "Activity",
-            Self::Settings => "Settings",
-            Self::About => "About SAPIE",
-            Self::Logs => "Launcher log",
-        }
-    }
-
     fn key(self) -> &'static str {
         match self {
             Self::SignIn => "sign-in",
@@ -2810,6 +2790,97 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
         }
     }
 
+    let cover_path = path.clone();
+    let choose_cover = action_button(
+        "game-change-cover",
+        if record.cover_path.is_some() { "Change cover" } else { "Set custom cover" },
+        false,
+        move |s, _| {
+            if let Some(file) = rfd::FileDialog::new()
+                .set_title("Choose local game cover")
+                .add_filter("Cover images", &["png", "jpg", "jpeg", "webp", "bmp", "gif"])
+                .pick_file()
+            {
+                s.set_game_cover(cover_path.clone(), Some(file.to_string_lossy().into_owned()));
+            }
+        },
+    );
+    let mut cover_controls = row().key("game-cover-controls").w_full().gap(7.0);
+    cover_controls = cover_controls.child(choose_cover);
+    if record.cover_path.is_some() {
+        let clear_path = path.clone();
+        cover_controls = cover_controls.child(action_button(
+            "game-remove-cover",
+            "Use AppID monogram",
+            false,
+            move |s, _| s.set_game_cover(clear_path.clone(), None),
+        ));
+    }
+    main = main.child(card(
+        "game-cover-artwork",
+        "Cover artwork",
+        vec![
+            body_muted("Choose a local image for the Library cover. The original image remains in place."),
+            cover_controls,
+        ],
+    ));
+
+    let args = el()
+        .key("game-arguments-field")
+        .w_full()
+        .h(108.0)
+        .padding(9.0)
+        .radius(6.0)
+        .fill(tokens::bg())
+        .border(1.0, tokens::border())
+        .child(
+            text_input(&s.game_arguments, type_::BODY)
+                .key("game-arguments")
+                .label("Launch arguments, one per line")
+                .min_h(84.0)
+                .return_inserts_newline(true)
+                .color(tokens::text_color())
+                .placeholder("One argument per line", tokens::muted())
+                .on_edit(|s: &mut SapieApp| &mut s.game_arguments),
+        );
+    let preload = input_container(
+        "game-preload-field",
+        text_input(&s.game_preload, type_::BODY)
+            .key("game-preload")
+            .label("Linux LD_PRELOAD override")
+            .single_line()
+            .color(tokens::text_color())
+            .placeholder("Leave empty for the default", tokens::muted())
+            .on_edit(|s: &mut SapieApp| &mut s.game_preload),
+    );
+    let options_path = path.clone();
+    main = main.child(card(
+        "game-launch-options",
+        "Launch options",
+        vec![
+            field_label("One argument per line"),
+            args,
+            field_label("Linux LD_PRELOAD override"),
+            preload,
+            action_button("game-save-options", "Save launch options", true, move |s, _| {
+                let arguments = s.game_arguments.text.lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                s.game_action(
+                    options_path.clone(),
+                    GameCommand::SaveOptions {
+                        arguments,
+                        preload: Some(s.game_preload.text.clone()),
+                    },
+                    "Saving launch options",
+                    Page::Game,
+                );
+            }),
+        ],
+    ));
+
     let columns = row()
         .key("game-details-columns")
         .w_full()
@@ -4138,12 +4209,6 @@ fn body_text(value: impl Into<String>) -> El {
 
 fn body_muted(value: impl Into<String>) -> El {
     text(value.into())
-        .font(type_::LABEL)
-        .color(tokens::secondary())
-}
-
-fn body_mono(value: &str) -> El {
-    text(value.to_owned())
         .font(type_::LABEL)
         .color(tokens::secondary())
 }
