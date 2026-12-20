@@ -4347,9 +4347,14 @@ mod tests {
             ("library-selected", scene_library_selected, Page::Library),
             ("library-list", scene_library_list, Page::Library),
             ("game-details", scene_game_details, Page::Game),
+            ("game-details-stardew-valley", scene_game_details_stardew_valley, Page::Game),
+            ("game-details-call-of-duty-1", scene_game_details_call_of_duty_1, Page::Game),
+            ("game-details-just-cause-2", scene_game_details_just_cause_2, Page::Game),
             ("game-details-far-cry-6", scene_game_details_far_cry_6, Page::Game),
             ("game-details-bread-fred", scene_game_details_bread_fred, Page::Game),
             ("game-details-hypnospace", scene_game_details_hypnospace, Page::Game),
+            ("game-details-jazzpunk", scene_game_details_jazzpunk, Page::Game),
+            ("game-details-cruelty-squad", scene_game_details_cruelty_squad, Page::Game),
             ("add-game", scene_add_game, Page::AddGame),
             ("friends", scene_friends, Page::Friends),
             ("requests", scene_requests, Page::Requests),
@@ -4376,15 +4381,20 @@ mod tests {
                     | "library-selected"
                     | "library-list"
                     | "game-details"
+                    | "game-details-stardew-valley"
+                    | "game-details-call-of-duty-1"
+                    | "game-details-just-cause-2"
                     | "game-details-far-cry-6"
                     | "game-details-bread-fred"
                     | "game-details-hypnospace"
+                    | "game-details-jazzpunk"
+                    | "game-details-cruelty-squad"
                     | "friends"
                     | "requests"
                     | "blocked"
                     | "lobbies"
             ) {
-                assert_eq!(state.state.games.len(), 7, "{name} scene contains the preview game library");
+                assert_eq!(state.state.games.len(), 9, "{name} scene contains the preview game library");
             }
             if expected_page == Page::Friends {
                 assert!(state.social.is_some(), "friends scene contains server-shaped friend data");
