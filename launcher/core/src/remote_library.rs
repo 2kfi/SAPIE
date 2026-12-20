@@ -268,6 +268,8 @@ struct InstallJournal {
     artifact_id: String,
     install_root: String,
     staging_root: String,
+    #[serde(default)]
+    committed: bool,
     files: Vec<JournalFile>,
 }
 
@@ -1079,6 +1081,12 @@ fn install_artifact(
     if artifact.archive.format != "tar.gz" {
         return Err(invalid(format!("Artifact {} uses an unsupported archive format.", artifact.id)));
     }
+    if artifact_state_mut(state, game_id, &artifact.id).install == InstallState::Installed {
+        return Ok(());
+    }
+    artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Ready;
+    save_state(data_dir, state)?;
+
     let manifest_path = format!("{game_id}/{}", artifact.install.write_manifest);
     let manifest_cache = remote_root(data_dir).join("manifests").join(game_id).join(format!("{}.json", artifact.id));
     let manifest_etag = manifest_cache.with_extension("etag");
@@ -1091,25 +1099,67 @@ fn install_artifact(
     if size != artifact.archive.size_bytes || !hash.eq_ignore_ascii_case(&artifact.archive.sha256) {
         return Err(invalid(format!("Artifact {} changed after download verification.", artifact.id)));
     }
-    let staged = extract_archive(&archive, &manifest, artifact, install_root, data_dir)?;
-    let commit_result = commit_staged_files(&staged, &manifest, artifact, game_id, data_dir, install_root);
-    match commit_result {
-        Ok(receipt) => {
+
+    artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Installing;
+    artifact_state_mut(state, game_id, &artifact.id).download = DownloadState::Verified;
+    save_state(data_dir, state)?;
+
+    let staged = match extract_archive(&archive, &manifest, artifact, install_root, data_dir) {
+        Ok(staged) => staged,
+        Err(error) => {
+            artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
+            let _ = save_state(data_dir, state);
+            return Err(error);
+        }
+    };
+
+    match commit_staged_files(&staged, &manifest, artifact, game_id, data_dir, install_root) {
+        Ok((receipt, journal_path)) => {
+            let receipt_path = receipts_dir(data_dir, game_id).join(format!("{}.json", artifact.id));
             let receipt_bytes = serde_json::to_vec_pretty(&receipt).map_err(|error| invalid(error.to_string()))?;
-            atomic_write(&receipts_dir(data_dir, game_id).join(format!("{}.json", artifact.id)), &receipt_bytes)?;
+            if let Err(error) = atomic_write(&receipt_path, &receipt_bytes) {
+                let _ = recover_install_journals(data_dir, state);
+                artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
+                let _ = save_state(data_dir, state);
+                return Err(error);
+            }
+
+            let mut journal: InstallJournal = read_json(&journal_path, MAX_METADATA_BYTES)?;
+            journal.committed = true;
+            let journal_bytes = serde_json::to_vec_pretty(&journal).map_err(|error| invalid(error.to_string()))?;
+            if let Err(error) = atomic_write(&journal_path, &journal_bytes) {
+                let _ = recover_install_journals(data_dir, state);
+                let _ = fs::remove_file(&receipt_path);
+                artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
+                let _ = save_state(data_dir, state);
+                return Err(error);
+            }
+
             let record = artifact_state_mut(state, game_id, &artifact.id);
             record.download = DownloadState::Verified;
             record.install = InstallState::Installed;
             record.verified_size_bytes = Some(size);
             record.verified_sha256 = Some(hash);
-            save_state(data_dir, state)?;
+            if let Err(error) = save_state(data_dir, state) {
+                // Startup recovery observes the committed journal and receipt, then
+                // repairs the durable state without rolling back installed files.
+                return Err(error);
+            }
+            fs::remove_file(&journal_path).map_err(|error| io_error("Could not finalize installation journal", error))?;
+            if receipt.retained_backup_dir.is_none() {
+                let _ = fs::remove_dir_all(&staged);
+            }
             Ok(())
         }
         Err(error) => {
-            let record = artifact_state_mut(state, game_id, &artifact.id);
-            record.install = InstallState::Failed;
+            let rollback_error = recover_install_journals(data_dir, state).err();
+            artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
             let _ = save_state(data_dir, state);
-            Err(error)
+            if let Some(rollback_error) = rollback_error {
+                Err(io_error("Installation failed and rollback also failed", format!("{error}; {rollback_error}")))
+            } else {
+                Err(error)
+            }
         }
     }
 }
