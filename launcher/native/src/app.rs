@@ -967,7 +967,11 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
     games.sort_by(|a, b| {
         b.last_played
             .cmp(&a.last_played)
-            .then_with(|| game_name(&a.exe_path).to_lowercase().cmp(&game_name(&b.exe_path).to_lowercase()))
+            .then_with(|| {
+                game_name(&a.exe_path)
+                    .to_lowercase()
+                    .cmp(&game_name(&b.exe_path).to_lowercase())
+            })
     });
 
     let recent: Vec<&GameRecord> = games
