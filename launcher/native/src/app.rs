@@ -2814,6 +2814,13 @@ fn remote_store_view(s: &SapieApp) -> El {
             key_value("Base packages required", &metadata["installation"]["required_artifacts"].as_array().map(|items| items.len()).unwrap_or_default().to_string(), false),
             body_muted(metadata["game"]["short_description"].as_str().unwrap_or("")),
         ];
+        if let Some(poster_path) = metadata["cached_artwork"]["poster"].as_str() {
+            if let Some(poster) = s.image_cache.as_ref().and_then(|cache| cache.file(poster_path, 220.0, 1.0)) {
+                details.insert(0, el().w_full().h(150.0).center().child(
+                    el().size(112.0, 150.0).radius(4.0).pixels_fit(poster.pixels(), SurfaceFit::Contain)
+                ));
+            }
+        }
         details.push(action_button(
             "remote-game-install-required",
             "Install required game packages",
