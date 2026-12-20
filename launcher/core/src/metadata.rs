@@ -625,8 +625,7 @@ fn refresh_with_providers_from(
         if entry.as_ref().is_some_and(|cached| {
             cached.retry_after.is_some_and(|until| now < until)
                 || (!force
-                    && (cached.last_successful_fetch.is_some()
-                        || cached.last_validation.is_some()))
+                    && (cached.last_successful_fetch.is_some() || cached.last_validation.is_some()))
         }) {
             continue;
         }
@@ -1062,13 +1061,20 @@ fn image_extension(bytes: &[u8]) -> Option<&'static str> {
 
 fn reuse_cached_artwork_paths(metadata: &mut GameMetadata, cached: &GameMetadata) {
     for asset in &mut metadata.artwork {
-        if asset.cached_path.as_deref().is_some_and(|path| Path::new(path).is_file()) {
+        if asset
+            .cached_path
+            .as_deref()
+            .is_some_and(|path| Path::new(path).is_file())
+        {
             continue;
         }
         if let Some(previous) = cached.artwork.iter().find(|previous| {
             previous.kind == asset.kind
                 && previous.source_url == asset.source_url
-                && previous.cached_path.as_deref().is_some_and(|path| Path::new(path).is_file())
+                && previous
+                    .cached_path
+                    .as_deref()
+                    .is_some_and(|path| Path::new(path).is_file())
         }) {
             asset.cached_path = previous.cached_path.clone();
         }
@@ -1600,7 +1606,8 @@ mod tests {
                 },
                 ArtworkAsset {
                     kind: ArtworkKind::Screenshot,
-                    source_url: "https://cdn.akamai.steamstatic.com/steam/apps/220/ss_1.jpg".to_owned(),
+                    source_url: "https://cdn.akamai.steamstatic.com/steam/apps/220/ss_1.jpg"
+                        .to_owned(),
                     cached_path: None,
                     attribution: None,
                 },
@@ -1654,7 +1661,8 @@ mod tests {
             }),
             seen: Mutex::new(None),
         };
-        let (metadata, errors) = refresh_with_providers_from(&root, 91, &[&failure, &supplemental], false);
+        let (metadata, errors) =
+            refresh_with_providers_from(&root, 91, &[&failure, &supplemental], false);
         let metadata = metadata.unwrap();
         assert_eq!(errors.len(), 1);
         assert_eq!(
