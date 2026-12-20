@@ -48,12 +48,12 @@ func TestPackageDirectoryBuildsMultiArtifactGameAndPublishes(t *testing.T) {
 
 	addonSource:=filepath.Join(temp,"addon")
 	writeBytes(t,filepath.Join(addonSource,"zone","addon-map.dat"),[]byte("addon data"))
-	if err:=AddExtraArtifact(projectDir,"addon","addon-001",addonSource,"zone/maps",nil,[]string{"game:installed"},false);err!=nil{t.Fatal(err)}
+	if err:=AddExtraArtifact(projectDir,"addon","addon-001",addonSource,"zone/maps",nil,[]string{"game:installed"},nil,false);err!=nil{t.Fatal(err)}
 
 	patchSource:=filepath.Join(temp,"patch")
 	writeBytes(t,filepath.Join(patchSource,"payload","root","patched.exe"),[]byte("patched root"))
 	writeBytes(t,filepath.Join(patchSource,"payload","maps","map.bin"),[]byte("patched map"))
-	if err:=AddExtraArtifact(projectDir,"patch","patch-001",patchSource,".",[]string{"payload/root=.","payload/maps=zone/maps"},[]string{"game:installed","artifact:addon-001:installed"},true);err!=nil{t.Fatal(err)}
+	if err:=AddExtraArtifact(projectDir,"patch","patch-001",patchSource,".",[]string{"payload/root=.","payload/maps=zone/maps"},[]string{"game:installed","artifact:addon-001:installed"},[]string{"artifact:addon-001:verified"},true);err!=nil{t.Fatal(err)}
 
 	output:=filepath.Join(temp,"dist","123456")
 	built,err:=BuildProject(projectDir,output,2<<20)
@@ -68,6 +68,16 @@ func TestPackageDirectoryBuildsMultiArtifactGameAndPublishes(t *testing.T) {
 	installation:=document["installation"].(map[string]any)
 	artifacts:=installation["artifacts"].([]any)
 	if len(artifacts)!=4{t.Fatalf("generated %d artifacts, want 4",len(artifacts))}
+	patchArtifact:=artifacts[3].(map[string]any)
+	patchDownload:=patchArtifact["download"].(map[string]any)
+	dependencies:=patchDownload["depends_on"].([]any)
+	if len(dependencies)!=1 {
+		t.Fatalf("patch download dependencies = %#v, want one prerequisite",dependencies)
+	}
+	dependency:=dependencies[0].(map[string]any)
+	if dependency["artifact_id"]!="addon-001" || dependency["status"]!="verified" {
+		t.Fatalf("patch download dependency = %#v, want addon-001 verified",dependency)
+	}
 	if _,ok:=document["metadata_art"].(map[string]any)["assets"].(map[string]any)["poster"];!ok{t.Fatal("poster descriptor missing")}
 
 	library:=filepath.Join(temp,"game-lib")
