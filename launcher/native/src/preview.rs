@@ -5,8 +5,7 @@
 //! Neither the cache nor preview fixtures are written into a developer's normal profile.
 
 use sapie_core::metadata;
-use sapie_core::platform::{Platform, SystemPlatform};
-use sapie_core::state::{self, GameRecord, LauncherState};
+use sapie_core::state::{GameRecord, LauncherState};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -88,11 +87,10 @@ const PREVIEW_GAMES: [PreviewGame; 9] = [
     },
 ];
 
-fn app_data_dir() -> Result<PathBuf, String> {
-    SystemPlatform
-        .paths()
-        .data_dir()
-        .map_err(|error| error.to_string())
+/// Explicit preview-only cache directory. Snapshot mode never guesses a user profile path.
+pub fn metadata_cache_dir() -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os("SAPIE_PREVIEW_DATA_DIR")?);
+    (!path.as_os_str().is_empty() && path.is_absolute()).then_some(path)
 }
 
 /// Build the same repeatable account and game records for native snapshots and CI prefetch.
@@ -169,20 +167,12 @@ fn safe_filename(value: &str) -> String {
 /// Contact the same Steam Storefront and Wikidata providers used by the launcher and warm
 /// the normal per-user metadata/artwork cache. This command is intended for disposable CI data.
 pub fn prefetch_live_metadata() -> Result<usize, String> {
-    if std::env::var_os("XDG_DATA_HOME").map_or(true, |value| value.is_empty()) {
-        return Err(
-            "Set XDG_DATA_HOME to a disposable directory before prefetching preview metadata."
-                .to_owned(),
-        );
-    }
-
-    let platform = SystemPlatform;
-    let data_dir = platform
-        .paths()
-        .data_dir()
-        .map_err(|error| error.to_string())?;
-    let state = seed_state_at(&data_dir)?;
-    state::save(&platform, &state).map_err(|error| error.to_string())?;
+    let data_dir = metadata_cache_dir().ok_or_else(|| {
+        "Set SAPIE_PREVIEW_DATA_DIR to an absolute disposable directory before prefetching preview metadata."
+            .to_owned()
+    })?;
+    fs::create_dir_all(&data_dir)
+        .map_err(|error| format!("Could not create the isolated preview metadata directory: {error}"))?;
 
     let mut with_titles = 0usize;
     let mut results = Vec::with_capacity(PREVIEW_GAMES.len());
@@ -254,11 +244,7 @@ pub fn prefetch_live_metadata() -> Result<usize, String> {
     }
 
     let minimum_titles = (PREVIEW_GAMES.len() * 2 + 2) / 3;
-    let report_path = PathBuf::from(
-        std::env::var_os("XDG_DATA_HOME")
-            .expect("the disposable XDG_DATA_HOME was checked above"),
-    )
-    .join("sapie-preview-metadata-report.json");
+    let report_path = data_dir.join("sapie-preview-metadata-report.json");
     let report = json!({
         "schema_version": 1,
         "metadata_providers": ["steam-storefront", "wikidata"],
