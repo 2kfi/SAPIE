@@ -95,7 +95,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: server-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: |\n            out/server-${{ matrix.goos }}-${{ matrix.goarch }}*\n            out/SAPIE-package-${{ matrix.goos }}-${{ matrix.goarch }}*
+          path: |
+            out/server-${{ matrix.goos }}-${{ matrix.goarch }}*
+            out/SAPIE-package-${{ matrix.goos }}-${{ matrix.goarch }}*
           if-no-files-found: error
 
   web:
