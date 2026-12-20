@@ -4018,13 +4018,13 @@ mod tests {
             assert!(!state.state.games[&mw3_path].favorite);
         });
 
-        click_preview_control(&mut runtime, "library-filter-favorites");
+        click_preview_control(&mut runtime, &format!("library-filter-{}", stable_key("Favorites")));
         runtime.update(|state, _| {
             assert_eq!(state.library_filter, LibraryFilter::Favorites);
         });
         assert!(runtime.find("library-inspector").is_none());
 
-        click_preview_control(&mut runtime, "library-filter-installed");
+        click_preview_control(&mut runtime, &format!("library-filter-{}", stable_key("Installed")));
         runtime.update(|state, _| {
             assert_eq!(state.library_filter, LibraryFilter::Installed);
         });
