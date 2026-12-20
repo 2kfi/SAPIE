@@ -150,8 +150,8 @@ jobs:
 
   launcher-native:
     env:
-      # The live preview cache and placeholder game files are isolated from any real user profile.
-      XDG_DATA_HOME: ${{ runner.temp }}/sapie-preview-data
+      # The live preview cache is isolated from any real user profile.
+      XDG_DATA_HOME: ${{ github.workspace }}/.sapie-preview-data
     strategy:
       fail-fast: false
       matrix:
