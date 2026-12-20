@@ -56,6 +56,12 @@ const PREVIEW_GAMES: [PreviewGame; 6] = [
         favorite: false,
         last_played: 1_794_000_000,
     },
+    PreviewGame {
+        title: "Hypnospace Outlaw",
+        app_id: 844_590,
+        favorite: false,
+        last_played: 1_793_500_000,
+    },
 ];
 
 fn app_data_dir() -> Result<PathBuf, String> {
@@ -392,10 +398,10 @@ mod tests {
             .values()
             .filter_map(|record| record.appid)
             .collect();
-        for app_id in [42680, 413150, 2620, 8190, 2_369_390, 1_607_680] {
+        for app_id in [42680, 413150, 2620, 8190, 2_369_390, 1_607_680, 844_590] {
             assert!(app_ids.contains(&app_id), "missing AppID {app_id}");
         }
-        assert_eq!(state.games.len(), 6);
+        assert_eq!(state.games.len(), 7);
         assert_eq!(state.username.as_deref(), Some("2kfi"));
         assert_eq!(state.persona_name.as_deref(), Some("2kfi"));
         assert!(state.games.values().all(|record| {
