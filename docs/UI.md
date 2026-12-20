@@ -7,9 +7,12 @@ The Go server hosts the web SPA on the LAN with `--ui-listen 0.0.0.0:8081` (defa
 `--ui-dir ./web/dist`. Port 8081 proxies user API routes; admin paths stay on the loopback admin
 listener at 8080.
 
-The UI is dark only. Data shown in either surface comes from local launcher state, the selected game
-executable, or actual server API responses. Missing values remain missing; the desktop launcher
-does not invent game art, player counts, achievements or statistics.
+The UI is dark only. Desktop game metadata and artwork may also come from the
+credential-free public providers documented in `docs/METADATA.md`. Their normalized responses are
+cached in the user's per-user data directory; cached values are displayed offline. Local user-selected
+covers take precedence over downloaded artwork. Data from executables, the Rust core and server APIs
+must remain grounded in actual state. Missing values remain missing; the launcher does not invent
+game art, player counts, achievements or statistics.
 
 ## Brand implementation status
 
@@ -71,7 +74,7 @@ license notices are bundled under `launcher/native/assets/fonts`; no remote font
 
 Type is Manrope for interface text and IBM Plex Mono for paths, app IDs, Steam IDs and log values.
 The font scale is 12/13/14/16/20/24, spacing is 4/8/12/16/20/24/32, and corner radii are 4/6px.
-The UI has no gradients, glow, glass effects or decorative motion. Linux CI exports all twelve launcher pages as real PNG snapshots using Rune's headless `--snap` mode. The scenes are explicitly preview-only: they contain no real account, game, friend, lobby, activity, or log data.
+The UI has no gradients, glow, glass effects or decorative motion. Linux CI exports the launcher scenes as real PNG snapshots using Rune's headless `--snap` mode. The scenes are explicitly preview-only: they contain no real account, game, friend, lobby, activity, or log data.
 
 ## Native Rust launcher
 
