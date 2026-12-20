@@ -995,7 +995,14 @@ pub fn artifact_progress(data_dir: &Path, game_id: &str) -> Result<Vec<ArtifactP
     if !safe_game_id(game_id) {
         return Err(invalid("Game ID must be a six-digit string."));
     }
-    let state = load_state(data_dir)?;
+    let path = state_path(data_dir);
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let state: PersistedRemoteState = read_json(&path, MAX_METADATA_BYTES)?;
+    if state.schema_version != SCHEMA_VERSION {
+        return Err(invalid("Unsupported remote installation state version."));
+    }
     let Some(game) = state.games.get(game_id) else {
         return Ok(Vec::new());
     };
