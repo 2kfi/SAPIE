@@ -1677,6 +1677,41 @@ fn next_installable_required_artifact(
     })
 }
 
+fn verify_required_artifact_downloads(
+    metadata: &GameMetadata,
+    data_dir: &Path,
+    state: &PersistedRemoteState,
+) -> Result<()> {
+    for artifact_id in &metadata.installation.required_artifacts {
+        let is_verified = state
+            .games
+            .get(&metadata.game_id)
+            .and_then(|game| game.artifacts.get(artifact_id))
+            .is_some_and(|record| record.download == DownloadState::Verified);
+        let archive = metadata
+            .installation
+            .artifacts
+            .iter()
+            .find(|artifact| artifact.id == *artifact_id)
+            .ok_or_else(|| invalid(format!("Required artifact {artifact_id} is missing from metadata.")))?;
+        let archive_path = downloads_dir(data_dir, &metadata.game_id).join(&archive.file);
+        if !is_verified || !archive_path.is_file() {
+            return Err(invalid(format!(
+                "Required artifact {artifact_id} must be downloaded and verified before installation."
+            )));
+        }
+        let (actual_size, actual_hash) = hash_file(&archive_path)?;
+        if actual_size != archive.archive.size_bytes
+            || !actual_hash.eq_ignore_ascii_case(&archive.archive.sha256)
+        {
+            return Err(invalid(format!(
+                "Required artifact {artifact_id} no longer matches its verified size and SHA-256."
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub fn install_game(
     server: &str,
     game_id: &str,
@@ -1692,33 +1727,7 @@ pub fn install_game(
     let metadata = fetch_game_metadata(server, game_id, data_dir)?;
     validate_metadata(&metadata, game_id)?;
     let mut state = load_state(data_dir)?;
-    for artifact_id in &metadata.installation.required_artifacts {
-        let is_verified = state
-            .games
-            .get(game_id)
-            .and_then(|game| game.artifacts.get(artifact_id))
-            .is_some_and(|record| record.download == DownloadState::Verified);
-        let archive = metadata
-            .installation
-            .artifacts
-            .iter()
-            .find(|artifact| artifact.id == *artifact_id)
-            .ok_or_else(|| invalid(format!("Required artifact {artifact_id} is missing from metadata.")))?;
-        let archive_path = downloads_dir(data_dir, game_id).join(&archive.file);
-        if !is_verified || !archive_path.is_file() {
-            return Err(invalid(format!(
-                "Required artifact {artifact_id} must be downloaded and verified before installation."
-            )));
-        }
-        let (actual_size, actual_hash) = hash_file(&archive_path)?;
-        if actual_size != archive.archive.size_bytes
-            || !actual_hash.eq_ignore_ascii_case(&archive.archive.sha256)
-        {
-            return Err(invalid(format!(
-                "Required artifact {artifact_id} no longer matches its verified size and SHA-256."
-            )));
-        }
-    }
+    verify_required_artifact_downloads(&metadata, data_dir, &state)?;
     fs::create_dir_all(install_root)
         .map_err(|error| io_error("Could not create game installation directory", error))?;
     let install_root = install_root
