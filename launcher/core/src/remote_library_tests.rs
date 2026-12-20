@@ -379,6 +379,93 @@ fn download_selection_includes_only_requested_artifacts_and_prerequisites() {
 }
 
 #[test]
+fn artifact_progress_preserves_live_download_state_and_byte_counts() {
+    let temp = std::env::temp_dir().join(format!("sapie-progress-{}", unique_stamp()));
+    let mut state = PersistedRemoteState {
+        schema_version: SCHEMA_VERSION,
+        games: BTreeMap::new(),
+    };
+    let record = artifact_state_mut(&mut state, "123456", "base-001");
+    record.download = DownloadState::Downloading;
+    record.install = InstallState::Blocked;
+    record.downloaded_bytes = 8 * 1024 * 1024;
+    record.total_size_bytes = 32 * 1024 * 1024;
+    save_state(&temp, &state).unwrap();
+
+    let progress = artifact_progress(&temp, "123456").unwrap();
+    assert_eq!(progress.len(), 1);
+    assert_eq!(progress[0].artifact_id, "base-001");
+    assert_eq!(progress[0].download_state, DownloadState::Downloading);
+    assert_eq!(progress[0].downloaded_bytes, 8 * 1024 * 1024);
+    assert_eq!(progress[0].total_size_bytes, 32 * 1024 * 1024);
+
+    let persisted: PersistedRemoteState = read_json(&state_path(&temp), MAX_METADATA_BYTES).unwrap();
+    assert_eq!(persisted.games["123456"].artifacts["base-001"].download, DownloadState::Downloading);
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
+fn download_worker_reports_downloading_downloaded_and_verifying_states() {
+    use std::net::TcpListener;
+
+    let payload = b"independently downloadable archive bytes";
+    let digest = hex_sha256(payload);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 1024];
+        while !request.windows(4).any(|window| window == b"\\r\\n\\r\\n") {
+            let count = stream.read(&mut buffer).unwrap();
+            if count == 0 {
+                break;
+            }
+            request.extend_from_slice(&buffer[..count]);
+        }
+        let header = format!(
+            "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nLast-Modified: Sun, 20 Dec 2026 12:00:00 GMT\\r\\nConnection: close\\r\\n\\r\\n",
+            payload.len()
+        );
+        stream.write_all(header.as_bytes()).unwrap();
+        stream.write_all(payload).unwrap();
+    });
+
+    let temp = std::env::temp_dir().join(format!("sapie-download-{}", unique_stamp()));
+    let mut artifact = base_artifact("base-001", true, empty_dependency());
+    artifact.file = "game-package-001.tar.gz".into();
+    artifact.archive.size_bytes = payload.len() as u64;
+    artifact.archive.sha256 = digest.clone();
+
+    let (sender, receiver) = mpsc::channel();
+    let (size, hash) = download_one(
+        &address.to_string(),
+        "123456",
+        &artifact,
+        &temp,
+        &sender,
+    )
+    .unwrap();
+    drop(sender);
+    server.join().unwrap();
+
+    assert_eq!(size, payload.len() as u64);
+    assert_eq!(hash, digest);
+    let states = receiver
+        .try_iter()
+        .filter_map(|event| match event {
+            DownloadEvent::Progress { state, .. } => Some(state),
+            DownloadEvent::Finished { .. } => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(states.contains(&DownloadState::Downloading));
+    assert!(states.contains(&DownloadState::Downloaded));
+    assert!(states.contains(&DownloadState::Verifying));
+    assert!(downloads_dir(&temp, "123456").join(&artifact.file).is_file());
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
 fn dependency_cycles_are_rejected() {
     let mut graph = HashMap::new();
     graph.insert("base-a".into(), vec!["base-b".into()]);
