@@ -28,6 +28,13 @@ func gameIDValid(value string) bool {
 	return true
 }
 
+func cleanArchiveEntry(value string) (string, error) {
+	value = strings.ReplaceAll(value, "./", "./")
+	for strings.HasPrefix(value, "./") { value = strings.TrimPrefix(value, "./") }
+	if value == "" || value == "." { return ".", nil }
+	return cleanRelative(value)
+}
+
 func cleanRelative(value string) (string, error) {
 	if value == "" || strings.ContainsAny(value, "\\\x00:") || path.IsAbs(value) {
 		return "", fmt.Errorf("unsafe relative path %q", value)
@@ -124,7 +131,7 @@ func importZIP(source, destination string) error {
 	for _, entry := range reader.File {
 		count++
 		if count > maxSourceFiles { return fmt.Errorf("ZIP contains more than %d entries", maxSourceFiles) }
-		name, err := cleanRelative(filepath.ToSlash(entry.Name))
+		name, err := cleanArchiveEntry(filepath.ToSlash(entry.Name))
 		if err != nil { return fmt.Errorf("ZIP entry %q: %w", entry.Name, err) }
 		if name == "." { continue }
 		mode := entry.Mode()
@@ -177,7 +184,7 @@ func importTAR(source, destination string, compressed bool) error {
 		if err != nil { return fmt.Errorf("read TAR: %w", err) }
 		count++
 		if count > maxSourceFiles { return fmt.Errorf("TAR contains more than %d entries", maxSourceFiles) }
-		name, err := cleanRelative(header.Name)
+		name, err := cleanArchiveEntry(header.Name)
 		if err != nil { return fmt.Errorf("TAR entry %q: %w", header.Name, err) }
 		target := filepath.Join(destination, filepath.FromSlash(name))
 		switch header.Typeflag {
