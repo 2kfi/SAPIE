@@ -1088,14 +1088,19 @@ fn download_dependency_closure(
     metadata: &GameMetadata,
     requested_ids: &[String],
 ) -> Result<HashSet<String>> {
-    let artifacts = metadata.installation.artifacts.iter()
+    let artifacts = metadata
+        .installation
+        .artifacts
+        .iter()
         .map(|artifact| (artifact.id.as_str(), artifact))
         .collect::<HashMap<_, _>>();
     let mut selected = HashSet::new();
     let mut pending = VecDeque::new();
     for id in requested_ids {
         if !artifacts.contains_key(id.as_str()) {
-            return Err(invalid(format!("Requested artifact {id} is not present in game metadata.")));
+            return Err(invalid(format!(
+                "Requested artifact {id} is not present in game metadata."
+            )));
         }
         pending.push_back(id.clone());
     }
@@ -1103,11 +1108,17 @@ fn download_dependency_closure(
         if !selected.insert(id.clone()) {
             continue;
         }
-        let artifact = artifacts.get(id.as_str())
-            .ok_or_else(|| invalid(format!("Download dependency {id} is not present in game metadata.")))?;
+        let artifact = artifacts.get(id.as_str()).ok_or_else(|| {
+            invalid(format!(
+                "Download dependency {id} is not present in game metadata."
+            ))
+        })?;
         for dependency in &artifact.download.depends_on {
             if !artifacts.contains_key(dependency.as_str()) {
-                return Err(invalid(format!("Artifact {} depends on missing download artifact {dependency}.", artifact.id)));
+                return Err(invalid(format!(
+                    "Artifact {} depends on missing download artifact {dependency}.",
+                    artifact.id
+                )));
             }
             pending.push_back(dependency.clone());
         }
@@ -1412,7 +1423,13 @@ pub fn install_game(
     let metadata = fetch_game_metadata(server, game_id, data_dir)?;
     validate_metadata(&metadata, game_id)?;
     let mut state = load_state(data_dir)?;
-    download_artifacts(server, &metadata, data_dir, &mut state, &metadata.installation.required_artifacts)?;
+    download_artifacts(
+        server,
+        &metadata,
+        data_dir,
+        &mut state,
+        &metadata.installation.required_artifacts,
+    )?;
     fs::create_dir_all(install_root)
         .map_err(|error| io_error("Could not create game installation directory", error))?;
     let install_root = install_root
