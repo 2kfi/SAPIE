@@ -297,7 +297,7 @@ pub struct ReceiptFile {
     pub sha256: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InstallResult {
     pub game_id: String,
     pub install_root: PathBuf,
