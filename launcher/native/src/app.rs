@@ -688,6 +688,8 @@ pub fn spec() -> AppSpec<SapieApp> {
             ("home", scene_home),
             ("library-empty", scene_library_empty),
             ("library", scene_library),
+            ("library-selected", scene_library_selected),
+            ("library-list", scene_library_list),
             ("game-details", scene_game_details),
             ("game-details-far-cry-6", scene_game_details_far_cry_6),
             ("game-details-bread-fred", scene_game_details_bread_fred),
@@ -813,6 +815,16 @@ fn scene_library_empty(s: &mut SapieApp) {
 
 fn scene_library(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::Library, true);
+}
+
+fn scene_library_selected(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
+    select_preview_game(s, 42680);
+}
+
+fn scene_library_list(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
+    s.library_layout = LibraryLayout::List;
 }
 
 fn scene_game_details(s: &mut SapieApp) {
@@ -3802,6 +3814,8 @@ mod tests {
             ("home", scene_home, Page::Home),
             ("library-empty", scene_library_empty, Page::Library),
             ("library", scene_library, Page::Library),
+            ("library-selected", scene_library_selected, Page::Library),
+            ("library-list", scene_library_list, Page::Library),
             ("game-details", scene_game_details, Page::Game),
             ("game-details-far-cry-6", scene_game_details_far_cry_6, Page::Game),
             ("game-details-bread-fred", scene_game_details_bread_fred, Page::Game),
