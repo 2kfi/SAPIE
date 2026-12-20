@@ -178,6 +178,7 @@ pub struct SapieApp {
     remote_selected_game: Option<String>,
     remote_install_status: Option<String>,
     remote_install_root: Option<String>,
+    remote_install_game_id: Option<String>,
     preview_social: Value,
 }
 
@@ -266,6 +267,7 @@ impl SapieApp {
             remote_selected_game: None,
             remote_install_status: None,
             remote_install_root: None,
+            remote_install_game_id: None,
             preview_social: preview::social_state(),
         }
     }
@@ -352,6 +354,8 @@ impl SapieApp {
         self.remote_selected_game = Some(game_id.clone());
         self.remote_metadata = None;
         self.remote_install_status = None;
+        self.remote_install_root = None;
+        self.remote_install_game_id = None;
         self.begin_work("Loading game package metadata", move || {
             let value = service::fetch_remote_game_metadata(&game_id)?;
             Ok(WorkResult::RemoteMetadata { game_id, value })
@@ -832,6 +836,9 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.notice = Some("Remote game catalog refreshed.".to_owned());
         }
         Ok(WorkResult::RemoteMetadata { game_id, value }) => {
+            s.remote_install_game_id = Some(game_id.clone());
+            s.remote_install_root = value["is_installed"].as_bool().unwrap_or(false)
+                .then(|| value["remote_install_root"].as_str().unwrap_or_default().to_owned());
             s.remote_selected_game = Some(game_id);
             s.remote_metadata = Some(value);
             s.offline = false;
@@ -842,6 +849,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             let install_root = value["install_root"].as_str().unwrap_or("remote game directory");
             s.remote_install_status = Some(format!("{game_id}: {status} at {install_root}"));
             s.remote_install_root = value["install_root"].as_str().map(str::to_owned);
+            s.remote_install_game_id = Some(game_id.to_owned());
             s.notice = s.remote_install_status.clone();
             s.offline = false;
         }
@@ -4012,6 +4020,7 @@ mod tests {
             remote_selected_game: None,
             remote_install_status: None,
             remote_install_root: None,
+            remote_install_game_id: None,
             preview_social: preview::social_state(),
         }
     }
