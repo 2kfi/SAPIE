@@ -255,6 +255,24 @@ fn multi_step_manifest_paths_map_to_the_declared_destinations() {
 }
 
 #[test]
+fn atomic_install_copy_works_between_independent_directories() {
+    let temp = std::env::temp_dir().join(format!("sapie-atomic-copy-{}", unique_stamp()));
+    let source_dir = temp.join("source-volume");
+    let destination_dir = temp.join("destination-volume");
+    fs::create_dir_all(&source_dir).unwrap();
+    fs::create_dir_all(&destination_dir).unwrap();
+    let source = source_dir.join("game.bin");
+    let destination = destination_dir.join("install/game.bin");
+    fs::write(&source, b"verified game file").unwrap();
+
+    copy_file_atomic(&source, &destination).unwrap();
+    assert_eq!(fs::read(&destination).unwrap(), b"verified game file");
+    assert!(copy_file_atomic(&source, &destination).is_err());
+
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
 fn interrupted_uncommitted_install_rolls_back_files_and_marks_failed() {
     let temp = std::env::temp_dir().join(format!("sapie-remote-rollback-{}", unique_stamp()));
     let data_dir = temp.join("data");
