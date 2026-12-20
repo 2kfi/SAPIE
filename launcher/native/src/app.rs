@@ -1887,14 +1887,11 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
     let all_count = s.state.games.len();
     let recent_count = s.state.games.values().filter(|game| game.last_played.is_some()).count();
     let favorite_count = s.state.games.values().filter(|game| game.favorite).count();
-    let installed_count = s.state.games.values().filter(|game| {
-        game.library.as_deref().is_some_and(|path| Path::new(path).is_file())
-    }).count();
+    let installed_count = s.state.games.values().filter(|game| game.is_installed()).count();
 
     let query = s.search.text.trim().to_lowercase();
     let mut games: Vec<&GameRecord> = s.state.games.values().filter(|record| {
-        let is_installed = record.library.as_deref()
-            .is_some_and(|value| Path::new(value).is_file());
+        let is_installed = record.is_installed();
         let matches_filter = library_filter_matches(record, s.library_filter, is_installed);
         let matches_query = query.is_empty()
             || display_game_name(s, &record.exe_path).to_lowercase().contains(&query)
@@ -2069,8 +2066,7 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
     };
     let path = record.exe_path.clone();
     let exists = Path::new(&path).is_file();
-    let installed = record.library.as_deref()
-        .is_some_and(|value| Path::new(value).is_file());
+    let installed = record.is_installed();
     let ready = exists && installed && record.configured;
     let cover_width = (width - 34.0).clamp(150.0, 184.0);
     let cover_height = cover_width * 1.5;
@@ -2217,7 +2213,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
         let path = record.exe_path.clone();
         let selected = s.selected_game.as_deref() == Some(path.as_str());
         let cover = cover_element(s, record, tile_width, cover_height);
-        let installed = record.library.as_deref().is_some_and(|value| Path::new(value).is_file());
+        let installed = record.is_installed();
         let status = if installed { "Installed" } else if record.configured { "Needs repair" } else { "Not installed" };
         let status_color = if installed { tokens::success() } else { tokens::muted() };
         let selection = col()
@@ -2464,7 +2460,7 @@ fn game_view(s: &SapieApp) -> El {
         .original_library
         .as_deref()
         .is_some_and(|value| Path::new(value).is_file());
-    let can_play = exists && installed && record.configured;
+    let can_play = exists && installed && (record.is_remote() || record.configured);
 
     let mut hero_info = col()
         .grow(1.0)
@@ -2640,9 +2636,13 @@ fn game_view(s: &SapieApp) -> El {
             key_value("Architecture", &record.arch, false),
             key_value("Interface era", &record.era, false),
             key_value("Steam App ID", &record.appid.map(|id| id.to_string()).unwrap_or_else(|| "Not set".into()), true),
-            key_value("SAPIE library", record.library.as_deref().unwrap_or("Not installed"), true),
+            key_value(
+                if record.is_remote() { "Remote game directory" } else { "SAPIE library" },
+                record.remote_install_root.as_deref().or(record.library.as_deref()).unwrap_or("Not installed"),
+                true,
+            ),
             key_value("Original backup", record.original_library.as_deref().unwrap_or("Not recorded"), true),
-            key_value("Backup present", if backup_exists { "Yes" } else { "No" }, false),
+            key_value("Backup present", if backup_exists && !record.is_remote() { "Yes" } else { "No" }, false),
             key_value("Executable", if exists { "Present" } else { "Missing" }, false),
         ],
     );
@@ -2717,7 +2717,7 @@ fn game_view(s: &SapieApp) -> El {
     ));
 
     let mut actions = col().key("game-actions").w_full().gap(8.0);
-    if record.configured && state_has_server(&s.state) {
+    if !record.is_remote() && record.configured && state_has_server(&s.state) {
         actions = actions.child(action_button("game-repair", "Repair SAPIE library", false, {
             let path = path.clone();
             move |s, _| s.game_action(path.clone(), GameCommand::Repair, "Repairing SAPIE library", Page::Game)
@@ -3862,12 +3862,21 @@ fn presence_color(label: &str) -> Color {
 }
 
 fn display_game_name(s: &SapieApp, path: &str) -> String {
-    s.metadata
+    s.state
+        .games
         .get(path)
-        .and_then(|metadata| metadata.title.as_deref())
+        .and_then(|record| record.remote_name.as_deref())
         .map(str::trim)
-        .filter(|title| !title.is_empty())
+        .filter(|name| !name.is_empty())
         .map(str::to_owned)
+        .or_else(|| {
+            s.metadata
+                .get(path)
+                .and_then(|metadata| metadata.title.as_deref())
+                .map(str::trim)
+                .filter(|title| !title.is_empty())
+                .map(str::to_owned)
+        })
         .unwrap_or_else(|| game_name(path))
 }
 
