@@ -1412,6 +1412,7 @@ fn download_one(
             + 1,
     );
     let mut downloaded = if append { offset } else { 0 };
+    let mut last_reported = downloaded;
     let mut buffer = [0u8; 64 * 1024];
     loop {
         let count = reader
@@ -1432,7 +1433,12 @@ fn download_one(
         output
             .write_all(&buffer[..count])
             .map_err(|error| io_error("Could not write downloaded artifact", error))?;
-        send_download_progress(events, &artifact.id, DownloadState::Downloading, downloaded);
+        if downloaded.saturating_sub(last_reported) >= 4 * 1024 * 1024
+            || downloaded == artifact.archive.size_bytes
+        {
+            send_download_progress(events, &artifact.id, DownloadState::Downloading, downloaded);
+            last_reported = downloaded;
+        }
     }
     output
         .sync_all()
