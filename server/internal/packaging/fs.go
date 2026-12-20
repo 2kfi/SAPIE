@@ -45,9 +45,36 @@ func cleanRelative(value string) (string, error) {
 		return "", fmt.Errorf("unsafe relative path %q", value)
 	}
 	for _, part := range strings.Split(clean, "/") {
-		if part == "" || part == "." || part == ".." { return "", fmt.Errorf("unsafe path segment in %q", value) }
+		if part == "" || part == "." || part == ".." || !validPortableSegment(part) {
+			return "", fmt.Errorf("unsafe path segment in %q", value)
+		}
 	}
 	return clean, nil
+}
+
+func validPortableSegment(segment string) bool {
+	if segment == "" || strings.HasSuffix(segment, ".") || strings.HasSuffix(segment, " ") {
+		return false
+	}
+	for _, char := range segment {
+		if char < 0x20 || strings.ContainsRune(`<>:"|?*`, char) {
+			return false
+		}
+	}
+	base := strings.ToUpper(strings.TrimRight(strings.SplitN(segment, ".", 2)[0], " ."))
+	switch base {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$", "COM¹", "COM²", "COM³", "LPT¹", "LPT²", "LPT³":
+		return false
+	}
+	for _, prefix := range []string{"COM", "LPT"} {
+		if strings.HasPrefix(base, prefix) && len(base) == len(prefix)+1 {
+			digit := base[len(prefix)]
+			if digit >= '1' && digit <= '9' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func shaFile(filePath string) (int64, string, error) {
