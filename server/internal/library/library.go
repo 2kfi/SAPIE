@@ -75,6 +75,10 @@ type artifact struct {
 	File                  string `json:"file"`
 	Kind                  string `json:"kind"`
 	RequiredForGameInstall *bool  `json:"required_for_game_install"`
+	Download struct {
+		Priority int `json:"priority"`
+		DependsOn []string `json:"depends_on"`
+	} `json:"download"`
 	Archive               struct {
 		Format       string `json:"format"`
 		SizeBytes    *int64 `json:"size_bytes"`
@@ -416,6 +420,9 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 			return nil, fmt.Errorf("artifact %s required flag does not match required_artifacts", item.ID)
 		}
 	}
+	if err := validateArtifactDependencies(artifacts, requiredIDs, game.ID); err != nil {
+		return nil, err
+	}
 	return files, nil
 }
 
@@ -601,4 +608,126 @@ func validatePublishedInstall(item artifact) error {
 		return err
 	}
 	return schema.CheckConditionShape(expression, "install.depends_on")
+}
+
+func validateArtifactDependencies(artifacts []artifact, requiredIDs map[string]struct{}, gameID string) error {
+	byID := make(map[string]artifact, len(artifacts))
+	for _, item := range artifacts {
+		byID[item.ID] = item
+		if item.Download.Priority < 0 || item.Download.Priority > 1000 {
+			return fmt.Errorf("artifact %s has an invalid download priority", item.ID)
+		}
+		if item.Download.DependsOn == nil {
+			return fmt.Errorf("artifact %s is missing download.depends_on", item.ID)
+		}
+	}
+	downloadEdges := make(map[string][]string, len(artifacts))
+	installEdges := make(map[string][]string, len(artifacts))
+	for _, item := range artifacts {
+		for _, dependency := range item.Download.DependsOn {
+			if _, exists := byID[dependency]; !exists {
+				return fmt.Errorf("artifact %s download dependency references missing artifact %s", item.ID, dependency)
+			}
+			downloadEdges[item.ID] = append(downloadEdges[item.ID], dependency)
+		}
+		var expression any
+		if err := json.Unmarshal(item.Install.DependsOn, &expression); err != nil {
+			return fmt.Errorf("artifact %s has invalid installation dependencies: %w", item.ID, err)
+		}
+		if err := schema.CheckConditionShape(expression, "artifact "+item.ID+" install.depends_on"); err != nil {
+			return err
+		}
+		if err := collectServerInstallDependencies(expression, item.ID, gameID, byID, requiredIDs, installEdges); err != nil {
+			return err
+		}
+	}
+	if err := detectServerCycles(downloadEdges, "download"); err != nil {
+		return err
+	}
+	if err := detectServerCycles(installEdges, "installation"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func collectServerInstallDependencies(
+	expression any,
+	artifactID string,
+	gameID string,
+	artifacts map[string]artifact,
+	requiredIDs map[string]struct{},
+	edges map[string][]string,
+) error {
+	object, ok := expression.(map[string]any)
+	if !ok {
+		return fmt.Errorf("artifact %s install dependency must be an object", artifactID)
+	}
+	for operator, raw := range object {
+		if operator == "all" || operator == "any" {
+			children, ok := raw.([]any)
+			if !ok {
+				return fmt.Errorf("artifact %s install dependency %s must be an array", artifactID, operator)
+			}
+			for _, child := range children {
+				if err := collectServerInstallDependencies(child, artifactID, gameID, artifacts, requiredIDs, edges); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		kind, _ := object["type"].(string)
+		switch kind {
+		case "artifact":
+			dependency, _ := object["artifact_id"].(string)
+			if _, exists := artifacts[dependency]; !exists {
+				return fmt.Errorf("artifact %s installation dependency references missing artifact %s", artifactID, dependency)
+			}
+			edges[artifactID] = append(edges[artifactID], dependency)
+		case "game":
+			dependencyGame, _ := object["game_id"].(string)
+			if dependencyGame != gameID {
+				return fmt.Errorf("artifact %s installation dependency references another game %s", artifactID, dependencyGame)
+			}
+			for requiredID := range requiredIDs {
+				edges[artifactID] = append(edges[artifactID], requiredID)
+			}
+		default:
+			return fmt.Errorf("artifact %s has an unsupported installation dependency type %q", artifactID, kind)
+		}
+	}
+	return nil
+}
+
+func detectServerCycles(edges map[string][]string, label string) error {
+	const (
+		unvisited = 0
+		visiting = 1
+		visited = 2
+	)
+	state := make(map[string]int, len(edges))
+	var visit func(string) error
+	visit = func(node string) error {
+		switch state[node] {
+		case visiting:
+			return fmt.Errorf("%s dependency cycle contains artifact %s", label, node)
+		case visited:
+			return nil
+		}
+		state[node] = visiting
+		for _, next := range edges[node] {
+			if err := visit(next); err != nil {
+				return err
+			}
+		}
+		state[node] = visited
+		return nil
+	}
+	for node := range edges {
+		if state[node] == unvisited {
+			if err := visit(node); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
