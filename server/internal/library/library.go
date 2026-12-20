@@ -80,7 +80,11 @@ type artifact struct {
 		MaxSizeBytes *int64 `json:"max_size_bytes"`
 	} `json:"archive"`
 	Install struct {
-		Method       string `json:"method"`
+		Method string `json:"method"`
+		Destination struct {
+			Root string `json:"root"`
+			Path string `json:"path"`
+		} `json:"destination"`
 		WriteManifest string `json:"write_manifest"`
 	} `json:"install"`
 }
@@ -244,6 +248,9 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 			asset.SizeBytes == nil || *asset.SizeBytes < 0 || !validSHA256(asset.SHA256) {
 			return errors.New("metadata artwork asset is incomplete or unsafe")
 		}
+		if _, _, err := mime.ParseMediaType(asset.MIMEType); err != nil {
+			return errors.New("metadata artwork asset is incomplete or unsafe")
+		}
 		fullPath := game.ID + "/" + asset.Path
 		if _, exists := files[fullPath]; exists {
 			return errors.New("duplicate metadata artwork path")
@@ -299,7 +306,8 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 			item.RequiredForGameInstall == nil || item.Archive.Format != "tar.gz" ||
 			item.Archive.SizeBytes == nil || *item.Archive.SizeBytes <= 0 ||
 			!validSHA256(item.Archive.SHA256) || item.Install.Method != "extract" ||
-			strings.TrimSpace(item.Install.WriteManifest) == "" {
+			strings.TrimSpace(item.Install.WriteManifest) == "" ||
+			item.Install.Destination.Root != "game" || !validDestinationPath(item.Install.Destination.Path) {
 			return nil, fmt.Errorf("artifact %q is incomplete or unsupported", item.ID)
 		}
 		if _, exists := artifactIDs[item.ID]; exists {
@@ -448,6 +456,10 @@ func ifNoneMatch(header, etag string) bool {
 		}
 	}
 	return false
+}
+
+func validDestinationPath(value string) bool {
+	return value == "." || validateRelativePath(value) == nil
 }
 
 func validateRelativePath(value string) error {
