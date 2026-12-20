@@ -2731,7 +2731,8 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             detail_rows.push(key_value("Platforms", &metadata.platforms.join(", "), false));
         }
     }
-    let metadata_sidebar = card("game-metadata-sidebar", "Details", detail_rows);
+    detail_rows.push(disabled_control("game-metadata-refresh", "Refresh metadata"));
+    let metadata_sidebar = card("game-metadata-sidebar", "Game metadata", detail_rows);
     let mut main = col().key("game-details-main").w_full().gap(12.0);
     if let Some(metadata) = s.metadata.get(&path) {
         let description = metadata.description.as_deref()
@@ -3023,7 +3024,7 @@ fn friends_view(s: &SapieApp) -> El {
                             .radius(16.0)
                             .center()
                             .fill(tokens::accent_soft())
-                            .child(text(name.chars().next().unwrap_or('•').to_uppercase().to_string())
+                            .child(text(name.chars().next().unwrap_or('•').to_uppercase().collect::<String>())
                                 .font(type_::BODY)
                                 .color(tokens::accent())),
                     )
@@ -3384,12 +3385,6 @@ fn settings_view(s: &SapieApp) -> El {
         ));
     }
 
-    let saved_channel = s.state.preferences.get("update_channel")
-        .map(String::as_str).unwrap_or("stable");
-    let saved_motion = s.state.preferences.get("reduced_motion")
-        .is_some_and(|value| value == "true");
-    let settings_dirty = s.update_channel != saved_channel || s.reduced_motion != saved_motion;
-
     let mut page = col()
         .key("settings-page")
         .w_full()
@@ -3476,8 +3471,7 @@ fn screenshot_lightbox(s: &SapieApp, path: &str, index: usize) -> El {
             col()
                 .key("game-screenshot-dialog")
                 .w(1040.0)
-                .max_w(1040.0)
-                .padding(14.0)
+                                .padding(14.0)
                 .gap(10.0)
                 .radius(8.0)
                 .fill(tokens::panel())
