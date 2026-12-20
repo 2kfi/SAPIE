@@ -503,6 +503,76 @@ fn download_worker_reports_downloading_downloaded_and_verifying_states() {
 }
 
 #[test]
+fn required_download_action_fetches_and_verifies_required_packages() {
+    use std::net::TcpListener;
+
+    let payload = b"required package content";
+    let mut artifact = base_artifact("base-001", true, empty_dependency());
+    artifact.file = "game-package-001.tar.gz".into();
+    artifact.archive.size_bytes = payload.len() as u64;
+    artifact.archive.sha256 = hex_sha256(payload);
+    let metadata = metadata_with_required(vec![artifact], vec!["base-001".into()]);
+    let metadata_bytes = serde_json::to_vec(&metadata).unwrap();
+    let catalog = LibraryCatalog {
+        schema_version: SCHEMA_VERSION,
+        library_revision: 1,
+        updated_at: "2026-12-20T20:00:00Z".into(),
+        games: vec![CatalogGame {
+            id: "123456".into(),
+            name: "Example".into(),
+            metadata: "123456/metadata.json".into(),
+            poster: None,
+        }],
+    };
+    let catalog_bytes = serde_json::to_vec(&catalog).unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 1024];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                let count = stream.read(&mut buffer).unwrap();
+                if count == 0 { break; }
+                request.extend_from_slice(&buffer[..count]);
+            }
+            let path = String::from_utf8_lossy(&request)
+                .split_whitespace()
+                .nth(1)
+                .unwrap_or_default()
+                .to_owned();
+            let body = if path.ends_with("/library.json") {
+                catalog_bytes.as_slice()
+            } else if path.ends_with("/metadata.json") {
+                metadata_bytes.as_slice()
+            } else {
+                payload.as_slice()
+            };
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(header.as_bytes()).unwrap();
+            stream.write_all(body).unwrap();
+        }
+    });
+
+    let temp = std::env::temp_dir().join(format!("sapie-required-download-{}", unique_stamp()));
+    let progress = download_required_artifacts(&address.to_string(), "123456", &temp).unwrap();
+    server.join().unwrap();
+
+    assert_eq!(progress.len(), 1);
+    assert_eq!(progress[0].download_state, DownloadState::Verified);
+    assert_eq!(
+        fs::read(downloads_dir(&temp, "123456").join("game-package-001.tar.gz")).unwrap(),
+        payload
+    );
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
 fn dependency_cycles_are_rejected() {
     let mut graph = HashMap::new();
     graph.insert("base-a".into(), vec!["base-b".into()]);
