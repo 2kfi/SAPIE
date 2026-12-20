@@ -263,9 +263,7 @@ mod tests {
         let state = LauncherState {
             server: Some("127.0.0.1:8081".into()),
             token_expires_at: Some(1_800_000_000),
-            games: [("/games/a.exe".into(), game)]
-                .into_iter()
-                .collect(),
+            games: [("/games/a.exe".into(), game)].into_iter().collect(),
             ..Default::default()
         };
         save_at(&path, &state).unwrap();
