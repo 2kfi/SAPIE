@@ -44,7 +44,18 @@ func atomicWrite(destination string, data []byte, mode os.FileMode) error {
 	if writeErr != nil { _ = os.Remove(temp); return writeErr }
 	if syncErr != nil { _ = os.Remove(temp); return syncErr }
 	if closeErr != nil { _ = os.Remove(temp); return closeErr }
-	if err := os.Rename(temp, destination); err != nil { _ = os.Remove(temp); return err }
+	backup := destination + fmt.Sprintf(".replace-%d", time.Now().UnixNano())
+	hadOld := false
+	if _, err := os.Lstat(destination); err == nil {
+		if err := os.Rename(destination, backup); err != nil { _ = os.Remove(temp); return err }
+		hadOld = true
+	} else if !os.IsNotExist(err) { _ = os.Remove(temp); return err }
+	if err := os.Rename(temp, destination); err != nil {
+		_ = os.Remove(temp)
+		if hadOld { _ = os.Rename(backup, destination) }
+		return err
+	}
+	if hadOld { _ = os.Remove(backup) }
 	return syncDirectory(filepath.Dir(destination))
 }
 
