@@ -1844,7 +1844,7 @@ pub fn install_game(
                     .installation
                     .artifacts
                     .iter()
-                    .find(|artifact| artifact.id == ***artifact_id)
+                    .find(|artifact| artifact.id.as_str() == artifact_id.as_str())
                     .is_some_and(|artifact| {
                         evaluate_dependency(
                             &artifact.install.depends_on,
@@ -1859,7 +1859,7 @@ pub fn install_game(
                     .installation
                     .artifacts
                     .iter()
-                    .find(|artifact| artifact.id == *artifact_id)
+                    .find(|artifact| artifact.id.as_str() == artifact_id.as_str())
                     .cloned()
             })
             .collect::<Vec<_>>();
@@ -1889,7 +1889,7 @@ pub fn install_game(
         if selected_indices.is_empty() {
             return Err(invalid("No required artifact could be scheduled for installation."));
         }
-        let mut selected = selected_indices
+        let selected = selected_indices
             .into_iter()
             .map(|index| candidate_plans[index].clone())
             .collect::<Vec<_>>();
@@ -1914,15 +1914,17 @@ pub fn install_game(
             let artifact = selected
                 .iter()
                 .find(|(artifact, _)| artifact.id == artifact_id)
-                .map(|(artifact, _)| artifact)
-                .expect("extracted artifact came from selected installation batch");
+                .map(|(artifact, _)| artifact.clone())
+                .ok_or_else(|| invalid(format!(
+                    "Extracted artifact {artifact_id} disappeared from the selected batch."
+                )))?;
             match result {
                 Ok(stage_root) => {
                     if let Err(error) = finalize_install_artifact(
                         &plan,
                         &stage_root,
                         &metadata,
-                        artifact,
+                        &artifact,
                         &install_root,
                         data_dir,
                         &mut state,
