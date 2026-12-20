@@ -57,6 +57,7 @@ func validFixture(t *testing.T, root string) {
 			"screenshots": []any{},
 		}},
 		"installation": map[string]any{
+			"game_root": "${GAME_ROOT}",
 			"required_artifacts": []string{"base"},
 			"artifacts": []any{map[string]any{
 				"id": "base", "file": "game.tar.gz", "kind": "base_package",
@@ -72,6 +73,18 @@ func validFixture(t *testing.T, root string) {
 					"write_manifest": "manifests/base.files.json", "overwrite": false,
 				},
 			}},
+		},
+		"execution_policy": map[string]any{
+			"max_base_artifact_size_bytes": int64(maxBaseArtifact),
+			"download_dependencies_gate_download_only": true,
+			"download_artifacts_without_dependencies_concurrently": true,
+			"verify_sha256_before_install": true,
+			"parallel_install_requires_disjoint_write_manifests": true,
+			"unknown_write_manifests_must_install_serially": true,
+			"reject_absolute_archive_paths": true,
+			"reject_parent_directory_traversal": true,
+			"reject_paths_resolving_outside_install_root": true,
+			"reject_dependency_cycles": true,
 		},
 	}
 	manifestBytes, err := json.Marshal(manifest)
