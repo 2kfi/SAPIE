@@ -1133,17 +1133,18 @@ fn download_artifacts(
         .cloned()
         .collect::<VecDeque<_>>();
     while !remaining.is_empty() {
+        let remaining_ids = remaining
+            .iter()
+            .map(|artifact| artifact.id.as_str())
+            .collect::<HashSet<_>>();
         let mut candidates = remaining
             .iter()
             .filter(|artifact| {
-                artifact.download.depends_on.iter().all(|dependency| {
-                    state
-                        .games
-                        .get(&metadata.game_id)
-                        .and_then(|game| game.artifacts.get(dependency))
-                        .is_some_and(|record| record.download == DownloadState::Verified)
-                        || !selected.contains(dependency)
-                })
+                artifact
+                    .download
+                    .depends_on
+                    .iter()
+                    .all(|dependency| !remaining_ids.contains(dependency.as_str()))
             })
             .cloned()
             .collect::<Vec<_>>();
