@@ -1580,8 +1580,16 @@ pub fn saved_install_root(game_id: &str, data_dir: &Path) -> Result<Option<PathB
     if !path.is_absolute() {
         return Err(invalid("Saved remote game installation root is not absolute."));
     }
-    let info = fs::symlink_metadata(&path)
-        .map_err(|error| io_error("Could not inspect saved game installation root", error))?;
+    let info = match fs::symlink_metadata(&path) {
+        Ok(info) => info,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(io_error(
+                "Could not inspect saved game installation root",
+                error,
+            ));
+        }
+    };
     if info.file_type().is_symlink() || !info.is_dir() {
         return Err(invalid("Saved remote game installation root is not a regular directory."));
     }
@@ -1733,11 +1741,22 @@ pub fn install_game(
     let install_root = install_root
         .canonicalize()
         .map_err(|error| io_error("Could not resolve game installation directory", error))?;
-    state
-        .games
-        .entry(game_id.to_owned())
-        .or_default()
-        .install_root = Some(install_root.to_string_lossy().into_owned());
+    let install_root_text = install_root.to_string_lossy().into_owned();
+    let game_state = state.games.entry(game_id.to_owned()).or_default();
+    let previous_root = game_state.install_root.as_deref();
+    let root_has_files = fs::read_dir(&install_root)
+        .map(|mut entries| entries.next().is_some())
+        .unwrap_or(false);
+    let installation_root_changed =
+        previous_root.is_some_and(|previous| previous != install_root_text)
+            || (previous_root.is_some() && !root_has_files);
+    if installation_root_changed {
+        for artifact in game_state.artifacts.values_mut() {
+            artifact.install = InstallState::Blocked;
+        }
+    }
+    game_state.install_root = Some(install_root_text);
+    save_state(data_dir, &state)?;
     let mut pending = metadata.installation.required_artifacts.clone();
     while !pending.is_empty() {
         let state_now = load_state(data_dir)?;
