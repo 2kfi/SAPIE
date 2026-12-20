@@ -60,9 +60,14 @@ type Archive struct {
 	MaxSizeBytes int64  `json:"max_size_bytes,omitempty"`
 }
 
+type DownloadDependency struct {
+	ArtifactID string `json:"artifact_id"`
+	Status     string `json:"status"`
+}
+
 type Download struct {
-	Priority  int      `json:"priority"`
-	DependsOn []string `json:"depends_on"`
+	Priority  int                  `json:"priority"`
+	DependsOn []DownloadDependency `json:"depends_on"`
 }
 
 type Install struct {
