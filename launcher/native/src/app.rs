@@ -1283,6 +1283,7 @@ fn home_game_rail(
         } else {
             "Not configured"
         };
+        let selected_path = path.clone();
         cards.push(
             col()
                 .key(format!("{key}-{}", stable_key(&path)))
@@ -1294,7 +1295,7 @@ fn home_game_rail(
                 .press_on_return()
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut SapieApp| {
-                    s.selected_game = Some(path.clone());
+                    s.selected_game = Some(selected_path.clone());
                     s.navigate(Page::Game);
                 })
                 .child(cover_element(s, record, tile_width, tile_width * 0.58))
