@@ -29,7 +29,6 @@ func gameIDValid(value string) bool {
 }
 
 func cleanArchiveEntry(value string) (string, error) {
-	value = strings.ReplaceAll(value, "./", "./")
 	for strings.HasPrefix(value, "./") { value = strings.TrimPrefix(value, "./") }
 	if value == "" || value == "." { return ".", nil }
 	return cleanRelative(value)
