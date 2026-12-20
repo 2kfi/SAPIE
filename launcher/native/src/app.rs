@@ -2822,6 +2822,41 @@ fn game_view(s: &SapieApp) -> El {
     page.child(card("game-library-actions", "Game management", vec![actions]))
 }
 
+fn remote_artifact_state<'a>(progress: &'a [Value], artifact_id: &str, field: &str) -> Option<&'a str> {
+    progress.iter()
+        .find(|item| item["artifact_id"].as_str() == Some(artifact_id))
+        .and_then(|item| item[field].as_str())
+}
+
+fn remote_game_installed(required_ids: &Value, progress: &[Value]) -> bool {
+    required_ids.as_array().is_some_and(|ids| !ids.is_empty() && ids.iter().all(|raw_id| {
+        raw_id.as_str().is_some_and(|id| remote_artifact_state(progress, id, "install_state") == Some("installed"))
+    }))
+}
+
+fn remote_install_dependencies_ready(
+    expression: &Value,
+    game_id: &str,
+    required_ids: &Value,
+    progress: &[Value],
+) -> bool {
+    if let Some(children) = expression.get("all").and_then(Value::as_array) {
+        return children.iter().all(|child| remote_install_dependencies_ready(child, game_id, required_ids, progress));
+    }
+    if let Some(children) = expression.get("any").and_then(Value::as_array) {
+        return children.iter().any(|child| remote_install_dependencies_ready(child, game_id, required_ids, progress));
+    }
+    match expression["type"].as_str() {
+        Some("game") => expression["game_id"].as_str() == Some(game_id)
+            && expression["status"].as_str() == Some("installed")
+            && remote_game_installed(required_ids, progress),
+        Some("artifact") => expression["status"].as_str() == Some("installed")
+            && expression["artifact_id"].as_str()
+                .is_some_and(|id| remote_artifact_state(progress, id, "install_state") == Some("installed")),
+        _ => false,
+    }
+}
+
 fn remote_store_view(s: &SapieApp) -> El {
     let mut content = col().key("remote-store-page").w_full().gap(12.0);
     let header = row()
@@ -2915,60 +2950,90 @@ fn remote_store_view(s: &SapieApp) -> El {
                 ));
             }
         }
-        details.push(action_button(
-            "remote-game-install-required",
-            "Install required game packages",
-            true,
-            {
-                let id = game_id.to_owned();
-                move |s, _| s.install_remote_game(id.clone())
-            },
-        ));
+        let progress_items = s.remote_progress.as_ref().and_then(Value::as_array).cloned().unwrap_or_default();
+        let required_ids = metadata["installation"]["required_artifacts"].as_array().cloned().unwrap_or_default();
+        let required_downloaded = required_ids.iter().all(|raw_id| {
+            raw_id.as_str().is_some_and(|id| remote_artifact_state(&progress_items, id, "download_state") == Some("verified"))
+        });
+        let base_installed = !required_ids.is_empty() && required_ids.iter().all(|raw_id| {
+            raw_id.as_str().is_some_and(|id| remote_artifact_state(&progress_items, id, "install_state") == Some("installed"))
+        });
+        if base_installed {
+            details.push(body_muted("Base game installed."));
+        } else if required_downloaded {
+            details.push(action_button(
+                "remote-game-install-required",
+                "Install downloaded base packages",
+                true,
+                {
+                    let id = game_id.to_owned();
+                    move |s, _| s.install_remote_game(id.clone())
+                },
+            ));
+        } else {
+            details.push(action_button(
+                "remote-game-download-required",
+                "Download required base packages",
+                true,
+                {
+                    let id = game_id.to_owned();
+                    move |s, _| s.download_remote_game(id.clone())
+                },
+            ));
+        }
         if let Some(artifacts) = metadata["installation"]["artifacts"].as_array() {
             for artifact in artifacts {
                 let id = artifact["id"].as_str().unwrap_or_default().to_owned();
                 let kind = artifact["kind"].as_str().unwrap_or("package").to_owned();
                 let required = artifact["required_for_game_install"].as_bool().unwrap_or(false);
-                let state = if required { "Required for base game" } else { "Optional package" };
-                let size = artifact["archive"]["size_bytes"].as_u64().unwrap_or_default();
+                let download = remote_artifact_state(&progress_items, &id, "download_state").unwrap_or("pending");
+                let install = remote_artifact_state(&progress_items, &id, "install_state").unwrap_or("blocked");
+                let downloaded = progress_items.iter().find(|item| item["artifact_id"].as_str() == Some(id.as_str()))
+                    .map(|item| item["downloaded_bytes"].as_u64().unwrap_or_default()).unwrap_or_default();
+                let total = artifact["archive"]["size_bytes"].as_u64().unwrap_or_default();
+                let amount = if total > 0 {
+                    format!("{:.1} / {:.1} MiB", downloaded as f64 / 1_048_576.0, total as f64 / 1_048_576.0)
+                } else {
+                    "Size unavailable".to_owned()
+                };
+                let label = if required { "Required base package" } else { "Optional package" };
                 details.push(key_value(
-                    &format!("{} · {}", kind, id),
-                    &format!("{state} · {:.1} MiB", size as f64 / (1024.0 * 1024.0)),
+                    &format!("{kind} · {id}"),
+                    &format!("{label} · {download} · {install} · {amount}"),
                     false,
                 ));
-                if !required {
-                    let game_id = game_id.to_owned();
-                    let artifact_id = id.clone();
-                    details.push(action_button(
-                        format!("remote-artifact-install-{}", stable_key(&id)),
-                        format!("Install {kind}"),
-                        false,
-                        move |s, _| s.install_remote_artifact(game_id.clone(), artifact_id.clone()),
-                    ));
+                if !required && install != "installed" {
+                    if download != "verified" {
+                        let selected_game = game_id.to_owned();
+                        let artifact_id = id.clone();
+                        details.push(action_button(
+                            format!("remote-artifact-download-{}", stable_key(&id)),
+                            format!("Download {kind}"),
+                            false,
+                            move |s, _| s.download_remote_artifact(selected_game.clone(), artifact_id.clone()),
+                        ));
+                    } else if remote_install_dependencies_ready(
+                        &artifact["install"]["depends_on"],
+                        game_id,
+                        &metadata["installation"]["required_artifacts"],
+                        &progress_items,
+                    ) {
+                        let selected_game = game_id.to_owned();
+                        let artifact_id = id.clone();
+                        details.push(action_button(
+                            format!("remote-artifact-install-{}", stable_key(&id)),
+                            format!("Install {kind}"),
+                            false,
+                            move |s, _| s.install_remote_artifact(selected_game.clone(), artifact_id.clone()),
+                        ));
+                    } else {
+                        details.push(body_muted(format!("{kind} downloaded · waiting for installation dependencies")));
+                    }
                 }
             }
         }
         if let Some(status) = &s.remote_install_status {
             details.push(body_muted(status.clone()));
-        }
-        if let Some(progress) = s.remote_progress.as_ref().and_then(Value::as_array) {
-            for item in progress {
-                let id = item["artifact_id"].as_str().unwrap_or("artifact");
-                let download = item["download_state"].as_str().unwrap_or("pending");
-                let install = item["install_state"].as_str().unwrap_or("blocked");
-                let downloaded = item["downloaded_bytes"].as_u64().unwrap_or_default();
-                let total = item["total_size_bytes"].as_u64().unwrap_or_default();
-                let amount = if total > 0 {
-                    format!("{:.1} / {:.1} MiB", downloaded as f64 / 1_048_576.0, total as f64 / 1_048_576.0)
-                } else {
-                    "Not downloaded".to_owned()
-                };
-                details.push(key_value(
-                    &format!("Package {id}"),
-                    &format!("{download} · {install} · {amount}"),
-                    false,
-                ));
-            }
         }
         let already_registered = s.state.games.values().any(|record| record.remote_game_id.as_deref() == Some(game_id));
         if s.remote_install_game_id.as_deref() == Some(game_id)
