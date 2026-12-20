@@ -225,7 +225,7 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 		return nil, fmt.Errorf("decode game %s metadata: %w", game.ID, err)
 	}
 	if metadata.SchemaVersion != 1 || metadata.GameID != game.ID ||
-		strings.TrimSpace(metadata.Game.FriendlyName) == "" {
+		strings.TrimSpace(metadata.Game.FriendlyName) == "" || metadata.Game.FriendlyName != game.Name {
 		return nil, fmt.Errorf("game %s metadata identity or schema is invalid", game.ID)
 	}
 
@@ -308,9 +308,15 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 			!strings.HasPrefix(item.Install.WriteManifest, "manifests/") {
 			return nil, fmt.Errorf("artifact %s has an unsafe write manifest path", item.ID)
 		}
+		if item.Kind != "base_package" && item.Kind != "addon" && item.Kind != "patch" {
+			return nil, fmt.Errorf("artifact %s has an unsupported kind", item.ID)
+		}
+		if item.Archive.MaxSizeBytes != nil && (*item.Archive.MaxSizeBytes <= 0 || *item.Archive.SizeBytes > *item.Archive.MaxSizeBytes) {
+			return nil, fmt.Errorf("artifact %s exceeds its declared maximum size", item.ID)
+		}
 		if item.Kind == "base_package" {
 			if *item.Archive.SizeBytes > maxBaseArtifact ||
-				(item.Archive.MaxSizeBytes != nil && (*item.Archive.MaxSizeBytes <= 0 || *item.Archive.MaxSizeBytes > maxBaseArtifact)) {
+				(item.Archive.MaxSizeBytes != nil && *item.Archive.MaxSizeBytes > maxBaseArtifact) {
 				return nil, fmt.Errorf("base artifact %s exceeds the 2 GiB limit", item.ID)
 			}
 		}
@@ -396,11 +402,7 @@ func (l *Library) openRegular(relative string) (*os.File, os.FileInfo, error) {
 func (l *Library) serveFile(w http.ResponseWriter, r *http.Request, relative string, rule fileRule) {
 	file, info, err := l.openRegular(relative)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			http.NotFound(w, r)
-		} else {
-			http.Error(w, "game library unavailable", http.StatusServiceUnavailable)
-		}
+		http.Error(w, "game library unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	defer file.Close()
@@ -414,7 +416,7 @@ func (l *Library) serveFile(w http.ResponseWriter, r *http.Request, relative str
 	w.Header().Set("Last-Modified", info.ModTime().UTC().Format(http.TimeFormat))
 	w.Header().Set("Cache-Control", libraryCachePolicy)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if strings.HasSuffix(relative, ".tar.gz") {
+	if rule.isArtifact {
 		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(path.Base(relative)))
 	}
 	if ifNoneMatch(r.Header.Get("If-None-Match"), etag) {
