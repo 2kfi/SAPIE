@@ -36,6 +36,26 @@ pub fn fetch_remote_game_metadata(game_id: &str) -> Result<Value, String> {
     Ok(value)
 }
 
+pub fn download_remote_game(game_id: &str) -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let current = state::load(&platform).map_err(|error| error.to_string())?;
+    let server = current.server.as_deref().ok_or_else(|| "Sign in to your SAPIE server before downloading a game.".to_owned())?;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let progress = remote_library::download_required_artifacts(server, game_id, &data_dir)
+        .map_err(|error| error.to_string())?;
+    serde_json::to_value(progress).map_err(|error| error.to_string())
+}
+
+pub fn download_remote_artifact(game_id: &str, artifact_id: &str) -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let current = state::load(&platform).map_err(|error| error.to_string())?;
+    let server = current.server.as_deref().ok_or_else(|| "Sign in to your SAPIE server before downloading a package.".to_owned())?;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let progress = remote_library::download_artifact(server, game_id, artifact_id, &data_dir)
+        .map_err(|error| error.to_string())?;
+    serde_json::to_value(progress).map_err(|error| error.to_string())
+}
+
 pub fn install_remote_game(game_id: &str) -> Result<Value, String> {
     let platform = SystemPlatform;
     let current = state::load(&platform).map_err(|error| error.to_string())?;
