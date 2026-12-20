@@ -511,13 +511,19 @@ pub fn launch_remote(
     })?;
     let root_path = Path::new(root_value);
     let root_metadata = fs::symlink_metadata(root_path).map_err(|error| {
-        CommandError::path(ErrorKind::NotFound, root_path, format!("Remote game directory unavailable: {error}"))
+        CommandError::new(
+            ErrorKind::NotFound,
+            format!("Remote game directory unavailable at {}: {error}", root_path.display()),
+        )
     })?;
     if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
         return Err(CommandError::path(ErrorKind::InvalidPath, root_path, "Remote game root must be a regular directory."));
     }
     let root = root_path.canonicalize().map_err(|error| {
-        CommandError::path(ErrorKind::NotFound, root_path, format!("Remote game directory unavailable: {error}"))
+        CommandError::new(
+            ErrorKind::NotFound,
+            format!("Remote game directory unavailable at {}: {error}", root_path.display()),
+        )
     })?;
     if !root.is_dir() {
         return Err(CommandError::path(ErrorKind::InvalidPath, &root, "Remote game root is not a directory."));
