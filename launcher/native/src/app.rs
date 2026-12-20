@@ -39,6 +39,13 @@ enum LibraryLayout {
     List,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum MetadataRefreshRequest {
+    Missing,
+    ForceAll,
+    ForceGame(String),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     SignIn,
@@ -152,7 +159,8 @@ pub struct SapieApp {
     worker: Latest<Result<WorkResult, String>>,
     metadata_worker: Latest<Result<HashMap<String, GameMetadata>, String>>,
     metadata_refreshing: bool,
-    metadata_refresh_pending: bool,
+    metadata_refresh_pending: Vec<MetadataRefreshRequest>,
+    metadata_menu_open: Option<String>,
     image_cache: Option<ImageCache>,
     brand_mark: Option<Image>,
     cover_images: HashMap<String, Image>,
@@ -218,7 +226,8 @@ impl SapieApp {
             worker: Latest::default(),
             metadata_worker: Latest::default(),
             metadata_refreshing: false,
-            metadata_refresh_pending: false,
+            metadata_refresh_pending: Vec::new(),
+            metadata_menu_open: None,
             image_cache: None,
             brand_mark: None,
             cover_images: HashMap::new(),
@@ -439,14 +448,42 @@ impl SapieApp {
         {
             return;
         }
-        if self.metadata_refreshing {
-            self.metadata_refresh_pending = true;
+        self.request_metadata_refresh(MetadataRefreshRequest::Missing);
+    }
+
+    fn force_recache_metadata(&mut self, executable: Option<String>) {
+        if self.preview_mode {
             return;
         }
+        let request = executable.map_or(
+            MetadataRefreshRequest::ForceAll,
+            MetadataRefreshRequest::ForceGame,
+        );
+        self.request_metadata_refresh(request);
+    }
+
+    fn request_metadata_refresh(&mut self, request: MetadataRefreshRequest) {
+        if self.preview_mode {
+            return;
+        }
+        if self.metadata_refreshing {
+            if !self.metadata_refresh_pending.contains(&request) {
+                self.metadata_refresh_pending.push(request);
+            }
+            return;
+        }
+
         let state = self.state.clone();
         self.metadata_refreshing = true;
-        self.metadata_worker
-            .request((), move |_| service::refresh_game_metadata(&state));
+        self.metadata_worker.request((), move |_| match request {
+            MetadataRefreshRequest::Missing => service::refresh_game_metadata(&state),
+            MetadataRefreshRequest::ForceAll => {
+                service::force_recache_game_metadata(&state, None)
+            }
+            MetadataRefreshRequest::ForceGame(path) => {
+                service::force_recache_game_metadata(&state, Some(&path))
+            }
+        });
     }
 
     fn set_game_cover(&mut self, executable: String, cover_path: Option<String>) {
@@ -494,9 +531,9 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             Err(error) => service::append_log(&format!("Metadata refresh failed: {error}")),
         }
         metadata_changed = true;
-        if s.metadata_refresh_pending {
-            s.metadata_refresh_pending = false;
-            s.refresh_metadata();
+        if !s.metadata_refresh_pending.is_empty() {
+            let request = s.metadata_refresh_pending.remove(0);
+            s.request_metadata_refresh(request);
         }
     }
 
@@ -1778,9 +1815,9 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
         let installed = record.library.as_deref().is_some_and(|value| Path::new(value).is_file());
         let status = if installed { "Installed" } else if record.configured { "Needs repair" } else { "Not installed" };
         let status_color = if installed { tokens::success() } else { tokens::muted() };
-        let mut tile = col()
-            .key(format!("library-tile-{}", stable_key(&path)))
-            .w(tile_width)
+        let selection = col()
+            .key(format!("library-tile-select-{}", stable_key(&path)))
+            .w_full()
             .gap(6.0)
             .role("button")
             .label(format!("Open {}", display_game_name(s, &path)))
@@ -1791,6 +1828,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
                 let path = path.clone();
                 move |s: &mut SapieApp| {
                     s.selected_game = Some(path.clone());
+                    s.metadata_menu_open = None;
                 }
             })
             .child(cover)
@@ -1799,26 +1837,33 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
                     .font(type_::BODY)
                     .color(tokens::text_color())
                     .max_lines(2),
-            )
-            .child(
-                row()
-                    .w_full()
-                    .center_y()
-                    .gap(5.0)
-                    .child(text("●").font(type_::LABEL).color(status_color))
-                    .child(text(status).font(type_::LABEL).color(tokens::secondary()))
-                    .child(spacer())
-                    .child(if record.favorite {
-                        text("★").font(type_::LABEL).color(tokens::accent())
-                    } else {
-                        text("").font(type_::LABEL).color(tokens::muted())
-                    }),
             );
-        if selected {
-            tile = tile.border(1.0, tokens::accent()).radius(5.0).padding(3.0);
-        } else {
-            tile = tile.border(1.0, tokens::border()).radius(5.0).padding(3.0);
-        }
+        let footer = row()
+            .w_full()
+            .center_y()
+            .gap(5.0)
+            .child(text("●").font(type_::LABEL).color(status_color))
+            .child(text(status).font(type_::LABEL).color(tokens::secondary()))
+            .child(spacer())
+            .child(if record.favorite {
+                text("★").font(type_::LABEL).color(tokens::accent())
+            } else {
+                text("").font(type_::LABEL).color(tokens::muted())
+            })
+            .child(library_overflow_menu(
+                s,
+                &path,
+                record.appid.is_some_and(|id| id > 0),
+            ));
+        let tile = col()
+            .key(format!("library-tile-{}", stable_key(&path)))
+            .w(tile_width)
+            .gap(4.0)
+            .padding(3.0)
+            .radius(5.0)
+            .border(1.0, if selected { tokens::accent() } else { tokens::border() })
+            .child(selection)
+            .child(footer);
         current_row.push(tile);
         if current_row.len() == columns {
             grid = grid.child(row().w_full().gap(gap).children(std::mem::take(&mut current_row)));
@@ -1843,7 +1888,7 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
         let path = record.exe_path.clone();
         let installed = record.library.as_deref().is_some_and(|value| Path::new(value).is_file());
         let status = if installed { "Installed" } else if record.configured { "Needs repair" } else { "Not installed" };
-        let row = row()
+        let item = row()
             .key(format!("library-list-{}", stable_key(&path)))
             .w_full()
             .h(66.0)
@@ -1870,13 +1915,60 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
                 format!("library-list-select-{}", stable_key(&path)),
                 "Select",
                 false,
-                move |s, _| {
-                    s.selected_game = Some(path.clone());
+                {
+                    let path = path.clone();
+                    move |s, _| {
+                        s.selected_game = Some(path.clone());
+                        s.metadata_menu_open = None;
+                    }
                 },
+            ))
+            .child(library_overflow_menu(
+                s,
+                &path,
+                record.appid.is_some_and(|id| id > 0),
             ));
-        list = list.child(row);
+        list = list.child(item);
     }
     list
+}
+
+fn library_overflow_menu(s: &SapieApp, path: &str, has_app_id: bool) -> El {
+    let key = stable_key(path);
+    let is_open = s.metadata_menu_open.as_deref() == Some(path);
+    let toggle_path = path.to_owned();
+    let mut menu = col()
+        .key(format!("library-game-overflow-{}", key))
+        .gap(3.0)
+        .child(action_button(
+            format!("library-game-menu-{}", key),
+            "⋯",
+            false,
+            move |s, _| {
+                s.metadata_menu_open = if s.metadata_menu_open.as_deref() == Some(toggle_path.as_str()) {
+                    None
+                } else {
+                    Some(toggle_path.clone())
+                };
+            },
+        ));
+    if is_open {
+        if has_app_id {
+            let refresh_path = path.to_owned();
+            menu = menu.child(action_button(
+                format!("library-game-recache-{}", key),
+                "Force recache",
+                false,
+                move |s, _| {
+                    s.metadata_menu_open = None;
+                    s.force_recache_metadata(Some(refresh_path.clone()));
+                },
+            ));
+        } else {
+            menu = menu.child(body_muted("Set a Steam App ID to fetch metadata."));
+        }
+    }
+    menu
 }
 
 fn library_filter_matches(record: &GameRecord, filter: LibraryFilter, is_installed: bool) -> bool {
@@ -2762,6 +2854,23 @@ fn settings_view(s: &SapieApp) -> El {
         s.reduced_motion,
         |s, _| s.reduced_motion = !s.reduced_motion,
     );
+    let mut metadata_controls = vec![body_muted(
+        "Game metadata and artwork stay cached until you explicitly request a refresh.",
+    )];
+    if s.metadata_refreshing {
+        metadata_controls.push(body_muted("A metadata operation is currently running."));
+    } else if s.state.games.values().any(|game| game.appid.is_some_and(|id| id > 0)) {
+        metadata_controls.push(action_button(
+            "settings-recache-metadata",
+            "Force recache all game metadata",
+            false,
+            |s, _| s.force_recache_metadata(None),
+        ));
+    } else {
+        metadata_controls.push(body_muted(
+            "Add a game with a valid Steam App ID to enable metadata recaching.",
+        ));
+    }
     col()
         .key("settings-page")
         .w_full()
@@ -2792,6 +2901,11 @@ fn settings_view(s: &SapieApp) -> El {
                     });
                 }),
             ],
+        ))
+        .child(card(
+            "settings-metadata",
+            "Game metadata",
+            metadata_controls,
         ))
         .child(card(
             "settings-updates",
@@ -3284,7 +3398,8 @@ mod tests {
             worker: Latest::default(),
             metadata_worker: Latest::default(),
             metadata_refreshing: false,
-            metadata_refresh_pending: false,
+            metadata_refresh_pending: Vec::new(),
+            metadata_menu_open: None,
             image_cache: None,
             brand_mark: None,
             cover_images: HashMap::new(),
@@ -3334,6 +3449,48 @@ mod tests {
         assert!(library_filter_matches(&record, LibraryFilter::Favorites, false));
         assert!(library_filter_matches(&record, LibraryFilter::Installed, true));
         assert_eq!(LibraryLayout::default(), LibraryLayout::Grid);
+    }
+
+    #[test]
+    fn library_overflow_menu_exposes_game_specific_recache_in_grid_and_list() {
+        for layout in [LibraryLayout::Grid, LibraryLayout::List] {
+            let mut state = test_state();
+            state.page = Page::Library;
+            state.preview_mode = true;
+            state.library_layout = layout;
+            let mut record = GameRecord::new("/preview/quake.exe");
+            record.appid = Some(220);
+            state.state.games.insert(record.exe_path.clone(), record.clone());
+            state.metadata_menu_open = Some(record.exe_path.clone());
+            let key = stable_key(&record.exe_path);
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (1240.0, 780.0),
+                Env { system_dark: true, scale: 1.0 },
+            );
+            runtime.frame(0.0);
+            assert!(runtime.find(&format!("library-game-menu-{key}")).is_some());
+            assert!(runtime.find(&format!("library-game-recache-{key}")).is_some());
+        }
+    }
+
+    #[test]
+    fn settings_exposes_global_metadata_recache_when_games_have_app_ids() {
+        let mut state = test_state();
+        state.page = Page::Settings;
+        state.preview_mode = true;
+        let mut record = GameRecord::new("/preview/quake.exe");
+        record.appid = Some(220);
+        state.state.games.insert(record.exe_path.clone(), record);
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("settings-recache-metadata").is_some());
     }
 
     #[test]
