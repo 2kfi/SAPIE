@@ -1,0 +1,166 @@
+package packaging
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"crypto/rand"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sapie/sapie/server/internal/schema"
+)
+
+func writeBytes(t *testing.T,path string,data []byte) {
+	t.Helper()
+	if err:=os.MkdirAll(filepath.Dir(path),0o750);err!=nil{t.Fatal(err)}
+	if err:=os.WriteFile(path,data,0o640);err!=nil{t.Fatal(err)}
+}
+
+func randomFile(t *testing.T,path string,size int) {
+	t.Helper()
+	data:=make([]byte,size)
+	if _,err:=rand.Read(data);err!=nil{t.Fatal(err)}
+	writeBytes(t,path,data)
+}
+
+func TestPackageDirectoryBuildsMultiArtifactGameAndPublishes(t *testing.T) {
+	temp:=t.TempDir()
+	source:=filepath.Join(temp,"source")
+	randomFile(t,filepath.Join(source,"bin","game.exe"),1_100_000)
+	randomFile(t,filepath.Join(source,"data","world.dat"),1_100_000)
+	work:=filepath.Join(temp,"work")
+	projectDir,err:=InitProject(work,"123456","Example Game",source)
+	if err!=nil{t.Fatal(err)}
+	if err:=SetMetadata(projectDir,"2011-11-08",42680,false,[]string{"Studio A"},[]string{"Publisher"},[]string{"Action"});err!=nil{t.Fatal(err)}
+	poster:=filepath.Join(temp,"poster.webp")
+	writeBytes(t,poster,[]byte("test-webp-bytes"))
+	if err:=AddArtwork(projectDir,"poster",poster);err!=nil{t.Fatal(err)}
+	if err:=BuildBase(projectDir,2<<20);err!=nil{t.Fatal(err)}
+	if err:=BuildBase(projectDir,2<<20);err!=nil{t.Fatalf("repeatable base rebuild: %v",err)}
+
+	addonSource:=filepath.Join(temp,"addon")
+	writeBytes(t,filepath.Join(addonSource,"zone","addon-map.dat"),[]byte("addon data"))
+	if err:=AddExtraArtifact(projectDir,"addon","addon-001",addonSource,"zone/maps",nil,[]string{"game:installed"},false);err!=nil{t.Fatal(err)}
+
+	patchSource:=filepath.Join(temp,"patch")
+	writeBytes(t,filepath.Join(patchSource,"payload","root","patched.exe"),[]byte("patched root"))
+	writeBytes(t,filepath.Join(patchSource,"payload","maps","map.bin"),[]byte("patched map"))
+	if err:=AddExtraArtifact(projectDir,"patch","patch-001",patchSource,".",[]string{"payload/root=.","payload/maps=zone/maps"},[]string{"game:installed","artifact:addon-001:installed"},true);err!=nil{t.Fatal(err)}
+
+	output:=filepath.Join(temp,"dist","123456")
+	built,err:=BuildProject(projectDir,output,2<<20)
+	if err!=nil{t.Fatalf("build: %v",err)}
+	if err:=ValidateGameDir(built,"123456");err!=nil{t.Fatalf("validate: %v",err)}
+	metadataBytes,err:=os.ReadFile(filepath.Join(built,"metadata.json"));if err!=nil{t.Fatal(err)}
+	if err:=schema.Validate("metadata-v1",metadataBytes);err!=nil{t.Fatal(err)}
+	var document map[string]any
+	if err:=json.Unmarshal(metadataBytes,&document);err!=nil{t.Fatal(err)}
+	game:=document["game"].(map[string]any)
+	if game["is_steam_game"]!=true || game["steam"].(map[string]any)["appid"]!=float64(42680){t.Fatalf("Steam identity was not preserved: %#v",game)}
+	installation:=document["installation"].(map[string]any)
+	artifacts:=installation["artifacts"].([]any)
+	if len(artifacts)!=4{t.Fatalf("generated %d artifacts, want 4",len(artifacts))}
+	if _,ok:=document["metadata_art"].(map[string]any)["assets"].(map[string]any)["poster"];!ok{t.Fatal("poster descriptor missing")}
+
+	library:=filepath.Join(temp,"game-lib")
+	if err:=PublishGame(library,built,"123456",false);err!=nil{t.Fatalf("publish: %v",err)}
+	catalogBytes,err:=os.ReadFile(filepath.Join(library,"library.json"));if err!=nil{t.Fatal(err)}
+	if err:=schema.Validate("library-v1",catalogBytes);err!=nil{t.Fatal(err)}
+	var catalog Catalog
+	if err:=json.Unmarshal(catalogBytes,&catalog);err!=nil{t.Fatal(err)}
+	if catalog.LibraryRevision!=1 || len(catalog.Games)!=1 || catalog.Games[0].Poster!="123456/metadata_art/poster.webp"{t.Fatalf("unexpected catalog: %#v",catalog)}
+	if err:=PublishGame(library,built,"123456",false);err==nil{t.Fatal("duplicate ID publication unexpectedly succeeded")}
+	if err:=PublishGame(library,built,"123456",true);err!=nil{t.Fatalf("explicit update: %v",err)}
+	catalogBytes,err=os.ReadFile(filepath.Join(library,"library.json"));if err!=nil{t.Fatal(err)}
+	if err:=json.Unmarshal(catalogBytes,&catalog);err!=nil{t.Fatal(err)}
+	if catalog.LibraryRevision!=2{t.Fatalf("library revision = %d, want 2",catalog.LibraryRevision)}
+	if _,err:=os.Stat(filepath.Join(library,"123456","game-package-001.tar.gz"));err!=nil{t.Fatal(err)}
+}
+
+func TestBasePackagesAreDeterministicAndEnforceInjectedLimit(t *testing.T) {
+	temp:=t.TempDir()
+	source:=filepath.Join(temp,"source")
+	randomFile(t,filepath.Join(source,"a.bin"),128_000)
+	randomFile(t,filepath.Join(source,"b.bin"),128_000)
+	project,err:=InitProject(filepath.Join(temp,"work"),"654321","Small Game",source);if err!=nil{t.Fatal(err)}
+	if err:=BuildBase(project,256_000);err!=nil{t.Fatal(err)}
+	archive:=filepath.Join(project,"artifacts","game-package-001.tar.gz")
+	first,err:=os.ReadFile(archive);if err!=nil{t.Fatal(err)}
+	if err:=BuildBase(project,256_000);err!=nil{t.Fatal(err)}
+	second,err:=os.ReadFile(archive);if err!=nil{t.Fatal(err)}
+	if !bytes.Equal(first,second){t.Fatal("identical inputs produced different package bytes")}
+	if err:=BuildBase(project,1024);err==nil{t.Fatal("package limit smaller than a source file unexpectedly succeeded")}
+}
+
+func TestImportZipAndTarArchives(t *testing.T) {
+	temp:=t.TempDir()
+	zipPath:=filepath.Join(temp,"source.zip")
+	file,err:=os.Create(zipPath);if err!=nil{t.Fatal(err)}
+	writer:=zip.NewWriter(file)
+	entry,err:=writer.Create("root/game.txt");if err!=nil{t.Fatal(err)}
+	_,_=entry.Write([]byte("zip"))
+	if err:=writer.Close();err!=nil{t.Fatal(err)}
+	if err:=file.Close();err!=nil{t.Fatal(err)}
+	zipOut:=filepath.Join(temp,"zip-out")
+	if err:=importSource(zipPath,zipOut);err!=nil{t.Fatalf("ZIP import: %v",err)}
+	if data,err:=os.ReadFile(filepath.Join(zipOut,"root","game.txt"));err!=nil||string(data)!="zip"{t.Fatalf("ZIP content = %q, %v",data,err)}
+
+	tarPath:=filepath.Join(temp,"source.tar")
+	tarFile,err:=os.Create(tarPath);if err!=nil{t.Fatal(err)}
+	tarWriter:=tar.NewWriter(tarFile)
+	if err:=tarWriter.WriteHeader(&tar.Header{Name:".",Typeflag:tar.TypeDir,Mode:0o755});err!=nil{t.Fatal(err)}
+	payload:=[]byte("tar")
+	if err:=tarWriter.WriteHeader(&tar.Header{Name:"./root/game.txt",Typeflag:tar.TypeReg,Mode:0o644,Size:int64(len(payload))});err!=nil{t.Fatal(err)}
+	if _,err:=tarWriter.Write(payload);err!=nil{t.Fatal(err)}
+	if err:=tarWriter.Close();err!=nil{t.Fatal(err)}
+	if err:=tarFile.Close();err!=nil{t.Fatal(err)}
+	tarOut:=filepath.Join(temp,"tar-out")
+	if err:=importSource(tarPath,tarOut);err!=nil{t.Fatalf("TAR import: %v",err)}
+	if data,err:=os.ReadFile(filepath.Join(tarOut,"root","game.txt"));err!=nil||string(data)!="tar"{t.Fatalf("TAR content = %q, %v",data,err)}
+}
+
+func TestImportRejectsTraversalSymlinksAndInstallerFormats(t *testing.T) {
+	temp:=t.TempDir()
+	badTar:=filepath.Join(temp,"bad.tar")
+	file,err:=os.Create(badTar);if err!=nil{t.Fatal(err)}
+	writer:=tar.NewWriter(file)
+	payload:=[]byte("escape")
+	_ = writer.WriteHeader(&tar.Header{Name:"../outside.txt",Typeflag:tar.TypeReg,Mode:0o644,Size:int64(len(payload))})
+	_,_=writer.Write(payload)
+	_ = writer.Close()
+	_ = file.Close()
+	if err:=importSource(badTar,filepath.Join(temp,"bad-out"));err==nil{t.Fatal("TAR traversal entry unexpectedly imported")}
+	if err:=importSource(filepath.Join(temp,"setup.exe"),filepath.Join(temp,"exe-out"));err==nil||!strings.Contains(err.Error(),"extract it"){t.Fatalf("installer message = %v",err)}
+}
+
+func TestDependencyCyclesAndMultiStepDestinationMapping(t *testing.T) {
+	if err:=detectCycles(map[string][]string{"base-001":{"base-002"},"base-002":{"base-001"}},"install");err==nil{t.Fatal("dependency cycle unexpectedly accepted")}
+	item:=Install{Method:"steps",Steps:[]InstallStep{
+		{Method:"extract",Source:"payload/root",Destination:Destination{Root:"game",Path:"."}},
+		{Method:"extract",Source:"payload/maps",Destination:Destination{Root:"game",Path:"zone/maps"}},
+	}}
+	paths,err:=destinationPaths("payload/root/game.exe",item);if err!=nil{t.Fatal(err)}
+	if len(paths)!=1||paths[0]!="game.exe"{t.Fatalf("root destination = %#v",paths)}
+	paths,err=destinationPaths("payload/maps/map.bin",item);if err!=nil{t.Fatal(err)}
+	if len(paths)!=1||paths[0]!="zone/maps/map.bin"{t.Fatalf("maps destination = %#v",paths)}
+	if _,err:=destinationPaths("unmapped/file.bin",item);err==nil{t.Fatal("unmapped archive path unexpectedly accepted")}
+}
+
+func TestNonSteamGamesDoNotRequireSteamAppIDs(t *testing.T) {
+	temp:=t.TempDir()
+	source:=filepath.Join(temp,"source")
+	writeBytes(t,filepath.Join(source,"game.bin"),[]byte("game"))
+	project,err:=InitProject(filepath.Join(temp,"work"),"111222","Standalone",source);if err!=nil{t.Fatal(err)}
+	if err:=BuildBase(project,2<<20);err!=nil{t.Fatal(err)}
+	output,err:=BuildProject(project,filepath.Join(temp,"dist"),2<<20);if err!=nil{t.Fatal(err)}
+	data,err:=os.ReadFile(filepath.Join(output,"metadata.json"));if err!=nil{t.Fatal(err)}
+	var document map[string]any
+	if err:=json.Unmarshal(data,&document);err!=nil{t.Fatal(err)}
+	game:=document["game"].(map[string]any)
+	if game["is_steam_game"]!=false{t.Fatalf("non-Steam flag = %#v",game["is_steam_game"])}
+	if _,exists:=game["steam"];exists{t.Fatal("non-Steam metadata contains a meaningless Steam identity")}
+}
