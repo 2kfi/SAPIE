@@ -4517,6 +4517,7 @@ mod tests {
             about_glow: None,
             nav_caret: None,
             nav_bell: None,
+            library_search_icon: None,
             hero_fade: None,
             about_feedback: None,
             licenses_open: false,
