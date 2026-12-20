@@ -741,10 +741,36 @@ fn test_install_plan(artifact_id: &str, paths: &[&str]) -> InstallPlan {
                 })
                 .collect(),
         },
+        manifest_known: true,
         archive_path: PathBuf::from(format!("{artifact_id}.tar.gz")),
         size_bytes: 1,
         sha256: "b".repeat(64),
     }
+}
+
+#[test]
+fn unknown_write_manifests_force_single_item_install_batches() {
+    let known_before = test_install_plan("base-a", &["bin/game.exe"]);
+    let mut unknown = test_install_plan("base-b", &["data/one.bin"]);
+    unknown.manifest_known = false;
+    let known_after = test_install_plan("base-c", &["data/two.bin"]);
+    let plans = vec![known_before, unknown, known_after];
+
+    assert_eq!(
+        select_parallel_install_batch(&plans, 4),
+        vec![0],
+        "a known manifest batch must stop before an unknown manifest"
+    );
+    assert_eq!(
+        select_parallel_install_batch(&plans[1..], 4),
+        vec![0],
+        "an artifact without a server manifest must install alone"
+    );
+    assert_eq!(
+        select_parallel_install_batch(&plans[2..], 4),
+        vec![0],
+        "known manifests may be scheduled after the sequential fallback"
+    );
 }
 
 #[test]
