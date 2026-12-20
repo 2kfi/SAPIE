@@ -5,6 +5,10 @@ pub(crate) fn bg() -> Color {
     Color::srgb_u8(23, 25, 29)
 }
 
+pub(crate) fn about() -> Color {
+    Color::srgb_u8(11, 12, 16)
+}
+
 pub(crate) fn sidebar() -> Color {
     Color::srgb_u8(20, 22, 26)
 }
@@ -68,6 +72,7 @@ mod tests {
     #[test]
     fn generated_tokens_match_the_canonical_srgb_hex_values() {
         assert_eq!(bg().hex(), "#17191dff");
+        assert_eq!(about().hex(), "#0b0c10ff");
         assert_eq!(sidebar().hex(), "#14161aff");
         assert_eq!(panel().hex(), "#1d2025ff");
         assert_eq!(panel_hover().hex(), "#252930ff");
