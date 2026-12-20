@@ -1767,6 +1767,25 @@ pub fn download_artifact(
     artifact_progress(data_dir, game_id)
 }
 
+fn pending_required_artifact_ids(
+    metadata: &GameMetadata,
+    state: &PersistedRemoteState,
+) -> Vec<String> {
+    metadata
+        .installation
+        .required_artifacts
+        .iter()
+        .filter(|artifact_id| {
+            !state
+                .games
+                .get(&metadata.game_id)
+                .and_then(|game| game.artifacts.get(*artifact_id))
+                .is_some_and(|record| record.install == InstallState::Installed)
+        })
+        .cloned()
+        .collect()
+}
+
 fn eligible_required_artifact_ids(
     pending: &[String],
     metadata: &GameMetadata,
@@ -1869,7 +1888,7 @@ pub fn install_game(
     }
     game_state.install_root = Some(install_root_text);
     save_state(data_dir, &state)?;
-    let mut pending = metadata.installation.required_artifacts.clone();
+    let mut pending = pending_required_artifact_ids(&metadata, &state);
     while !pending.is_empty() {
         let state_now = load_state(data_dir)?;
         let eligible_ids = eligible_required_artifact_ids(&pending, &metadata, &state_now);
