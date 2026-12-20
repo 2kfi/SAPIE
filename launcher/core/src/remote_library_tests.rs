@@ -392,10 +392,7 @@ fn metadata_rejects_invalid_download_dependency_statuses_and_cycles() {
         artifact_id: "base".into(),
         status: "installed".into(),
     }];
-    let metadata = metadata_with_required(
-        vec![base.clone(), invalid_status],
-        vec!["base".into()],
-    );
+    let metadata = metadata_with_required(vec![base.clone(), invalid_status], vec!["base".into()]);
     assert!(validate_metadata(&metadata, "123456").is_err());
 
     let mut cyclic_base = base_artifact("base", true, empty_dependency());
@@ -408,10 +405,7 @@ fn metadata_rejects_invalid_download_dependency_statuses_and_cycles() {
         artifact_id: "base".into(),
         status: "verified".into(),
     }];
-    let cyclic = metadata_with_required(
-        vec![cyclic_base, cyclic_addon],
-        vec!["base".into()],
-    );
+    let cyclic = metadata_with_required(vec![cyclic_base, cyclic_addon], vec!["base".into()]);
     assert!(validate_metadata(&cyclic, "123456").is_err());
 }
 
@@ -436,8 +430,12 @@ fn artifact_progress_preserves_live_download_state_and_byte_counts() {
     assert_eq!(progress[0].downloaded_bytes, 8 * 1024 * 1024);
     assert_eq!(progress[0].total_size_bytes, 32 * 1024 * 1024);
 
-    let persisted: PersistedRemoteState = read_json(&state_path(&temp), MAX_METADATA_BYTES).unwrap();
-    assert_eq!(persisted.games["123456"].artifacts["base-001"].download, DownloadState::Downloading);
+    let persisted: PersistedRemoteState =
+        read_json(&state_path(&temp), MAX_METADATA_BYTES).unwrap();
+    assert_eq!(
+        persisted.games["123456"].artifacts["base-001"].download,
+        DownloadState::Downloading
+    );
     let _ = fs::remove_dir_all(temp);
 }
 
@@ -475,14 +473,8 @@ fn download_worker_reports_downloading_downloaded_and_verifying_states() {
     artifact.archive.sha256 = digest.clone();
 
     let (sender, receiver) = mpsc::channel();
-    let (size, hash) = download_one(
-        &address.to_string(),
-        "123456",
-        &artifact,
-        &temp,
-        &sender,
-    )
-    .unwrap();
+    let (size, hash) =
+        download_one(&address.to_string(), "123456", &artifact, &temp, &sender).unwrap();
     drop(sender);
     server.join().unwrap();
 
@@ -498,7 +490,9 @@ fn download_worker_reports_downloading_downloaded_and_verifying_states() {
     assert!(states.contains(&DownloadState::Downloading));
     assert!(states.contains(&DownloadState::Downloaded));
     assert!(states.contains(&DownloadState::Verifying));
-    assert!(downloads_dir(&temp, "123456").join(&artifact.file).is_file());
+    assert!(downloads_dir(&temp, "123456")
+        .join(&artifact.file)
+        .is_file());
     let _ = fs::remove_dir_all(temp);
 }
 
@@ -535,7 +529,9 @@ fn required_download_action_fetches_and_verifies_required_packages() {
             let mut buffer = [0u8; 1024];
             while !request.windows(4).any(|window| window == b"\r\n\r\n") {
                 let count = stream.read(&mut buffer).unwrap();
-                if count == 0 { break; }
+                if count == 0 {
+                    break;
+                }
                 request.extend_from_slice(&buffer[..count]);
             }
             let path = String::from_utf8_lossy(&request)
