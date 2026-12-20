@@ -242,7 +242,7 @@ func fileEntry(sourceRoot, archivePath, outputPath string) (FileEntry, error) {
 	if err != nil { return FileEntry{}, err }
 	info, err := os.Stat(filepath.Join(sourceRoot, filepath.FromSlash(archivePath)))
 	if err != nil { return FileEntry{}, err }
-	return FileEntry{Path: outputPath, Type: "file", Size: size, SHA256: digest, Mode: uint32(info.Mode().Perm())}, nil
+	return FileEntry{Path: outputPath, ArchivePath: archivePath, Type: "file", Size: size, SHA256: digest, Mode: uint32(info.Mode().Perm())}, nil
 }
 
 func isOldEnough(info os.FileInfo) bool {
