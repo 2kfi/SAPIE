@@ -324,6 +324,7 @@ impl Drop for StagingCleanup {
 #[derive(Clone, Debug)]
 struct InstallPlan {
     manifest: ArtifactFileManifest,
+    manifest_known: bool,
     archive_path: PathBuf,
     size_bytes: u64,
     sha256: String,
@@ -496,13 +497,13 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path, maximum: u64) -> Result<
         .map_err(|error| invalid(format!("Invalid cached SAPIE JSON: {error}")))
 }
 
-fn read_server_document(
+fn read_server_document_optional(
     server: &str,
     relative: &str,
     cache_path: &Path,
     etag_path: &Path,
     maximum: u64,
-) -> Result<Vec<u8>> {
+) -> Result<Option<Vec<u8>>> {
     let normalized = auth::validate_server(server)?;
     let relative = safe_relative(relative)?;
     let path = relative.to_string_lossy().replace('\\', "/");
@@ -518,8 +519,14 @@ fn read_server_document(
     let response = match request.call() {
         Ok(response) => response,
         Err(ureq::Error::Status(304, _)) => {
-            return fs::read(cache_path)
-                .map_err(|error| io_error("Could not read cached server document", error));
+            let bytes = fs::read(cache_path)
+                .map_err(|error| io_error("Could not read cached server document", error))?;
+            return Ok(Some(bytes));
+        }
+        Err(ureq::Error::Status(404, _)) => {
+            let _ = fs::remove_file(cache_path);
+            let _ = fs::remove_file(etag_path);
+            return Ok(None);
         }
         Err(error) => return Err(io_error("Could not fetch SAPIE library document", error)),
     };
@@ -543,7 +550,18 @@ fn read_server_document(
     if let Some(etag) = etag {
         atomic_write(etag_path, etag.as_bytes())?;
     }
-    Ok(bytes)
+    Ok(Some(bytes))
+}
+
+fn read_server_document(
+    server: &str,
+    relative: &str,
+    cache_path: &Path,
+    etag_path: &Path,
+    maximum: u64,
+) -> Result<Vec<u8>> {
+    read_server_document_optional(server, relative, cache_path, etag_path, maximum)?
+        .ok_or_else(|| invalid("Remote SAPIE library document was not found."))
 }
 
 pub fn fetch_catalog(server: &str, data_dir: &Path) -> Result<LibraryCatalog> {
@@ -2048,6 +2066,110 @@ pub fn install_optional_artifact(
     })
 }
 
+fn manifest_from_verified_archive(
+    archive_path: &Path,
+    artifact: &Artifact,
+) -> Result<ArtifactFileManifest> {
+    let file = File::open(archive_path)
+        .map_err(|error| io_error("Could not open verified archive to inspect its contents", error))?;
+    let decoder = GzDecoder::new(file);
+    let mut archive = Archive::new(decoder);
+    let entries = archive
+        .entries()
+        .map_err(|error| io_error("Could not inspect verified archive entries", error))?;
+    let mut files = Vec::new();
+    let mut archive_paths = HashSet::new();
+    let mut expanded = 0u64;
+    let mut entry_count = 0usize;
+
+    for entry in entries {
+        let mut entry =
+            entry.map_err(|error| io_error("Could not inspect archive entry", error))?;
+        entry_count += 1;
+        if entry_count > MAX_ARCHIVE_ENTRIES {
+            return Err(invalid("Archive exceeds the file-count safety limit."));
+        }
+        let entry_type = entry.header().entry_type();
+        let raw_path = entry
+            .path()
+            .map_err(|error| invalid(format!("Archive contains an invalid path: {error}")))?
+            .to_string_lossy()
+            .into_owned();
+        let archive_name = archive_entry_path(&raw_path)?;
+        if entry_type.is_dir() {
+            continue;
+        }
+        if !entry_type.is_file() {
+            return Err(invalid(format!(
+                "Archive entry {archive_name} uses an unsupported type (links and special files are rejected)."
+            )));
+        }
+        if !archive_paths.insert(archive_name.to_ascii_lowercase()) {
+            return Err(invalid(format!(
+                "Archive contains duplicate file {archive_name}."
+            )));
+        }
+
+        let expected_size = entry.size();
+        expanded = expanded
+            .checked_add(expected_size)
+            .ok_or_else(|| invalid("Archive expanded size overflowed."))?;
+        if expanded > MAX_EXPANDED_BYTES {
+            return Err(invalid("Archive exceeds the expanded-size safety limit."));
+        }
+
+        let mapped = installation_output_paths(Path::new(&archive_name), &artifact.install)?;
+        let mut hasher = Sha256::new();
+        let mut total = 0u64;
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let count = entry
+                .read(&mut buffer)
+                .map_err(|error| io_error("Could not inspect archive file contents", error))?;
+            if count == 0 {
+                break;
+            }
+            total = total
+                .checked_add(count as u64)
+                .ok_or_else(|| invalid("Archive file size overflowed."))?;
+            if total > expected_size {
+                return Err(invalid(format!(
+                    "Archive file {archive_name} exceeds its declared size."
+                )));
+            }
+            hasher.update(&buffer[..count]);
+        }
+        if total != expected_size {
+            return Err(invalid(format!(
+                "Archive file {archive_name} does not match its declared size."
+            )));
+        }
+        if mapped.is_empty() {
+            continue;
+        }
+        let digest = format!("{:x}", hasher.finalize());
+        let mode = entry.header().mode().ok().map(|value| value & 0o755);
+        for output in mapped {
+            files.push(ManifestFile {
+                path: output.to_string_lossy().replace('\\', "/"),
+                archive_path: Some(archive_name.clone()),
+                file_type: "file".to_owned(),
+                size_bytes: expected_size,
+                sha256: digest.clone(),
+                mode,
+            });
+        }
+    }
+
+    let manifest = ArtifactFileManifest {
+        schema_version: SCHEMA_VERSION,
+        artifact_id: artifact.id.clone(),
+        files,
+    };
+    validate_file_manifest(&manifest, artifact)?;
+    Ok(manifest)
+}
+
 fn load_install_plan(
     server: &str,
     metadata: &GameMetadata,
@@ -2067,22 +2189,28 @@ fn load_install_plan(
         .join(game_id)
         .join(format!("{}.json", artifact.id));
     let manifest_etag = manifest_cache.with_extension("etag");
-    let manifest_bytes = read_server_document(
+    let archive_path = downloads_dir(data_dir, game_id).join(&artifact.file);
+    let manifest_bytes = read_server_document_optional(
         server,
         &manifest_path,
         &manifest_cache,
         &manifest_etag,
         MAX_METADATA_BYTES as u64,
     )?;
-    let manifest: ArtifactFileManifest =
-        serde_json::from_slice(&manifest_bytes).map_err(|error| {
-            invalid(format!(
-                "Artifact {} has an invalid file manifest: {error}",
-                artifact.id
-            ))
-        })?;
-    validate_file_manifest(&manifest, artifact)?;
-    let archive_path = downloads_dir(data_dir, game_id).join(&artifact.file);
+    let (manifest, manifest_known) = match manifest_bytes {
+        Some(bytes) => {
+            let manifest: ArtifactFileManifest =
+                serde_json::from_slice(&bytes).map_err(|error| {
+                    invalid(format!(
+                        "Artifact {} has an invalid file manifest: {error}",
+                        artifact.id
+                    ))
+                })?;
+            validate_file_manifest(&manifest, artifact)?;
+            (manifest, true)
+        }
+        None => (manifest_from_verified_archive(&archive_path, artifact)?, false),
+    };
     let (size_bytes, sha256) = hash_file(&archive_path)?;
     if size_bytes != artifact.archive.size_bytes
         || !sha256.eq_ignore_ascii_case(&artifact.archive.sha256)
@@ -2094,6 +2222,7 @@ fn load_install_plan(
     }
     Ok(InstallPlan {
         manifest,
+        manifest_known,
         archive_path,
         size_bytes,
         sha256,
