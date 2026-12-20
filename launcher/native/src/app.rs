@@ -168,6 +168,8 @@ pub struct SapieApp {
     brand_mark: Option<Image>,
     about_icon: Option<Image>,
     about_glow: Option<Image>,
+    nav_caret: Option<Image>,
+    nav_bell: Option<Image>,
     about_feedback: Option<String>,
     licenses_open: bool,
     cover_images: HashMap<String, Image>,
@@ -259,6 +261,8 @@ impl SapieApp {
             brand_mark: None,
             about_icon: None,
             about_glow: None,
+            nav_caret: None,
+            nav_bell: None,
             about_feedback: None,
             licenses_open: false,
             cover_images: HashMap::new(),
@@ -677,6 +681,8 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     );
     s.about_icon = Some(cache.load(include_bytes!("../../../design/app-icon.svg").as_slice()));
     s.about_glow = Some(cache.load(include_bytes!("../assets/about-glow.svg").as_slice()));
+    s.nav_caret = Some(cache.load(include_bytes!("../assets/nav-caret.svg").as_slice()));
+    s.nav_bell = Some(cache.load(include_bytes!("../assets/nav-bell.svg").as_slice()));
     s.login_background = Some(cache.load(include_bytes!("../assets/login-background-4k.svg").as_slice()));
     s.image_cache = Some(cache);
     s.refresh_cover_images();
@@ -1109,6 +1115,9 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .fill(tokens::bg())
         .child(top_navigation(s))
         .child(body);
+    if s.page == Page::Settings && settings_dirty(s) {
+        root = root.child(settings_save_bar());
+    }
     if s.licenses_open {
         root = root.child(about_licenses_dialog());
     }
@@ -1141,11 +1150,11 @@ fn top_navigation(s: &SapieApp) -> El {
                 .center_y()
                 .gap(7.0)
                 .child(brand_mark(s, 25.0))
-                .child(nav_menu_trigger("nav-sapie-menu", "SAPIE", "sapie", false, s.nav_menu_open.as_deref())),
+                .child(nav_menu_trigger("nav-sapie-menu", "SAPIE", "sapie", false, s.nav_menu_open.as_deref(), s.nav_caret.as_ref())),
         )
         .child(nav_tab(s, Page::Home, "Home"))
         .child(nav_tab(s, Page::Library, "Library"))
-        .child(nav_menu_trigger("nav-social-menu", "Social", "social", social_active, s.nav_menu_open.as_deref()))
+        .child(nav_menu_trigger("nav-social-menu", "Social", "social", social_active, s.nav_menu_open.as_deref(), s.nav_caret.as_ref()))
         .child(spacer());
 
     if s.preview_mode {
@@ -1166,11 +1175,29 @@ fn top_navigation(s: &SapieApp) -> El {
         bar = bar.child(text("●").font(type_::LABEL).color(tokens::warning()));
     }
     bar = bar
-        .child(action_button("nav-notifications", "♧", false, |s, _| {
-            s.nav_menu_open = None;
-            s.navigate(Page::Requests);
-        }))
-        .child(nav_menu_trigger("nav-account-menu", account_name, "account", false, s.nav_menu_open.as_deref()));
+        .child(
+            row()
+                .key("nav-notifications")
+                .role("button")
+                .label("Notifications and requests")
+                .focusable(true)
+                .press_on_return()
+                .cursor(Cursor::Pointer)
+                .size(34.0, 34.0)
+                .center()
+                .radius(6.0)
+                .hover_fill(tokens::panel_hover())
+                .on_press(|s: &mut SapieApp| {
+                    s.nav_menu_open = None;
+                    s.navigate(Page::Requests);
+                })
+                .child(if let Some(icon) = &s.nav_bell {
+                    el().size(15.0, 15.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
+                } else {
+                    text("•").font(type_::BODY).color(tokens::secondary())
+                }),
+        )
+        .child(nav_menu_trigger("nav-account-menu", account_name, "account", false, s.nav_menu_open.as_deref(), s.nav_caret.as_ref()));
 
     let mut items = vec![bar];
     match s.nav_menu_open.as_deref() {
@@ -1266,6 +1293,7 @@ fn nav_menu_trigger(
     menu: &'static str,
     selected: bool,
     current: Option<&str>,
+    caret: Option<&Image>,
 ) -> El {
     let label = label.into();
     let is_open = current == Some(menu);
@@ -1295,7 +1323,11 @@ fn nav_menu_trigger(
         } else {
             tokens::secondary()
         }))
-        .child(text("⌄").font(type_::LABEL).color(tokens::muted()))
+        .child(if let Some(icon) = caret {
+            el().size(10.0, 10.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
+        } else {
+            el().size(10.0, 10.0)
+        })
 }
 
 fn menu_page_item(key: &'static str, label: &'static str, page: Page) -> El {
@@ -2919,7 +2951,6 @@ fn friends_view(s: &SapieApp) -> El {
             let id = value_string(&friend, &["steam_id", "id"]);
             let name = value_string(&friend, &["persona_name", "username", "steam_id"]);
             let presence = presence_label(&friend["persona_state"]);
-            let appid = value_string(&friend, &["appid"]);
             let rich_presence = value_string(&friend, &["rich_presence"]);
             let connect_str = value_string(&friend, &["connect_str"]);
             let mut actions = row().gap(6.0);
@@ -2974,30 +3005,49 @@ fn friends_view(s: &SapieApp) -> El {
                         },
                     ));
             }
-            rows = rows.child(card(
-                format!("friend-{}", stable_key(&id)),
-                name.clone(),
-                vec![
-                    row()
-                        .gap(8.0)
-                        .center_y()
-                        .child(text("●").font(type_::LABEL).color(presence_color(&presence)))
-                        .child(text(presence).font(type_::LABEL).color(tokens::secondary()))
-                        .child(spacer())
-                        .child(actions),
-                    key_value("App ID", &appid, true),
-                    if rich_presence.is_empty() {
-                        body_muted("No rich presence reported.")
-                    } else {
-                        body_text(rich_presence)
-                    },
-                    if connect_str.is_empty() {
-                        body_muted("No connection address reported.")
-                    } else {
-                        body_mono(&connect_str)
-                    },
-                ],
-            ));
+            rows = rows.child(
+                row()
+                    .key(format!("friend-{}", stable_key(&id)))
+                    .w_full()
+                    .h(58.0)
+                    .px(10.0)
+                    .gap(10.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(tokens::panel())
+                    .border(1.0, Color::WHITE.alpha(0.045))
+                    .hover_fill(tokens::panel_hover())
+                    .child(
+                        el()
+                            .size(32.0, 32.0)
+                            .radius(16.0)
+                            .center()
+                            .fill(tokens::accent_soft())
+                            .child(text(name.chars().next().unwrap_or('•').to_uppercase().to_string())
+                                .font(type_::BODY)
+                                .color(tokens::accent())),
+                    )
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(text(name).font(type_::BODY).color(tokens::text_color()))
+                            .child(
+                                row()
+                                    .gap(6.0)
+                                    .center_y()
+                                    .child(text("●").font(type_::LABEL).color(presence_color(&presence)))
+                                    .child(text(presence).font(type_::LABEL).color(tokens::secondary()))
+                                    .child(if rich_presence.is_empty() {
+                                        text("").font(type_::LABEL).color(tokens::muted())
+                                    } else {
+                                        text(rich_presence).font(type_::LABEL).color(tokens::muted()).max_lines(1)
+                                    }),
+                            ),
+                    )
+                    .child(actions),
+            );
         }
     }
     col().key("friends-page").w_full().gap(12.0).child(add_friend).child(rows)
@@ -3412,24 +3462,6 @@ fn settings_view(s: &SapieApp) -> El {
             ],
         ));
 
-    if settings_dirty {
-        page = page.child(
-            row()
-                .key("settings-save-bar")
-                .w_full()
-                .h(54.0)
-                .px(12.0)
-                .center_y()
-                .radius(7.0)
-                .fill(tokens::panel())
-                .border(1.0, tokens::border())
-                .child(body_muted("You have unsaved settings changes."))
-                .child(spacer())
-                .child(action_button("settings-save", "Save settings", true, |s, _| {
-                    save_settings(s);
-                })),
-        );
-    }
     page
 }
 
@@ -3904,6 +3936,31 @@ fn clean_game_description(description: &str) -> String {
         .replace("&lt;", "<")
         .replace("&gt;", ">");
     plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn settings_dirty(s: &SapieApp) -> bool {
+    let saved_channel = s.state.preferences.get("update_channel")
+        .map(String::as_str).unwrap_or("stable");
+    let saved_motion = s.state.preferences.get("reduced_motion")
+        .is_some_and(|value| value == "true");
+    s.update_channel != saved_channel || s.reduced_motion != saved_motion
+}
+
+fn settings_save_bar() -> El {
+    row()
+        .key("settings-save-bar")
+        .w_full()
+        .h(54.0)
+        .px(18.0)
+        .center_y()
+        .gap(10.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(body_muted("You have unsaved settings changes."))
+        .child(spacer())
+        .child(action_button("settings-save", "Save settings", true, |s, _| {
+            save_settings(s);
+        }))
 }
 
 fn save_settings(s: &mut SapieApp) {
