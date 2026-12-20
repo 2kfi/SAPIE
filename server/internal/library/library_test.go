@@ -28,7 +28,16 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func mustJSON(t *testing.T, value any) []byte {\n\tt.Helper()\n\tdata, err := json.Marshal(value)\n\tif err != nil { t.Fatal(err) }\n\treturn data\n}\n\nfunc validFixture(t *testing.T, root string) {
+func mustJSON(t *testing.T, value any) []byte {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func validFixture(t *testing.T, root string) {
 	t.Helper()
 	poster := []byte("art")
 	archive := []byte("data")
