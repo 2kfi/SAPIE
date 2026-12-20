@@ -151,6 +151,27 @@ func TestImportRejectsTraversalSymlinksAndInstallerFormats(t *testing.T) {
 	if err:=importSource(filepath.Join(temp,"setup.exe"),filepath.Join(temp,"exe-out"));err==nil||!strings.Contains(err.Error(),"extract it"){t.Fatalf("installer message = %v",err)}
 }
 
+func TestDownloadDependencyValidation(t *testing.T) {
+	if _,err:=parseDownloadRequirements([]string{"artifact:base-001:installed"});err==nil {
+		t.Fatal("install status was accepted as a download prerequisite")
+	}
+	if _,err:=parseDownloadRequirements([]string{"game:installed"});err==nil {
+		t.Fatal("game install predicate was accepted as a download prerequisite")
+	}
+	parsed,err:=parseDownloadRequirements([]string{"artifact:base-001:verified"})
+	if err!=nil { t.Fatal(err) }
+	if len(parsed)!=1 || parsed[0].ArtifactID!="base-001" || parsed[0].Status!="verified" {
+		t.Fatalf("parsed download dependency = %#v",parsed)
+	}
+	ids:=map[string]Artifact{
+		"base-001":{ID:"base-001",Download:Download{DependsOn:[]DownloadDependency{{ArtifactID:"addon-001",Status:"verified"}}},Install:Install{DependsOn:map[string]any{"all":[]any{}}}},
+		"addon-001":{ID:"addon-001",Download:Download{DependsOn:[]DownloadDependency{{ArtifactID:"base-001",Status:"verified"}}},Install:Install{DependsOn:map[string]any{"all":[]any{}}}},
+	}
+	if err:=validateDependencyGraphs(ids,map[string]bool{},"123456");err==nil {
+		t.Fatal("cyclic download dependency graph was accepted")
+	}
+}
+
 func TestDependencyCyclesAndMultiStepDestinationMapping(t *testing.T) {
 	if err:=detectCycles(map[string][]string{"base-001":{"base-002"},"base-002":{"base-001"}},"install");err==nil{t.Fatal("dependency cycle unexpectedly accepted")}
 	item:=Install{Method:"steps",Steps:[]InstallStep{
