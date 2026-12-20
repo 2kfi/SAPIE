@@ -207,6 +207,18 @@ pub fn prefetch_live_metadata() -> Result<usize, String> {
         let artwork_count = metadata
             .as_ref()
             .map_or(0, |value| value.artwork.len());
+        let cached_artwork_count = metadata.as_ref().map_or(0, |value| {
+            value
+                .artwork
+                .iter()
+                .filter(|asset| {
+                    asset
+                        .cached_path
+                        .as_deref()
+                        .is_some_and(|path| Path::new(path).is_file())
+                })
+                .count()
+        });
         let provider_errors = errors
             .iter()
             .map(|error| {
@@ -236,6 +248,7 @@ pub fn prefetch_live_metadata() -> Result<usize, String> {
             "provider_title": title,
             "provider_sources": sources,
             "artwork_assets": artwork_count,
+            "cached_artwork_files": cached_artwork_count,
             "provider_errors": provider_errors
         }));
     }
