@@ -85,6 +85,11 @@ func syncDirectory(directory string) error {
 
 func copyFile(source, destination string) error {
 	if err := os.MkdirAll(filepath.Dir(destination), 0o750); err != nil { return err }
+	sourceInfo, err := os.Lstat(source)
+	if err != nil { return err }
+	if sourceInfo.Mode()&os.ModeSymlink != 0 || !sourceInfo.Mode().IsRegular() {
+		return fmt.Errorf("refusing to copy non-regular or symlink source %s", source)
+	}
 	in, err := os.Open(source)
 	if err != nil { return err }
 	defer in.Close()
