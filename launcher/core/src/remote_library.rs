@@ -2358,7 +2358,9 @@ fn finalize_install_artifact(
             let receipt_bytes =
                 serde_json::to_vec_pretty(&receipt).map_err(|error| invalid(error.to_string()))?;
             if let Err(error) = atomic_write(&receipt_path, &receipt_bytes) {
-                let _ = recover_install_journals(data_dir, state);
+                if recover_install_journals(data_dir, state).is_ok() {
+                    let _ = fs::remove_dir_all(staged);
+                }
                 artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
                 let _ = save_state(data_dir, state);
                 return Err(error);
@@ -2369,8 +2371,10 @@ fn finalize_install_artifact(
             let journal_bytes =
                 serde_json::to_vec_pretty(&journal).map_err(|error| invalid(error.to_string()))?;
             if let Err(error) = atomic_write(&journal_path, &journal_bytes) {
-                let _ = recover_install_journals(data_dir, state);
-                let _ = fs::remove_file(&receipt_path);
+                if recover_install_journals(data_dir, state).is_ok() {
+                    let _ = fs::remove_file(&receipt_path);
+                    let _ = fs::remove_dir_all(staged);
+                }
                 artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
                 let _ = save_state(data_dir, state);
                 return Err(error);
@@ -2395,7 +2399,9 @@ fn finalize_install_artifact(
         }
         Err(error) => {
             let rollback_error = recover_install_journals(data_dir, state).err();
-            let _ = fs::remove_dir_all(staged);
+            if rollback_error.is_none() {
+                let _ = fs::remove_dir_all(staged);
+            }
             artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
             let _ = save_state(data_dir, state);
             if let Some(rollback_error) = rollback_error {
