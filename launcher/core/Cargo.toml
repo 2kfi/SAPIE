@@ -11,6 +11,9 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 dirs = "7"
+flate2 = "1.1"
+tar = "0.4"
+sha2 = "0.10.9"
 keyring = { version = "3", features = [
   "apple-native",
   "windows-native",
