@@ -628,10 +628,13 @@ func validateArtifactDependencies(artifacts []artifact, requiredIDs map[string]s
 	installEdges := make(map[string][]string, len(artifacts))
 	for _, item := range artifacts {
 		for _, dependency := range item.Download.DependsOn {
-			if _, exists := byID[dependency]; !exists {
-				return fmt.Errorf("artifact %s download dependency references missing artifact %s", item.ID, dependency)
+			if dependency.Status != "verified" {
+				return fmt.Errorf("artifact %s download dependency on %s has unsupported status %q", item.ID, dependency.ArtifactID, dependency.Status)
 			}
-			downloadEdges[item.ID] = append(downloadEdges[item.ID], dependency)
+			if _, exists := byID[dependency.ArtifactID]; !exists {
+				return fmt.Errorf("artifact %s download dependency references missing artifact %s", item.ID, dependency.ArtifactID)
+			}
+			downloadEdges[item.ID] = append(downloadEdges[item.ID], dependency.ArtifactID)
 		}
 		var expression any
 		if err := json.Unmarshal(item.Install.DependsOn, &expression); err != nil {
