@@ -856,6 +856,7 @@ pub fn spec() -> AppSpec<SapieApp> {
             ("home", scene_home),
             ("library-empty", scene_library_empty),
             ("library", scene_library),
+            ("remote-store", scene_remote_store),
             ("library-selected", scene_library_selected),
             ("library-list", scene_library_list),
             ("game-details", scene_game_details),
@@ -994,6 +995,11 @@ fn scene_library_empty(s: &mut SapieApp) {
 
 fn scene_library(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::Library, true);
+}
+
+fn scene_remote_store(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::RemoteStore, true);
+    s.load_remote_catalog();
 }
 
 fn scene_library_selected(s: &mut SapieApp) {
@@ -4575,6 +4581,7 @@ mod tests {
             Page::SignIn,
             Page::Home,
             Page::Library,
+            Page::RemoteStore,
             Page::Game,
             Page::AddGame,
             Page::Friends,
