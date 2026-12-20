@@ -302,6 +302,9 @@ impl SapieApp {
         if page == Page::Game {
             self.load_selected_game_options();
         }
+        if page == Page::RemoteStore {
+            self.load_remote_catalog();
+        }
         if page == Page::Logs {
             self.log_cache = if self.preview_mode {
                 String::new()
@@ -309,6 +312,70 @@ impl SapieApp {
                 service::read_log()
             };
         }
+    }
+
+    fn load_remote_catalog(&mut self) {
+        if self.preview_mode {
+            self.remote_catalog = Some(json!({
+                "schema_version": 1,
+                "library_revision": 1,
+                "games": [
+                    {"id":"123456","name":"Example Steam Game","metadata":"123456/metadata.json","poster":null},
+                    {"id":"654321","name":"Example Standalone Game","metadata":"654321/metadata.json","poster":null}
+                ]
+            }));
+            self.remote_selected_game = None;
+            self.remote_metadata = None;
+            self.notice = Some("Remote Store is a server-backed feature. Preview mode shows fixture entries only; no network or installation is performed.".into());
+            return;
+        }
+        self.begin_work("Fetching the remote game catalog", move || {
+            let value = service::fetch_remote_catalog()?;
+            Ok(WorkResult::RemoteCatalog(value))
+        });
+    }
+
+    fn open_remote_game(&mut self, game_id: String) {
+        if self.preview_mode {
+            self.remote_selected_game = Some(game_id.clone());
+            self.remote_metadata = Some(json!({
+                "schema_version":1,
+                "game_id":game_id,
+                "game":{"friendly_name":"Preview game metadata","is_steam_game":false},
+                "installation":{"required_artifacts":[],"artifacts":[]}
+            }));
+            self.notice = Some("Preview metadata is illustrative only. No request was sent.".into());
+            return;
+        }
+        self.remote_selected_game = Some(game_id.clone());
+        self.remote_metadata = None;
+        self.remote_install_status = None;
+        self.begin_work("Loading game package metadata", move || {
+            let value = service::fetch_remote_game_metadata(&game_id)?;
+            Ok(WorkResult::RemoteMetadata { game_id, value })
+        });
+    }
+
+    fn install_remote_game(&mut self, game_id: String) {
+        if self.preview_mode {
+            self.notice = Some("Remote installation is disabled in preview mode.".into());
+            return;
+        }
+        self.begin_work("Downloading and installing required game packages", move || {
+            let value = service::install_remote_game(&game_id)?;
+            Ok(WorkResult::RemoteInstall { value })
+        });
+    }
+
+    fn install_remote_artifact(&mut self, game_id: String, artifact_id: String) {
+        if self.preview_mode {
+            self.notice = Some("Remote package installation is disabled in preview mode.".into());
+            return;
+        }
+        self.begin_work("Downloading and installing optional package", move || {
+            let value = service::install_remote_artifact(&game_id, &artifact_id)?;
+            Ok(WorkResult::RemoteInstall { value })
+        });
     }
 
     fn fetch_page(&mut self, page: Page, path: String, message: &str) {
