@@ -3924,7 +3924,7 @@ fn clean_game_description(description: &str) -> String {
     let mut value = description.trim().to_owned();
     for prefix in ["About the Game", "ABOUT THE GAME", "Edition Comparison", "Edition Comparison:"] {
         if value.starts_with(prefix) {
-            value = value[prefix.len()..].trim_start_matches([' ', ':', '-', '\\n']).to_owned();
+            value = value[prefix.len()..].trim_start_matches([' ', ':', '-', '\n']).to_owned();
         }
     }
     let mut plain = String::with_capacity(value.len());
