@@ -96,11 +96,16 @@ use super::*;
             vec!["base-001".into(), "base-002".into()],
         );
         let mut state = PersistedRemoteState { schema_version: 1, games: BTreeMap::new() };
-        let game = state.games.entry("123456".into()).or_default();
-        game.artifacts.entry("base-001".into()).or_default().install = InstallState::Installed;
-        game.artifacts.entry("addon".into()).or_default().install = InstallState::Failed;
+        {
+            let game = state.games.entry("123456".into()).or_default();
+            game.artifacts.entry("base-001".into()).or_default().install = InstallState::Installed;
+            game.artifacts.entry("addon".into()).or_default().install = InstallState::Failed;
+        }
         assert_eq!(game_status(&metadata, &state), "partially_installed");
-        game.artifacts.entry("base-002".into()).or_default().install = InstallState::Installed;
+        {
+            let game = state.games.entry("123456".into()).or_default();
+            game.artifacts.entry("base-002".into()).or_default().install = InstallState::Installed;
+        }
         assert_eq!(game_status(&metadata, &state), "installed");
     }
 
@@ -145,11 +150,16 @@ use super::*;
             ..DependencyExpression::default()
         };
         let mut state = PersistedRemoteState { schema_version: 1, games: BTreeMap::new() };
-        let game = state.games.entry("123456".into()).or_default();
-        game.artifacts.entry("base".into()).or_default().install = InstallState::Installed;
-        game.artifacts.entry("addon-b".into()).or_default().install = InstallState::Installed;
+        {
+            let game = state.games.entry("123456".into()).or_default();
+            game.artifacts.entry("base".into()).or_default().install = InstallState::Installed;
+            game.artifacts.entry("addon-b".into()).or_default().install = InstallState::Installed;
+        }
         assert!(evaluate_dependency(&expression, "123456", &metadata, &state));
-        game.artifacts.entry("addon-b".into()).or_default().install = InstallState::Failed;
+        {
+            let game = state.games.entry("123456".into()).or_default();
+            game.artifacts.entry("addon-b".into()).or_default().install = InstallState::Failed;
+        }
         assert!(!evaluate_dependency(&expression, "123456", &metadata, &state));
     }
 
