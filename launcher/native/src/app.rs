@@ -172,18 +172,29 @@ pub struct SapieApp {
 
 impl SapieApp {
     fn new() -> Self {
-        let (state, initial_error) = match service::load_state() {
-            Ok(state) => (state, None),
-            Err(error) => (LauncherState::default(), Some(error)),
+        // A Rune --scene invocation is a fixture preview, not the user's live profile.
+        let preview_mode = std::env::args().any(|argument| argument == "--scene");
+        let (state, initial_error) = if preview_mode {
+            (LauncherState::default(), None)
+        } else {
+            match service::load_state() {
+                Ok(state) => (state, None),
+                Err(error) => (LauncherState::default(), Some(error)),
+            }
         };
-        let metadata = service::cached_game_metadata(&state);
+        let metadata = if preview_mode {
+            HashMap::new()
+        } else {
+            service::cached_game_metadata(&state)
+        };
         let platform = SystemPlatform;
-        let has_token = platform
-            .keychain()
-            .get()
-            .ok()
-            .flatten()
-            .is_some_and(|token| !token.is_empty());
+        let has_token = !preview_mode
+            && platform
+                .keychain()
+                .get()
+                .ok()
+                .flatten()
+                .is_some_and(|token| !token.is_empty());
         let authenticated = has_token && state.username.is_some();
         let update_channel = state
             .preferences
@@ -221,10 +232,14 @@ impl SapieApp {
             busy: false,
             busy_label: String::new(),
             offline: false,
-            preview_mode: false,
+            preview_mode,
             error: initial_error,
             notice: None,
-            log_cache: service::read_log(),
+            log_cache: if preview_mode {
+                String::new()
+            } else {
+                service::read_log()
+            },
             worker: Latest::default(),
             metadata_worker: Latest::default(),
             metadata_refreshing: false,
@@ -250,7 +265,9 @@ impl SapieApp {
         self.busy_label = label.to_owned();
         self.error = None;
         self.notice = None;
-        service::append_log(&format!("Started: {label}"));
+        if !self.preview_mode {
+            service::append_log(&format!("Started: {label}"));
+        }
         self.worker.request((), move |_| work());
     }
 
@@ -387,6 +404,10 @@ impl SapieApp {
     }
 
     fn sign_in(&mut self) {
+        if self.preview_mode {
+            self.notice = Some("Sign-in is disabled in the isolated UI preview.".to_owned());
+            return;
+        }
         let server = self.server.text.trim().to_owned();
         let username = self.username.text.trim().to_owned();
         if server.is_empty() || username.is_empty() || self.password.with_display(str::is_empty) {
@@ -420,6 +441,13 @@ impl SapieApp {
     }
 
     fn add_selected_game(&mut self) {
+        if self.preview_mode {
+            self.notice = Some(
+                "Adding games is disabled in the fixture preview; its library is seeded for testing."
+                    .to_owned(),
+            );
+            return;
+        }
         let path = self.add_path.text.trim().to_owned();
         let appid = self.add_appid.text.trim().parse::<u32>().ok().filter(|id| *id > 0);
         let Some(appid) = appid else {
@@ -519,6 +547,10 @@ impl SapieApp {
 
     fn force_recache_metadata(&mut self, executable: Option<String>) {
         if self.preview_mode {
+            self.notice = Some(
+                "Live metadata was fetched before this preview; recaching is disabled in fixture mode."
+                    .to_owned(),
+            );
             return;
         }
         let request = executable.map_or(
@@ -553,6 +585,19 @@ impl SapieApp {
     }
 
     fn set_game_cover(&mut self, executable: String, cover_path: Option<String>) {
+        if self.preview_mode {
+            let custom_cover = cover_path.is_some();
+            if let Some(record) = self.state.games.get_mut(&executable) {
+                record.cover_path = cover_path;
+            }
+            self.refresh_cover_images();
+            self.notice = Some(if custom_cover {
+                "Preview cover changed in memory only; no user profile was modified.".to_owned()
+            } else {
+                "Preview cover reset in memory only; no user profile was modified.".to_owned()
+            });
+            return;
+        }
         self.begin_work("Saving game artwork", move || {
             let state = service::set_game_cover(&executable, cover_path.as_deref())?;
             Ok(WorkResult::State {
@@ -568,6 +613,10 @@ impl SapieApp {
     }
 
     fn open_selected_folder(&mut self) {
+        if self.preview_mode {
+            self.notice = Some("Opening game folders is disabled in the isolated UI preview.".to_owned());
+            return;
+        }
         let Some(path) = self.selected_game.as_deref() else {
             return;
         };
@@ -594,7 +643,10 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
         s.metadata_refreshing = false;
         match result {
             Ok(metadata) => s.metadata = metadata,
-            Err(error) => service::append_log(&format!("Metadata refresh failed: {error}")),
+            Err(error) if !s.preview_mode => {
+                service::append_log(&format!("Metadata refresh failed: {error}"))
+            }
+            Err(_) => {},
         }
         metadata_changed = true;
         if !s.metadata_refresh_pending.is_empty() {
@@ -626,7 +678,9 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             }
             s.offline = false;
             s.notice = Some(message.clone());
-            service::append_log(&message);
+            if !s.preview_mode {
+                service::append_log(&message);
+            }
         }
         Ok(WorkResult::Remote { page, value, message }) => {
             s.social = Some(value);
@@ -638,7 +692,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             } else {
                 Some(message.clone())
             };
-            if !message.is_empty() {
+            if !message.is_empty() && !s.preview_mode {
                 service::append_log(&message);
             }
         }
@@ -661,7 +715,9 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
                 || lower.contains("connection")
                 || lower.contains("unreachable");
             s.error = Some(error.clone());
-            service::append_log(&format!("Operation failed: {error}"));
+            if !s.preview_mode {
+                service::append_log(&format!("Operation failed: {error}"));
+            }
         }
     }
     if refresh_metadata_after_state && !s.preview_mode {
@@ -2114,7 +2170,11 @@ fn library_overflow_menu(s: &SapieApp, path: &str, has_app_id: bool) -> El {
             },
         ));
     if is_open {
-        if has_app_id {
+        if s.preview_mode {
+            menu = menu.child(body_muted(
+                "Live provider metadata is already loaded for this preview; recache is disabled.",
+            ));
+        } else if has_app_id {
             let refresh_path = path.to_owned();
             menu = menu.child(action_button(
                 format!("library-game-recache-{}", key),
@@ -3021,7 +3081,11 @@ fn settings_view(s: &SapieApp) -> El {
     if s.metadata_refreshing {
         metadata_controls.push(body_muted("A metadata operation is running; a new recache request will be queued."));
     }
-    if s.state.games.values().any(|game| game.appid.is_some_and(|id| id > 0)) {
+    if s.preview_mode {
+        metadata_controls.push(body_muted(
+            "Metadata and artwork were fetched from the live providers before capture. Recaching is disabled in fixture mode.",
+        ));
+    } else if s.state.games.values().any(|game| game.appid.is_some_and(|id| id > 0)) {
         metadata_controls.push(action_button(
             "settings-recache-metadata",
             if s.metadata_refreshing { "Queue force recache" } else { "Force recache all game metadata" },
@@ -3053,6 +3117,10 @@ fn settings_view(s: &SapieApp) -> El {
                     true,
                 ),
                 action_button("settings-sign-out", "Sign out and revoke token", false, |s, _| {
+                    if s.preview_mode {
+                        s.notice = Some("Sign-out is disabled in the isolated UI preview.".to_owned());
+                        return;
+                    }
                     s.begin_work("Signing out", move || {
                         let (state, message) = service::sign_out()?;
                         Ok(WorkResult::State {
@@ -3093,6 +3161,18 @@ fn settings_view(s: &SapieApp) -> El {
                 action_button("settings-save", "Save settings", true, |s, _| {
                     let channel = s.update_channel.clone();
                     let reduced_motion = s.reduced_motion;
+                    if s.preview_mode {
+                        s.state.preferences.insert("update_channel".to_owned(), channel);
+                        s.state.preferences.insert(
+                            "reduced_motion".to_owned(),
+                            reduced_motion.to_string(),
+                        );
+                        s.notice = Some(
+                            "Preview preferences saved in memory only; no user profile was modified."
+                                .to_owned(),
+                        );
+                        return;
+                    }
                     s.begin_work("Saving settings", move || {
                         let state = service::save_preferences(&channel, reduced_motion)?;
                         Ok(WorkResult::State {
@@ -3109,6 +3189,10 @@ fn settings_view(s: &SapieApp) -> El {
             "Diagnostics",
             vec![
                 action_button("settings-data-folder", "Open data folder", false, |s, _| {
+                    if s.preview_mode {
+                        s.notice = Some("Opening the real data folder is disabled in preview mode.".to_owned());
+                        return;
+                    }
                     match service::data_folder() {
                         Ok(path) => open_path(Path::new(&path)),
                         Err(error) => s.error = Some(error),
@@ -3175,7 +3259,12 @@ fn logs_view(s: &SapieApp) -> El {
                 .child(text("Launcher log").font(type_::TITLE).color(tokens::text_color()))
                 .child(spacer())
                 .child(action_button("logs-refresh", "Refresh", false, |s, _| {
-                    s.log_cache = service::read_log();
+                    if s.preview_mode {
+                        s.log_cache.clear();
+                        s.notice = Some("The real launcher log is not read in preview mode.".to_owned());
+                    } else {
+                        s.log_cache = service::read_log();
+                    }
                 })),
         )
         .child(if s.log_cache.trim().is_empty() {
