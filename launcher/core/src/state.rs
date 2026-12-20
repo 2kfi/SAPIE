@@ -56,7 +56,9 @@ impl GameRecord {
                 .ok()
                 .is_some_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
         } else {
-            self.library.as_deref().is_some_and(|value| Path::new(value).is_file())
+            self.library
+                .as_deref()
+                .is_some_and(|value| Path::new(value).is_file())
         }
     }
 
