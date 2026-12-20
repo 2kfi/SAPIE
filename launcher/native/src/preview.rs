@@ -1,0 +1,446 @@
+//! Deterministic, populated UI-preview data plus an opt-in live metadata prefetch.
+//!
+//! Preview records live only in the OS data directory selected by the caller. CI sets
+//! XDG_DATA_HOME to a disposable runner directory before invoking the prefetch command.
+//! The generated game files are placeholders and are never launched by preview-mode UI.
+
+use sapie_core::metadata;
+use sapie_core::platform::{Platform, SystemPlatform};
+use sapie_core::state::{self, GameRecord, LauncherState};
+use serde_json::{json, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy)]
+struct PreviewGame {
+    title: &'static str,
+    app_id: u32,
+    favorite: bool,
+    last_played: u64,
+}
+
+const PREVIEW_GAMES: [PreviewGame; 6] = [
+    PreviewGame {
+        title: "Call of Duty Modern Warfare 3 (2011)",
+        app_id: 42680,
+        favorite: true,
+        last_played: 1_797_700_000,
+    },
+    PreviewGame {
+        title: "Stardew Valley",
+        app_id: 413150,
+        favorite: true,
+        last_played: 1_797_200_000,
+    },
+    PreviewGame {
+        title: "Call of Duty (2003)",
+        app_id: 2620,
+        favorite: false,
+        last_played: 1_796_000_000,
+    },
+    PreviewGame {
+        title: "Just Cause 2",
+        app_id: 8190,
+        favorite: false,
+        last_played: 1_795_000_000,
+    },
+    PreviewGame {
+        title: "Far Cry 6",
+        app_id: 2_369_390,
+        favorite: false,
+        last_played: 1_794_500_000,
+    },
+    PreviewGame {
+        title: "Bread & Fred",
+        app_id: 1_607_680,
+        favorite: false,
+        last_played: 1_794_000_000,
+    },
+];
+
+fn app_data_dir() -> Result<PathBuf, String> {
+    SystemPlatform
+        .paths()
+        .data_dir()
+        .map_err(|error| error.to_string())
+}
+
+/// Build the same repeatable account and game records for native snapshots and CI prefetch.
+pub fn seed_state() -> Result<LauncherState, String> {
+    seed_state_at(&app_data_dir()?)
+}
+
+fn seed_state_at(data_dir: &Path) -> Result<LauncherState, String> {
+    let mut state = LauncherState {
+        username: Some("2kfi".to_owned()),
+        persona_name: Some("2kfi".to_owned()),
+        ..LauncherState::default()
+    };
+
+    let fixtures = data_dir.join("preview-fixtures").join("games");
+    for game in PREVIEW_GAMES {
+        let directory = fixtures.join(game.app_id.to_string());
+        fs::create_dir_all(&directory)
+            .map_err(|error| format!("Could not create preview fixture directory: {error}"))?;
+
+        let executable = directory.join(format!("{}.exe", safe_filename(game.title)));
+        let installed_library = directory.join("steam_api64.dll");
+        let original_library = directory.join("steam_api64.dll.sapie-original.bak");
+
+        // These files exist only so the normal library/details UI can render installed-state
+        // branches. They are explicitly non-executable placeholders, not game binaries.
+        fs::write(&executable, b"SAPIE preview placeholder; never execute")
+            .map_err(|error| format!("Could not create preview executable placeholder: {error}"))?;
+        fs::write(&installed_library, b"SAPIE preview library placeholder; never load")
+            .map_err(|error| format!("Could not create preview library placeholder: {error}"))?;
+        fs::write(&original_library, b"SAPIE preview backup placeholder")
+            .map_err(|error| format!("Could not create preview backup placeholder: {error}"))?;
+
+        let executable = executable.to_string_lossy().into_owned();
+        let mut record = GameRecord::new(&executable);
+        record.arch = "x64".to_owned();
+        record.era = "modern".to_owned();
+        record.interfaces = vec!["SteamUser019".to_owned(), "SteamClient017".to_owned()];
+        record.original_library = Some(original_library.to_string_lossy().into_owned());
+        record.library = Some(installed_library.to_string_lossy().into_owned());
+        record.appid = Some(game.app_id);
+        record.configured = true;
+        record.favorite = game.favorite;
+        record.last_played = Some(game.last_played);
+        state.games.insert(executable, record);
+    }
+
+    Ok(state)
+}
+
+fn safe_filename(value: &str) -> String {
+    value
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// Contact the same Steam Storefront and Wikidata providers used by the launcher and warm
+/// the normal per-user metadata/artwork cache. This command is intended for disposable CI data.
+pub fn prefetch_live_metadata() -> Result<usize, String> {
+    let platform = SystemPlatform;
+    let data_dir = platform
+        .paths()
+        .data_dir()
+        .map_err(|error| error.to_string())?;
+    let state = seed_state_at(&data_dir)?;
+    state::save(&platform, &state).map_err(|error| error.to_string())?;
+
+    let mut with_titles = 0usize;
+    for record in state.games.values() {
+        let app_id = record.appid.expect("preview records always have an AppID");
+        let (metadata, errors) = metadata::refresh_metadata(&data_dir, app_id);
+        let title = metadata
+            .as_ref()
+            .and_then(|value| value.title.as_deref())
+            .filter(|value| !value.trim().is_empty());
+
+        if let Some(title) = title {
+            with_titles += 1;
+            println!("Live metadata: {app_id} -> {title}");
+        } else {
+            println!("Live metadata: {app_id} -> no title returned; filename fallback remains visible");
+        }
+        for error in errors {
+            println!("Provider {} for {app_id}: {}", error.provider_id, error.message);
+        }
+    }
+
+    println!(
+        "Live preview metadata: {with_titles}/{} games returned a title from the public providers.",
+        state.games.len()
+    );
+    if with_titles < 4 {
+        return Err(format!(
+            "Only {with_titles}/{} preview games returned metadata; expected at least 4 live provider results.",
+            state.games.len()
+        ));
+    }
+    Ok(with_titles)
+}
+
+/// Seed response-shaped social data. Presence values match the server contract (1 = online,
+/// 0 = offline); the app's preview action adapter mutates this data without making network calls.
+pub fn social_state() -> Value {
+    json!({
+        "friends": [
+            {
+                "steam_id": "preview-loqman",
+                "persona_name": "Loqman",
+                "persona_state": 1,
+                "appid": 1607680,
+                "rich_presence": "Playing Bread & Fred",
+                "connect_str": "preview://lobby/bread-and-fred"
+            },
+            {
+                "steam_id": "preview-james",
+                "persona_name": "James",
+                "persona_state": 0,
+                "appid": null,
+                "rich_presence": "",
+                "connect_str": ""
+            }
+        ],
+        "incoming": [
+            {
+                "id": "preview-request-sami",
+                "persona_name": "Sami",
+                "message": "Hey, let's play sometime."
+            }
+        ],
+        "outgoing": [],
+        "blocked": [
+            {
+                "steam_id": "preview-blocked",
+                "persona_name": "Offline Test Account",
+                "persona_state": 0
+            }
+        ],
+        "lobbies": [
+            {
+                "lobby_id": "preview-lobby-bread-and-fred",
+                "owner": "Loqman",
+                "appid": 1607680,
+                "member_limit": 4,
+                "members": [
+                    {"steam_id": "preview-loqman", "persona_name": "Loqman"}
+                ],
+                "type": 0,
+                "joinable": true
+            }
+        ],
+        "invites": []
+    })
+}
+
+/// Apply friend/lobby actions to the preview's in-memory server response model.
+/// This exercises the same UI action paths while making it impossible to contact a real server.
+pub fn apply_social_action(
+    social: &mut Value,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> Result<(), String> {
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+
+    if method == "POST" && path == "/friends/requests" {
+        let username = body
+            .as_ref()
+            .and_then(|value| value.get("username"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Enter a username before sending a friend request.".to_owned())?;
+        let normalized = username.to_ascii_lowercase();
+        let outgoing = social["outgoing"]
+            .as_array_mut()
+            .ok_or_else(|| "Preview request state is invalid.".to_owned())?;
+        if outgoing.iter().any(|request| {
+            request["persona_name"]
+                .as_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case(username))
+        }) {
+            return Err(format!("A preview request to {username} already exists."));
+        }
+        outgoing.push(json!({
+            "id": format!("preview-request-{}", safe_filename(&normalized)),
+            "persona_name": username,
+            "message": "Preview request — local simulation"
+        }));
+        return Ok(());
+    }
+
+    if parts.len() >= 2 && parts[0] == "friends" {
+        let id = parts[1];
+        match (method, parts.get(2).copied()) {
+            ("POST", Some("block")) => {
+                let friend = take_by_id(social, "friends", id, "steam_id")
+                    .ok_or_else(|| "That preview friend no longer exists.".to_owned())?;
+                social["blocked"]
+                    .as_array_mut()
+                    .ok_or_else(|| "Preview blocked-account state is invalid.".to_owned())?
+                    .push(friend);
+                return Ok(());
+            }
+            ("DELETE", Some("block")) => {
+                take_by_id(social, "blocked", id, "steam_id")
+                    .ok_or_else(|| "That preview blocked account no longer exists.".to_owned())?;
+                return Ok(());
+            }
+            ("DELETE", None) => {
+                take_by_id(social, "friends", id, "steam_id")
+                    .ok_or_else(|| "That preview friend no longer exists.".to_owned())?;
+                return Ok(());
+            }
+            ("POST", Some("invite")) => {
+                social["invites"]
+                    .as_array_mut()
+                    .ok_or_else(|| "Preview invite state is invalid.".to_owned())?
+                    .push(json!({
+                        "friend_id": id,
+                        "connect_str": body
+                            .as_ref()
+                            .and_then(|value| value.get("connect_str"))
+                            .and_then(Value::as_str)
+                            .unwrap_or_default(),
+                        "sent_by": "2kfi"
+                    }));
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+
+    if parts.len() >= 3 && parts[0] == "friends" && parts[1] == "requests" {
+        let id = parts[2];
+        match (method, parts.get(3).copied()) {
+            ("POST", Some("accept")) => {
+                let request = take_by_id(social, "incoming", id, "id")
+                    .ok_or_else(|| "That incoming preview request no longer exists.".to_owned())?;
+                let name = request["persona_name"].as_str().unwrap_or("Preview friend");
+                social["friends"]
+                    .as_array_mut()
+                    .ok_or_else(|| "Preview friend state is invalid.".to_owned())?
+                    .push(json!({
+                        "steam_id": id,
+                        "persona_name": name,
+                        "persona_state": 0,
+                        "appid": null,
+                        "rich_presence": "",
+                        "connect_str": ""
+                    }));
+                return Ok(());
+            }
+            ("POST", Some("decline")) => {
+                take_by_id(social, "incoming", id, "id")
+                    .ok_or_else(|| "That incoming preview request no longer exists.".to_owned())?;
+                return Ok(());
+            }
+            ("DELETE", None) => {
+                take_by_id(social, "outgoing", id, "id")
+                    .ok_or_else(|| "That outgoing preview request no longer exists.".to_owned())?;
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+
+    if method == "POST" && parts.len() == 3 && parts[0] == "lobbies" && parts[2] == "join" {
+        let lobby_id = parts[1];
+        let lobby = social["lobbies"]
+            .as_array_mut()
+            .and_then(|lobbies| {
+                lobbies
+                    .iter_mut()
+                    .find(|lobby| lobby["lobby_id"].as_str() == Some(lobby_id))
+            })
+            .ok_or_else(|| "That preview lobby no longer exists.".to_owned())?;
+        if !lobby["joinable"].as_bool().unwrap_or(false) {
+            return Err("That preview lobby is no longer joinable.".to_owned());
+        }
+        lobby["joinable"] = Value::Bool(false);
+        if let Some(members) = lobby["members"].as_array_mut() {
+            members.push(json!({"steam_id":"preview-2kfi","persona_name":"2kfi"}));
+        }
+        return Ok(());
+    }
+
+    Err(format!("Unsupported preview action: {method} {path}"))
+}
+
+fn take_by_id(social: &mut Value, collection: &str, id: &str, field: &str) -> Option<Value> {
+    let values = social.get_mut(collection)?.as_array_mut()?;
+    let position = values.iter().position(|item| item[field].as_str() == Some(id))?;
+    Some(values.remove(position))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_data_dir(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "sapie-preview-{}-{name}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn seeded_library_contains_all_requested_titles_and_real_app_ids() {
+        let root = temp_data_dir("library");
+        let _ = fs::remove_dir_all(&root);
+        let state = seed_state_at(&root).unwrap();
+        let app_ids: Vec<u32> = state
+            .games
+            .values()
+            .filter_map(|record| record.appid)
+            .collect();
+        for app_id in [42680, 413150, 2620, 8190, 2_369_390, 1_607_680] {
+            assert!(app_ids.contains(&app_id), "missing AppID {app_id}");
+        }
+        assert_eq!(state.games.len(), 6);
+        assert_eq!(state.username.as_deref(), Some("2kfi"));
+        assert_eq!(state.persona_name.as_deref(), Some("2kfi"));
+        assert!(state.games.values().all(|record| {
+            Path::new(&record.exe_path).is_file()
+                && record.library.as_deref().is_some_and(|path| Path::new(path).is_file())
+        }));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn friend_preview_uses_real_online_and_offline_presence_values() {
+        let social = social_state();
+        let friends = social["friends"].as_array().unwrap();
+        assert_eq!(friends.len(), 2);
+        assert_eq!(friends[0]["persona_name"], "Loqman");
+        assert_eq!(friends[0]["persona_state"], 1);
+        assert_eq!(friends[1]["persona_name"], "James");
+        assert_eq!(friends[1]["persona_state"], 0);
+    }
+
+    #[test]
+    fn preview_friend_request_and_acceptance_mutate_the_response_state() {
+        let mut social = social_state();
+        apply_social_action(
+            &mut social,
+            "POST",
+            "/friends/requests",
+            Some(json!({"username":"Taylor"})),
+        )
+        .unwrap();
+        assert_eq!(social["outgoing"].as_array().unwrap().len(), 1);
+
+        apply_social_action(
+            &mut social,
+            "POST",
+            "/friends/requests/preview-request-sami/accept",
+            None,
+        )
+        .unwrap();
+        assert!(social["incoming"].as_array().unwrap().is_empty());
+        assert_eq!(social["friends"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn preview_block_and_unblock_move_accounts_between_collections() {
+        let mut social = social_state();
+        apply_social_action(&mut social, "POST", "/friends/preview-loqman/block", None).unwrap();
+        assert_eq!(social["friends"].as_array().unwrap().len(), 1);
+        assert_eq!(social["blocked"].as_array().unwrap().len(), 2);
+
+        apply_social_action(&mut social, "DELETE", "/friends/preview-loqman/block", None).unwrap();
+        assert_eq!(social["blocked"].as_array().unwrap().len(), 1);
+    }
+}
