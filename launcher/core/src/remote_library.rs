@@ -1153,6 +1153,7 @@ fn install_artifact(
         }
         Err(error) => {
             let rollback_error = recover_install_journals(data_dir, state).err();
+            let _ = fs::remove_dir_all(&staged);
             artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
             let _ = save_state(data_dir, state);
             if let Some(rollback_error) = rollback_error {
@@ -1169,15 +1170,67 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
         return Err(invalid(format!("Artifact {} has an invalid file manifest identity.", artifact.id)));
     }
     let mut paths = HashSet::new();
+    let mut archive_paths = HashSet::new();
     for file in &manifest.files {
-        safe_relative(&file.path)?;
+        let output = safe_relative(&file.path)?;
         if file.file_type != "file" || !valid_sha256(&file.sha256) || !paths.insert(file.path.to_ascii_lowercase()) {
             return Err(invalid(format!("Artifact {} has an unsafe or duplicate output file.", artifact.id)));
         }
         let archive_path = file.archive_path.as_deref().unwrap_or(&file.path);
-        safe_relative(archive_path)?;
+        let archive_path_buf = safe_relative(archive_path)?;
+        if !archive_paths.insert(archive_path.to_ascii_lowercase()) {
+            return Err(invalid(format!("Artifact {} maps the same archive member more than once.", artifact.id)));
+        }
+        let mapped = installation_output_paths(&archive_path_buf, &artifact.install)?;
+        if !mapped.iter().any(|candidate| candidate == &output) {
+            return Err(invalid(format!(
+                "Artifact {} maps archive member {} to an unexpected installation path {}.",
+                artifact.id, archive_path, file.path
+            )));
+        }
     }
     Ok(())
+}
+
+fn installation_output_paths(archive_path: &Path, install: &InstallDefinition) -> Result<Vec<PathBuf>> {
+    match install.method.as_str() {
+        "extract" => {
+            let destination = install.destination.as_ref().ok_or_else(|| invalid("Extract installation is missing its destination."))?;
+            if destination.root != "game" {
+                return Err(invalid("Only the game installation root is supported."));
+            }
+            let base = clean_destination(&destination.path)?;
+            let output = if base.as_os_str().is_empty() { archive_path.to_path_buf() } else { base.join(archive_path) };
+            safe_relative(&output.to_string_lossy())?;
+            Ok(vec![output])
+        }
+        "steps" => {
+            let mut outputs = Vec::new();
+            for step in &install.steps {
+                if step.method != "extract" || step.destination.root != "game" {
+                    return Err(invalid("Installation steps must extract into the game root."));
+                }
+                let source = clean_destination(&step.source)?;
+                let relative = if source.as_os_str().is_empty() {
+                    archive_path.to_path_buf()
+                } else {
+                    match archive_path.strip_prefix(&source) {
+                        Ok(path) => path.to_path_buf(),
+                        Err(_) => continue,
+                    }
+                };
+                if relative.as_os_str().is_empty() {
+                    return Err(invalid("An installation step cannot map a directory as a file."));
+                }
+                let destination = clean_destination(&step.destination.path)?;
+                let output = if destination.as_os_str().is_empty() { relative } else { destination.join(relative) };
+                safe_relative(&output.to_string_lossy())?;
+                outputs.push(output);
+            }
+            Ok(outputs)
+        }
+        method => Err(invalid(format!("Unsupported installation method {method}."))),
+    }
 }
 
 fn extract_archive(
