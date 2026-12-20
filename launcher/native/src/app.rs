@@ -162,7 +162,9 @@ pub struct SapieApp {
     metadata_refreshing: bool,
     metadata_refresh_pending: Vec<MetadataRefreshRequest>,
     metadata_menu_open: Option<String>,
+    nav_menu_open: Option<String>,
     image_cache: Option<ImageCache>,
+    login_background: Option<Image>,
     brand_mark: Option<Image>,
     about_icon: Option<Image>,
     about_glow: Option<Image>,
@@ -249,7 +251,9 @@ impl SapieApp {
             metadata_refreshing: false,
             metadata_refresh_pending: Vec::new(),
             metadata_menu_open: None,
+            nav_menu_open: None,
             image_cache: None,
+            login_background: None,
             brand_mark: None,
             about_icon: None,
             about_glow: None,
@@ -655,6 +659,7 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     );
     s.about_icon = Some(cache.load(include_bytes!("../../../design/app-icon.svg").as_slice()));
     s.about_glow = Some(cache.load(include_bytes!("../assets/about-glow.svg").as_slice()));
+    s.login_background = Some(cache.load(include_bytes!("../assets/login-background-4k.svg").as_slice()));
     s.image_cache = Some(cache);
     s.refresh_cover_images();
     s.refresh_metadata();
@@ -823,6 +828,7 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     s.preview_social = preview::social_state();
     s.metadata_refresh_pending.clear();
     s.metadata_menu_open = None;
+    s.nav_menu_open = None;
     if page != Page::SignIn {
         if populated {
             s.state.username = Some("2kfi".to_owned());
@@ -1006,59 +1012,31 @@ fn scene_logs(s: &mut SapieApp) {
 
 fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     cx.reduced_motion(s.reduced_motion);
-    let sidebar = sidebar(s);
-    let toolbar = row()
-        .key("toolbar")
-        .w_full()
-        .h(50.0)
-        .px(20.0)
-        .center_y()
-        .gap(10.0)
-        .fill(tokens::panel())
-        .child(
-            text(s.page.title())
-                .key("page-title")
-                .role("heading")
-                .level(1)
-                .font(type_::TITLE)
-                .color(tokens::text_color()),
-        )
-        .child(spacer())
-        .children(if s.busy {
-            vec![
-                text("●").font(type_::LABEL).color(tokens::info()),
-                text(s.busy_label.clone())
-                    .font(type_::LABEL)
-                    .color(tokens::secondary()),
-            ]
-        } else if s.preview_mode {
-            vec![row()
-                .key("preview-pill")
-                .h(23.0)
-                .px(9.0)
-                .center_y()
-                .radius(12.0)
-                .fill(tokens::accent_soft())
-                .child(text("Preview").font(type_::LABEL).color(tokens::accent()))]
-        } else if s.offline {
-            vec![
-                text("●").font(type_::LABEL).color(tokens::warning()),
-                text("Server offline")
-                    .font(type_::LABEL)
-                    .color(tokens::warning()),
-            ]
-        } else {
-            vec![text(if s.state.username.is_some() {
-                s.state.persona_name.as_deref().unwrap_or("Signed in").to_owned()
-            } else {
-                "Not signed in".to_owned()
-            })
-            .font(type_::LABEL)
-            .color(tokens::secondary())]
-        });
+
+    if s.page == Page::SignIn {
+        let mut root = col()
+            .key("sapie-root")
+            .role("window")
+            .w_full()
+            .h_full()
+            .fill(tokens::bg())
+            .child(sign_in_view(s));
+        if s.licenses_open {
+            root = root.child(about_licenses_dialog());
+        }
+        return root;
+    }
+
+    let content_width = (cx.core.window_size.0 - 40.0).max(0.0);
+    let narrow_page = matches!(
+        s.page,
+        Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies |
+        Page::Activity | Page::Settings | Page::Logs
+    );
+    let page_width = if narrow_page { content_width.min(760.0) } else { content_width };
 
     let mut content = Vec::new();
-    if s.offline && s.page != Page::SignIn {
+    if s.offline {
         content.push(banner(
             "offline-banner",
             "Server offline",
@@ -1067,23 +1045,32 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         ));
     }
     if let Some(error) = &s.error {
-        content.push(banner(
-            "error-banner",
-            "Operation failed",
-            error,
-            tokens::danger(),
-        ));
+        content.push(banner("error-banner", "Operation failed", error, tokens::danger()));
     }
     if let Some(notice) = &s.notice {
-        let (title, tone) = if s.preview_mode {
-            ("Preview only", tokens::info())
-        } else {
-            ("Status", tokens::success())
-        };
-        content.push(banner("notice-banner", title, notice, tone));
+        if !(s.preview_mode && notice == PREVIEW_NOTICE) {
+            content.push(banner(
+                "notice-banner",
+                "Status",
+                notice,
+                if s.preview_mode { tokens::accent() } else { tokens::success() },
+            ));
+        }
     }
-    let content_width = (cx.core.window_size.0 - SIDEBAR_WIDTH - 41.0).max(0.0);
-    content.push(page_view(s, content_width));
+
+    let page = page_view(s, page_width);
+    if narrow_page {
+        content.push(
+            row()
+                .key("narrow-page-center")
+                .w_full()
+                .center()
+                .child(col().w(page_width).child(page)),
+        );
+    } else {
+        content.push(page);
+    }
+
     let body = col()
         .key("workspace-content")
         .w_full()
@@ -1101,185 +1088,214 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .w_full()
         .h_full()
         .fill(tokens::bg())
-        .child(
-            row()
-                .key("application-frame")
-                .w_full()
-                .h_full()
-                .child(sidebar)
-                .child(el().key("sidebar-divider").w(1.0).h_full().fill(tokens::border()))
-                .child(
-                    col()
-                        .key("main-workspace")
-                        .grow(1.0)
-                        .h_full()
-                        .fill(tokens::bg())
-                        .child(toolbar)
-                        .child(body),
-                ),
-        );
+        .child(top_navigation(s))
+        .child(body);
     if s.licenses_open {
         root = root.child(about_licenses_dialog());
     }
     root
 }
 
-fn sidebar(s: &SapieApp) -> El {
-    let brand = row()
-        .key("brand")
+fn top_navigation(s: &SapieApp) -> El {
+    let account_name = s.state.persona_name.as_deref()
+        .or(s.state.username.as_deref())
+        .unwrap_or("Account");
+    let social_active = matches!(
+        s.page,
+        Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies | Page::Activity
+    );
+
+    let mut bar = row()
+        .key("top-navigation")
         .w_full()
-        .h(48.0)
-        .gap(9.0)
+        .h(54.0)
+        .px(18.0)
         .center_y()
-        .child(brand_mark(s, 30.0))
+        .gap(10.0)
+        .fill(tokens::panel())
         .child(
-            col()
-                .gap(1.0)
-                .child(
-                    text("SAPIE")
-                        .font(type_::TITLE)
-                        .color(tokens::text_color()),
-                )
-                .child(
-                    text("Your games. Your server.")
-                        .font(type_::LABEL)
-                        .color(tokens::secondary()),
-                ),
-        );
-    let mut nav = col().key("navigation").w_full().gap(3.0);
-    if s.state.username.is_some() {
-        nav = nav
-            .child(nav_group("PLAY"))
-            .child(nav_item(s, Page::Home, "Home"))
-            .child(nav_group("LIBRARY"))
-            .child(nav_item(s, Page::Library, "All games"))
-            .child(nav_item(s, Page::AddGame, "Add a game"))
-            .child(nav_group("SAPIE"))
-            .child(nav_item(s, Page::Friends, "Friends"))
-            .child(nav_item(s, Page::Requests, "Requests"))
-            .child(nav_item(s, Page::Blocked, "Blocked"))
-            .child(nav_item(s, Page::Lobbies, "Lobbies"))
-            .child(nav_item(s, Page::Activity, "Activity"))
-            .child(nav_group("SYSTEM"))
-            .child(nav_item(s, Page::Settings, "Settings"))
-            .child(nav_item(s, Page::Logs, "Logs"))
-            .child(nav_item(s, Page::About, "About"));
-    } else {
-        nav = nav
-            .child(nav_group("ACCOUNT"))
-            .child(nav_item(s, Page::SignIn, "Sign in"))
-            .child(nav_item(s, Page::About, "About"));
-    }
-
-    let footer = if s.state.username.is_some() {
-        let mut footer = col()
-            .key("account-status")
-            .w_full()
-            .gap(3.0)
-            .padding(9.0)
-            .radius(6.0)
-            .fill(tokens::panel())
-            .child(
-                text(s.state.persona_name.as_deref().unwrap_or("Signed in"))
-                    .font(type_::LABEL)
-                    .color(tokens::text_color()),
-            );
-        if !s.preview_mode {
-            footer = footer.child(
-                text(if s.offline {
-                    "Server offline"
-                } else {
-                    "Session stored"
-                })
-                .font(type_::LABEL)
-                .color(if s.offline {
-                    tokens::warning()
-                } else {
-                    tokens::secondary()
-                }),
-            );
-        }
-        footer
-    } else {
-        col().key("account-status").w_full()
-    };
-
-    col()
-        .key("sidebar")
-        .w(SIDEBAR_WIDTH)
-        .h_full()
-        .padding(12.0)
-        .gap(12.0)
-        .fill(tokens::sidebar())
-        .child(brand)
-        .child(el().w_full().h(1.0).fill(tokens::border()))
-        .child(nav)
-        .child(spacer())
-        .child(footer)
-}
-
-fn brand_mark(s: &SapieApp, size: f32) -> El {
-    if let Some(mark) = &s.brand_mark {
-        el().size(size, size).pixels_fit(mark.pixels(), SurfaceFit::Fit)
-    } else {
-        el()
-            .size(size, size)
-            .radius(7.0)
-            .center()
-            .fill(tokens::accent())
-            .child(text("S").font(type_::TITLE).color(tokens::bg()))
-    }
-}
-
-fn nav_group(label: &'static str) -> El {
-    text(label)
-        .font(type_::LABEL)
-        .color(tokens::muted())
-        .px(8.0)
-        .pt(9.0)
-        .pb(3.0)
-}
-
-fn nav_item(s: &SapieApp, page: Page, label: &'static str) -> El {
-    let selected = s.page == page;
-    row()
-        .key(format!("nav-{}", page.key()))
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .press_on_return()
-        .cursor(Cursor::Pointer)
-        .w_full()
-        .h(32.0)
-        .px(10.0)
-        .gap(8.0)
-        .center_y()
-        .radius(6.0)
-        .fill(if selected {
-            tokens::accent_soft()
-        } else {
-            Color::TRANSPARENT
-        })
-        .hover_fill(tokens::panel_hover())
-        .on_press(move |s: &mut SapieApp| s.navigate(page))
-        .child(
-            text("›")
-                .font(type_::BODY)
-                .color(if selected {
-                    tokens::accent()
-                } else {
-                    tokens::muted()
-                }),
+            row()
+                .key("nav-brand-group")
+                .center_y()
+                .gap(7.0)
+                .child(brand_mark(s, 25.0))
+                .child(nav_menu_trigger("nav-sapie-menu", "SAPIE", "sapie", false, s.nav_menu_open.as_deref())),
         )
+        .child(nav_tab(s, Page::Home, "Home"))
+        .child(nav_tab(s, Page::Library, "Library"))
+        .child(nav_menu_trigger("nav-social-menu", "Social", "social", social_active, s.nav_menu_open.as_deref()))
+        .child(spacer());
+
+    if s.preview_mode {
+        bar = bar.child(
+            row()
+                .key("preview-pill")
+                .h(24.0)
+                .px(9.0)
+                .center_y()
+                .radius(12.0)
+                .fill(tokens::accent_soft())
+                .child(text("Preview").font(type_::LABEL).color(tokens::accent())),
+        );
+    }
+    if s.busy {
+        bar = bar.child(text(s.busy_label.clone()).font(type_::LABEL).color(tokens::secondary()));
+    } else if s.offline {
+        bar = bar.child(text("●").font(type_::LABEL).color(tokens::warning()));
+    }
+    bar = bar
+        .child(action_button("nav-notifications", "♧", false, |s, _| {
+            s.nav_menu_open = None;
+            s.navigate(Page::Requests);
+        }))
+        .child(nav_menu_trigger("nav-account-menu", account_name, "account", false, s.nav_menu_open.as_deref()));
+
+    let mut items = vec![bar];
+    match s.nav_menu_open.as_deref() {
+        Some("sapie") => {
+            items.push(nav_menu_row("sapie-menu-row", vec![
+                menu_page_item("nav-settings", "Settings", Page::Settings),
+                menu_page_item("nav-logs", "Logs", Page::Logs),
+                action_button("nav-check-updates", "Check for updates", false, |s, _| {
+                    s.nav_menu_open = None;
+                    if s.preview_mode {
+                        s.notice = Some("Update checks are disabled in the isolated UI preview.".to_owned());
+                        return;
+                    }
+                    let channel = s.update_channel.clone();
+                    s.begin_work("Checking update manifest", move || {
+                        let version = service::check_updates(&channel)?;
+                        Ok(WorkResult::Update(version))
+                    });
+                }),
+                menu_page_item("nav-about", "About", Page::About),
+            ]));
+        }
+        Some("social") => {
+            items.push(nav_menu_row("social-menu-row", vec![
+                menu_page_item("nav-friends", "Friends", Page::Friends),
+                menu_page_item("nav-requests", "Requests", Page::Requests),
+                menu_page_item("nav-blocked", "Blocked", Page::Blocked),
+                menu_page_item("nav-lobbies", "Lobbies", Page::Lobbies),
+                menu_page_item("nav-activity", "Activity", Page::Activity),
+            ]));
+        }
+        Some("account") => {
+            items.push(nav_menu_row("account-menu-row", vec![
+                menu_page_item("nav-account-settings", "Account", Page::Settings),
+                destructive_button("nav-sign-out", "Sign out", |s, _| perform_sign_out(s)),
+            ]));
+        }
+        _ => {}
+    }
+
+    col().key("launcher-shell-header").w_full().gap(0.0).children(items)
+}
+
+fn nav_menu_row(key: &'static str, children: Vec<El>) -> El {
+    row()
+        .key(key)
+        .w_full()
+        .h(43.0)
+        .px(18.0)
+        .center_y()
+        .gap(7.0)
+        .fill(tokens::panel())
+        .children(children)
+}
+
+fn nav_tab(s: &SapieApp, page: Page, label: &'static str) -> El {
+    let selected = s.page == page;
+    col()
+        .key(format!("nav-tab-{}", page.key()))
+        .w(76.0)
+        .gap(0.0)
         .child(
-            text(label)
-                .font(type_::BODY)
-                .color(if selected {
+            row()
+                .w_full()
+                .h(52.0)
+                .center()
+                .role("button")
+                .label(label)
+                .focusable(true)
+                .press_on_return()
+                .cursor(Cursor::Pointer)
+                .hover_fill(tokens::panel_hover())
+                .on_press(move |s: &mut SapieApp| {
+                    s.nav_menu_open = None;
+                    s.navigate(page);
+                })
+                .child(text(label).font(type_::BODY).color(if selected {
                     tokens::text_color()
                 } else {
                     tokens::secondary()
-                }),
+                })),
         )
+        .child(el().w_full().h(2.0).fill(if selected {
+            tokens::accent()
+        } else {
+            Color::TRANSPARENT
+        }))
+}
+
+fn nav_menu_trigger(
+    key: &'static str,
+    label: impl Into<String>,
+    menu: &'static str,
+    selected: bool,
+    current: Option<&str>,
+) -> El {
+    let label = label.into();
+    let is_open = current == Some(menu);
+    row()
+        .key(key)
+        .role("button")
+        .label(format!("{label} menu"))
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(34.0)
+        .px(10.0)
+        .center_y()
+        .gap(5.0)
+        .radius(6.0)
+        .fill(if is_open || selected { tokens::accent_soft() } else { Color::TRANSPARENT })
+        .hover_fill(tokens::panel_hover())
+        .on_press(move |s: &mut SapieApp| {
+            s.nav_menu_open = if s.nav_menu_open.as_deref() == Some(menu) {
+                None
+            } else {
+                Some(menu.to_owned())
+            };
+        })
+        .child(text(label).font(type_::BODY).color(if is_open || selected {
+            tokens::text_color()
+        } else {
+            tokens::secondary()
+        }))
+        .child(text("⌄").font(type_::LABEL).color(tokens::muted()))
+}
+
+fn menu_page_item(key: &'static str, label: &'static str, page: Page) -> El {
+    action_button(key, label, false, move |s, _| {
+        s.nav_menu_open = None;
+        s.navigate(page);
+    })
+}
+
+fn perform_sign_out(s: &mut SapieApp) {
+    if s.preview_mode {
+        s.notice = Some("Sign-out is disabled in the isolated UI preview.".to_owned());
+        return;
+    }
+    s.begin_work("Signing out", move || {
+        let (state, message) = service::sign_out()?;
+        Ok(WorkResult::State {
+            state,
+            message,
+            page: Some(Page::SignIn),
+        })
+    });
 }
 
 fn page_view(s: &SapieApp, content_width: f32) -> El {
@@ -1287,7 +1303,7 @@ fn page_view(s: &SapieApp, content_width: f32) -> El {
         Page::SignIn => sign_in_view(s),
         Page::Home => home_view(s, content_width),
         Page::Library => library_view(s, content_width),
-        Page::Game => game_view(s),
+        Page::Game => game_view(s, content_width),
         Page::AddGame => add_game_view(s),
         Page::Friends => friends_view(s),
         Page::Requests => requests_view(s),
@@ -1332,29 +1348,34 @@ fn sign_in_view(s: &SapieApp) -> El {
     );
     let form = col()
         .key("sign-in-form")
-        .w_full()
-        .gap(10.0)
-        .padding(18.0)
-        .radius(6.0)
-        .fill(tokens::panel())
-        .border(1.0, tokens::border())
+        .w(430.0)
+        .gap(11.0)
+        .padding(22.0)
+        .radius(10.0)
+        .fill(Color::srgb_u8(11, 12, 16).alpha(0.91))
+        .border(1.0, Color::WHITE.alpha(0.14))
         .child(
-            text("Connect your server")
-                .font(type_::TITLE)
-                .color(tokens::text_color()),
+            row()
+                .center_y()
+                .gap(10.0)
+                .child(brand_mark(s, 38.0))
+                .child(
+                    col()
+                        .gap(1.0)
+                        .child(text("SAPIE").font(type_::TITLE).color(tokens::text_color()))
+                        .child(body_muted("Your games. Your server.")),
+                ),
         )
-        .child(body_text(
-            "Sign in to manage your library and use SAPIE's social features.",
-        ))
+        .child(el().w_full().h(1.0).fill(Color::WHITE.alpha(0.08)))
+        .child(text("Connect your server").font(type_::TITLE).color(tokens::text_color()))
+        .child(body_text("Sign in to manage your library and use SAPIE's social features."))
         .child(field_label("Server address"))
         .child(server)
         .child(field_label("Username"))
         .child(username)
         .child(field_label("Password"))
         .child(password)
-        .child(
-            action_button("sign-in-submit", "Sign in", true, |s, _| s.sign_in()),
-        )
+        .child(action_button("sign-in-submit", "Sign in", true, |s, _| s.sign_in()))
         .child(
             col()
                 .w_full()
@@ -1362,12 +1383,37 @@ fn sign_in_view(s: &SapieApp) -> El {
                 .child(body_muted("Password is used for login only."))
                 .child(body_muted("Session token stays in your OS credential store.")),
         );
-    col()
+
+    let artwork = if let Some(image) = &s.login_background {
+        el()
+            .key("sign-in-artwork")
+            .w_full()
+            .h_full()
+            .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    } else {
+        el().key("sign-in-artwork-fallback").w_full().h_full().fill(tokens::bg())
+    };
+    el()
         .key("sign-in-page")
         .w_full()
         .h_full()
-        .center()
-        .child(col().w(480.0).gap(12.0).child(form))
+        .child(artwork.absolute(0.0, 0.0))
+        .child(
+            el()
+                .key("sign-in-scrim")
+                .w_full()
+                .h_full()
+                .fill(Color::BLACK.alpha(0.42))
+                .absolute(0.0, 0.0),
+        )
+        .child(
+            col()
+                .key("sign-in-content")
+                .w_full()
+                .h_full()
+                .center()
+                .child(form),
+        )
 }
 
 fn home_view(s: &SapieApp, content_width: f32) -> El {
