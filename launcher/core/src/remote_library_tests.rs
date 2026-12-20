@@ -95,7 +95,6 @@ fn safe_relative_paths_reject_traversal_and_platform_path_tricks() {
         "bad<name",
         "folder/aux.log",
         "",
-
     ] {
         assert!(
             safe_relative(value).is_err(),
@@ -448,7 +447,8 @@ fn download_selection_includes_only_requested_artifacts_and_prerequisites() {
 
 #[test]
 fn installation_preflight_skips_already_installed_packages_without_cached_archives() {
-    let temp = std::env::temp_dir().join(format!("sapie-install-preflight-resume-{}", unique_stamp()));
+    let temp =
+        std::env::temp_dir().join(format!("sapie-install-preflight-resume-{}", unique_stamp()));
     let payload = b"verified base package bytes";
     let mut artifact = base_artifact("base-001", true, empty_dependency());
     artifact.file = "game-package-001.tar.gz".into();
@@ -596,10 +596,7 @@ fn download_dependencies_can_reference_later_declared_artifacts() {
         status: "verified".into(),
     }];
     let later = base_artifact("later-base", true, empty_dependency());
-    let metadata = metadata_with_required(
-        vec![earlier, later],
-        vec!["later-base".into()],
-    );
+    let metadata = metadata_with_required(vec![earlier, later], vec!["later-base".into()]);
 
     assert!(
         validate_metadata(&metadata, "123456").is_ok(),
@@ -881,10 +878,7 @@ fn missing_remote_manifest_is_synthesized_and_kept_sequential() {
     artifact.file = "game-package-001.tar.gz".into();
     artifact.archive.size_bytes = archive_size;
     artifact.archive.sha256 = archive_hash;
-    let metadata = metadata_with_required(
-        vec![artifact.clone()],
-        vec!["base-001".into()],
-    );
+    let metadata = metadata_with_required(vec![artifact.clone()], vec!["base-001".into()]);
 
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -904,8 +898,7 @@ fn missing_remote_manifest_is_synthesized_and_kept_sequential() {
             .unwrap();
     });
 
-    let plan =
-        load_install_plan(&address.to_string(), &metadata, &artifact, &temp).unwrap();
+    let plan = load_install_plan(&address.to_string(), &metadata, &artifact, &temp).unwrap();
     server.join().unwrap();
 
     assert!(!plan.manifest_known);
@@ -1067,7 +1060,10 @@ fn output_path_conflicts_include_duplicates_and_parent_child_collisions() {
     assert!(paths_conflict("bin/game.exe", "bin/game.exe"));
     assert!(paths_conflict("data", "data/maps/map01.iwd"));
     assert!(paths_conflict("data/maps", "data/maps"));
-    assert!(!paths_conflict("data/maps/map01.iwd", "data/maps/map02.iwd"));
+    assert!(!paths_conflict(
+        "data/maps/map01.iwd",
+        "data/maps/map02.iwd"
+    ));
     assert!(!paths_conflict("bin/game.exe", "bin/game.dat"));
 }
 
