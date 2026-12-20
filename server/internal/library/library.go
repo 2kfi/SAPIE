@@ -54,13 +54,16 @@ type manifest struct {
 		Assets map[string]json.RawMessage `json:"assets"`
 	} `json:"metadata_art"`
 	Installation struct {
+		GameRoot          string     `json:"game_root"`
 		RequiredArtifacts []string   `json:"required_artifacts"`
 		Artifacts         []artifact `json:"artifacts"`
 	} `json:"installation"`
+	ExecutionPolicy map[string]any `json:"execution_policy"`
 }
 
 type gameIdentity struct {
-	FriendlyName string `json:"friendly_name"`
+	FriendlyName   string `json:"friendly_name"`
+	DescriptionPath string `json:"description_path"`
 }
 
 type assetDescriptor struct {
@@ -264,6 +267,15 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 	if metadata.SchemaVersion != 1 || metadata.GameID != game.ID ||
 		strings.TrimSpace(metadata.Game.FriendlyName) == "" || metadata.Game.FriendlyName != game.Name {
 		return nil, fmt.Errorf("game %s metadata identity or schema is invalid", game.ID)
+	}
+	if metadata.Installation.GameRoot != "${GAME_ROOT}" {
+		return nil, errors.New("installation.game_root must be the ${GAME_ROOT} placeholder")
+	}
+	if err := validateExecutionPolicy(metadata.ExecutionPolicy); err != nil {
+		return nil, fmt.Errorf("execution_policy: %w", err)
+	}
+	if err := validateDescriptionReference(metadata.Game.DescriptionPath, metadata.MetadataArt.Assets); err != nil {
+		return nil, fmt.Errorf("game description metadata: %w", err)
 	}
 
 	files := map[string]fileRule{
@@ -535,6 +547,52 @@ func ifNoneMatch(header, etag string) bool {
 
 func validDestinationPath(value string) bool {
 	return value == "." || validateRelativePath(value) == nil
+}
+
+func validateExecutionPolicy(policy map[string]any) error {
+	maximum, ok := policy["max_base_artifact_size_bytes"].(float64)
+	if !ok || maximum != float64(maxBaseArtifact) {
+		return fmt.Errorf("max_base_artifact_size_bytes must equal %d", maxBaseArtifact)
+	}
+	for _, name := range []string{
+		"download_dependencies_gate_download_only",
+		"download_artifacts_without_dependencies_concurrently",
+		"verify_sha256_before_install",
+		"parallel_install_requires_disjoint_write_manifests",
+		"unknown_write_manifests_must_install_serially",
+		"reject_absolute_archive_paths",
+		"reject_parent_directory_traversal",
+		"reject_paths_resolving_outside_install_root",
+		"reject_dependency_cycles",
+	} {
+		if value, exists := policy[name]; !exists || value != true {
+			return fmt.Errorf("%s must be true", name)
+		}
+	}
+	return nil
+}
+
+func validateDescriptionReference(descriptionPath string, assets map[string]json.RawMessage) error {
+	raw, exists := assets["description"]
+	if descriptionPath == "" && !exists {
+		return nil
+	}
+	if descriptionPath == "" || !exists {
+		return errors.New("game.description_path and metadata_art.assets.description must be declared together")
+	}
+	var description assetDescriptor
+	if err := decodeOneJSON(raw, &description); err != nil {
+		return fmt.Errorf("decode description asset: %w", err)
+	}
+	if err := validateRelativePath(descriptionPath); err != nil ||
+		!strings.HasPrefix(descriptionPath, "metadata_art/") ||
+		path.Ext(descriptionPath) != ".md" {
+		return errors.New("game.description_path must be a safe Markdown path under metadata_art")
+	}
+	if description.Path != descriptionPath || description.MIMEType != "text/markdown" {
+		return errors.New("game.description_path must match the Markdown description asset")
+	}
+	return nil
 }
 
 func validateRelativePath(value string) error {
