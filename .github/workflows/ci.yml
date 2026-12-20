@@ -225,6 +225,7 @@ jobs:
             library-empty \
             library \
             game-details \
+            game-details-far-cry-6 \
             game-details-bread-fred \
             add-game \
             friends \
