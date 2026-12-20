@@ -49,10 +49,22 @@ fn metadata_with_required(artifacts: Vec<Artifact>, required: Vec<String>) -> Ga
         metadata_sources: Vec::new(),
         metadata_art: MetadataArt::default(),
         installation: Installation {
+            game_root: "${GAME_ROOT}".into(),
             required_artifacts: required,
             artifacts,
         },
-        execution_policy: serde_json::Value::Null,
+        execution_policy: serde_json::json!({
+            "max_base_artifact_size_bytes": MAX_BASE_ARCHIVE_BYTES,
+            "download_dependencies_gate_download_only": true,
+            "download_artifacts_without_dependencies_concurrently": true,
+            "verify_sha256_before_install": true,
+            "parallel_install_requires_disjoint_write_manifests": true,
+            "unknown_write_manifests_must_install_serially": true,
+            "reject_absolute_archive_paths": true,
+            "reject_parent_directory_traversal": true,
+            "reject_paths_resolving_outside_install_root": true,
+            "reject_dependency_cycles": true
+        }),
     }
 }
 
