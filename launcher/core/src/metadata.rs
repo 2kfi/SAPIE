@@ -137,9 +137,11 @@ impl GameMetadata {
         append_unique(&mut self.game_modes, other.game_modes);
         append_unique(&mut self.screenshots, other.screenshots);
         for asset in other.artwork {
-            if !self.artwork.iter().any(|current| {
-                current.kind == asset.kind && current.source_url == asset.source_url
-            }) {
+            if !self
+                .artwork
+                .iter()
+                .any(|current| current.kind == asset.kind && current.source_url == asset.source_url)
+            {
                 self.artwork.push(asset);
             }
         }
@@ -157,7 +159,10 @@ impl GameMetadata {
 }
 
 fn fill(target: &mut Option<String>, source: Option<String>) {
-    if target.as_ref().map_or(true, |value| value.trim().is_empty()) {
+    if target
+        .as_ref()
+        .map_or(true, |value| value.trim().is_empty())
+    {
         *target = source;
     }
 }
@@ -282,12 +287,17 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         .as_nanos();
     let temp = path.with_file_name(format!(
         ".{}.{}.{}.tmp",
-        path.file_name().and_then(|name| name.to_str()).unwrap_or("cache"),
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("cache"),
         std::process::id(),
         nonce
     ));
     let result = (|| {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&temp)?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         replace_file(&temp, path)?;
@@ -384,7 +394,10 @@ fn execute_json_request(
     let etag = response.header("etag").map(str::to_owned);
     let last_modified = response.header("last-modified").map(str::to_owned);
     if response.status() == 304 {
-        return Ok(JsonResponse::NotModified { etag, last_modified });
+        return Ok(JsonResponse::NotModified {
+            etag,
+            last_modified,
+        });
     }
     let mut body = Vec::new();
     response
@@ -466,15 +479,24 @@ impl MetadataProvider for SteamStorefrontProvider {
         let url = format!("{STEAM_ENDPOINT}?appids={app_id}&l=english");
         let request = http_agent().get(&url).set("Accept", "application/json");
         match execute_json_request(request, self.provider_id(), validators)? {
-            JsonResponse::NotModified { etag, last_modified } => {
-                Ok(ProviderResponse::NotModified { etag, last_modified })
-            }
-            JsonResponse::Modified { value, etag, last_modified } => {
-                let metadata = parse_steam_response(app_id, &value).map_err(|message| ProviderError {
-                    provider_id: self.provider_id().to_owned(),
-                    message,
-                    retry_after: None,
-                })?;
+            JsonResponse::NotModified {
+                etag,
+                last_modified,
+            } => Ok(ProviderResponse::NotModified {
+                etag,
+                last_modified,
+            }),
+            JsonResponse::Modified {
+                value,
+                etag,
+                last_modified,
+            } => {
+                let metadata =
+                    parse_steam_response(app_id, &value).map_err(|message| ProviderError {
+                        provider_id: self.provider_id().to_owned(),
+                        message,
+                        retry_after: None,
+                    })?;
                 Ok(ProviderResponse::Modified {
                     metadata,
                     etag,
@@ -529,10 +551,18 @@ impl MetadataProvider for WikidataProvider {
             .query("timeout", "15s")
             .set("Accept", "application/sparql-results+json");
         match execute_json_request(request, self.provider_id(), validators)? {
-            JsonResponse::NotModified { etag, last_modified } => {
-                Ok(ProviderResponse::NotModified { etag, last_modified })
-            }
-            JsonResponse::Modified { value, etag, last_modified } => {
+            JsonResponse::NotModified {
+                etag,
+                last_modified,
+            } => Ok(ProviderResponse::NotModified {
+                etag,
+                last_modified,
+            }),
+            JsonResponse::Modified {
+                value,
+                etag,
+                last_modified,
+            } => {
                 let metadata = parse_wikidata_response(app_id, &value);
                 Ok(ProviderResponse::Modified {
                     metadata,
@@ -552,7 +582,10 @@ pub fn load_cached_metadata(data_dir: &Path, app_id: u32) -> Option<GameMetadata
     metadata.has_display_content().then_some(metadata)
 }
 
-pub fn refresh_metadata(data_dir: &Path, app_id: u32) -> (Option<GameMetadata>, Vec<ProviderError>) {
+pub fn refresh_metadata(
+    data_dir: &Path,
+    app_id: u32,
+) -> (Option<GameMetadata>, Vec<ProviderError>) {
     let steam = SteamStorefrontProvider;
     let wikidata = WikidataProvider;
     refresh_with_providers(data_dir, app_id, &[&steam, &wikidata])
@@ -570,10 +603,9 @@ fn refresh_with_providers(
     for provider in providers {
         let provider_id = provider.provider_id();
         let mut entry = store.load(provider_id, app_id);
-        if entry
-            .as_ref()
-            .is_some_and(|cached| now < cached.expires_at || cached.retry_after.is_some_and(|until| now < until))
-        {
+        if entry.as_ref().is_some_and(|cached| {
+            now < cached.expires_at || cached.retry_after.is_some_and(|until| now < until)
+        }) {
             continue;
         }
 
@@ -586,7 +618,10 @@ fn refresh_with_providers(
             .unwrap_or_default();
 
         match provider.fetch(app_id, &validators) {
-            Ok(ProviderResponse::NotModified { etag, last_modified }) => {
+            Ok(ProviderResponse::NotModified {
+                etag,
+                last_modified,
+            }) => {
                 if let Some(mut cached) = entry.take() {
                     cached.last_validation = Some(now);
                     cached.expires_at = now.saturating_add(TTL_SECONDS);
@@ -644,14 +679,19 @@ fn refresh_with_providers(
                 }
             }
             Err(error) => {
-                let failures = entry.as_ref().map_or(1, |cached| cached.failures.saturating_add(1));
+                let failures = entry
+                    .as_ref()
+                    .map_or(1, |cached| cached.failures.saturating_add(1));
                 let backoff = (15 * 60_u64)
                     .saturating_mul(1_u64.checked_shl(failures.min(6)).unwrap_or(64))
                     .min(24 * 60 * 60);
                 let retry_after = error.retry_after.unwrap_or(backoff).max(60);
                 let mut cached = entry.unwrap_or_else(|| CacheEntry {
                     app_id,
-                    metadata: GameMetadata { app_id, ..Default::default() },
+                    metadata: GameMetadata {
+                        app_id,
+                        ..Default::default()
+                    },
                     source: provider.source(app_id),
                     ..Default::default()
                 });
@@ -667,7 +707,10 @@ fn refresh_with_providers(
     let steam = store.load("steam", app_id);
     let wikidata = store.load("wikidata", app_id);
     let metadata = merge_entries(app_id, [steam, wikidata].into_iter().flatten());
-    metadata.has_display_content().then_some(metadata).map_or((None, errors.clone()), |value| (Some(value), errors))
+    metadata
+        .has_display_content()
+        .then_some(metadata)
+        .map_or((None, errors.clone()), |value| (Some(value), errors))
 }
 
 fn merge_entries(app_id: u32, entries: impl IntoIterator<Item = CacheEntry>) -> GameMetadata {
@@ -694,7 +737,11 @@ fn parse_steam_response(app_id: u32, response: &Value) -> Result<GameMetadata, S
     let data = result
         .get("data")
         .ok_or_else(|| "Steam Store response omitted the application data.".to_owned())?;
-    if data.get("type").and_then(Value::as_str).is_some_and(|kind| kind != "game") {
+    if data
+        .get("type")
+        .and_then(Value::as_str)
+        .is_some_and(|kind| kind != "game")
+    {
         return Err("Steam Store entry is not classified as a game.".to_owned());
     }
 
@@ -742,7 +789,11 @@ fn parse_steam_response(app_id: u32, response: &Value) -> Result<GameMetadata, S
         .cloned()
         .collect();
 
-    if let Some(age) = data.get("required_age").and_then(Value::as_u64).filter(|age| *age > 0) {
+    if let Some(age) = data
+        .get("required_age")
+        .and_then(Value::as_u64)
+        .filter(|age| *age > 0)
+    {
         metadata.age_rating = Some(format!("Steam required age: {age}+"));
     }
 
@@ -750,19 +801,25 @@ fn parse_steam_response(app_id: u32, response: &Value) -> Result<GameMetadata, S
     // when the CDN responds with a valid image payload.
     metadata.artwork.push(ArtworkAsset {
         kind: ArtworkKind::Cover,
-        source_url: format!("https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_600x900.jpg"),
+        source_url: format!(
+            "https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_600x900.jpg"
+        ),
         cached_path: None,
         attribution: Some("Steam CDN / Valve".to_owned()),
     });
     metadata.artwork.push(ArtworkAsset {
         kind: ArtworkKind::Hero,
-        source_url: format!("https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_hero.jpg"),
+        source_url: format!(
+            "https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_hero.jpg"
+        ),
         cached_path: None,
         attribution: Some("Steam CDN / Valve".to_owned()),
     });
     metadata.artwork.push(ArtworkAsset {
         kind: ArtworkKind::Logo,
-        source_url: format!("https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_logo.png"),
+        source_url: format!(
+            "https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_logo.png"
+        ),
         cached_path: None,
         attribution: Some("Steam CDN / Valve".to_owned()),
     });
@@ -790,9 +847,11 @@ fn parse_steam_response(app_id: u32, response: &Value) -> Result<GameMetadata, S
             metadata.videos.push(VideoMetadata {
                 name: text_field(movie, "name"),
                 thumbnail_url: text_field(movie, "thumbnail"),
-                mp4_url: mp4.and_then(|value| text_field(value, "max"))
+                mp4_url: mp4
+                    .and_then(|value| text_field(value, "max"))
                     .or_else(|| mp4.and_then(|value| text_field(value, "480"))),
-                webm_url: webm.and_then(|value| text_field(value, "max"))
+                webm_url: webm
+                    .and_then(|value| text_field(value, "max"))
                     .or_else(|| webm.and_then(|value| text_field(value, "480"))),
             });
         }
@@ -800,12 +859,7 @@ fn parse_steam_response(app_id: u32, response: &Value) -> Result<GameMetadata, S
     Ok(metadata)
 }
 
-fn append_artwork_url(
-    metadata: &mut GameMetadata,
-    data: &Value,
-    kind: ArtworkKind,
-    field: &str,
-) {
+fn append_artwork_url(metadata: &mut GameMetadata, data: &Value, kind: ArtworkKind, field: &str) {
     if let Some(url) = text_field(data, field).filter(|url| url.starts_with("https://")) {
         metadata.artwork.push(ArtworkAsset {
             kind,
@@ -838,10 +892,15 @@ fn parse_wikidata_response(app_id: u32, response: &Value) -> GameMetadata {
     }
     for row in rows {
         fill(&mut metadata.title, binding_text(row, "itemLabel"));
-        fill(&mut metadata.short_description, binding_text(row, "description"));
-        fill(&mut metadata.release_date, binding_text(row, "releaseDate").map(|value| {
-            value.get(..10).unwrap_or(&value).to_owned()
-        }));
+        fill(
+            &mut metadata.short_description,
+            binding_text(row, "description"),
+        );
+        fill(
+            &mut metadata.release_date,
+            binding_text(row, "releaseDate")
+                .map(|value| value.get(..10).unwrap_or(&value).to_owned()),
+        );
         fill(&mut metadata.official_website, binding_text(row, "website"));
         for (field, target) in [
             ("developerLabel", &mut metadata.developers),
@@ -858,13 +917,21 @@ fn parse_wikidata_response(app_id: u32, response: &Value) -> GameMetadata {
 }
 
 fn binding_text(row: &Value, field: &str) -> Option<String> {
-    row.get(field).and_then(|value| value.get("value")).and_then(Value::as_str)
-        .map(str::trim).filter(|value| !value.is_empty()).map(str::to_owned)
+    row.get(field)
+        .and_then(|value| value.get("value"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
 }
 
 fn text_field(value: &Value, field: &str) -> Option<String> {
-    value.get(field).and_then(Value::as_str).map(strip_html)
-        .map(|text| text.trim().to_owned()).filter(|text| !text.is_empty())
+    value
+        .get(field)
+        .and_then(Value::as_str)
+        .map(strip_html)
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
 }
 
 fn strip_html(input: &str) -> String {
@@ -943,7 +1010,11 @@ fn url_is_steam_host(url: &str) -> bool {
     if !url.starts_with("https://") {
         return false;
     }
-    let host = url[8..].split(['/', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
+    let host = url[8..]
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     host == "steampowered.com"
         || host.ends_with(".steampowered.com")
         || host == "steamstatic.com"
@@ -973,7 +1044,11 @@ fn download_artwork(data_dir: &Path, app_id: u32, metadata: &mut GameMetadata) {
         if downloaded >= MAX_ARTWORK_DOWNLOADS {
             break;
         }
-        if asset.cached_path.as_deref().is_some_and(|path| Path::new(path).is_file()) {
+        if asset
+            .cached_path
+            .as_deref()
+            .is_some_and(|path| Path::new(path).is_file())
+        {
             continue;
         }
         if !url_is_steam_host(&asset.source_url) {
@@ -982,7 +1057,10 @@ fn download_artwork(data_dir: &Path, app_id: u32, metadata: &mut GameMetadata) {
         let request = artwork_agent()
             .get(&asset.source_url)
             .set("User-Agent", USER_AGENT)
-            .set("Accept", "image/avif,image/webp,image/png,image/jpeg,image/gif,image/bmp");
+            .set(
+                "Accept",
+                "image/avif,image/webp,image/png,image/jpeg,image/gif,image/bmp",
+            );
         let response = match request.call() {
             Ok(response) => response,
             Err(_) => continue,
@@ -1010,7 +1088,12 @@ fn download_artwork(data_dir: &Path, app_id: u32, metadata: &mut GameMetadata) {
         };
         let filename = format!(
             "{}.{}",
-            stable_hash(&format!("{}|{}|{}", app_id, asset.kind.folder(), asset.source_url)),
+            stable_hash(&format!(
+                "{}|{}|{}",
+                app_id,
+                asset.kind.folder(),
+                asset.source_url
+            )),
             extension
         );
         let path = root.join(asset.kind.folder()).join(filename);
@@ -1080,16 +1163,33 @@ mod tests {
         let value: Value = serde_json::from_str(STEAM_FIXTURE).unwrap();
         let metadata = parse_steam_response(220, &value).unwrap();
         assert_eq!(metadata.title.as_deref(), Some("Half-Life 2"));
-        assert_eq!(metadata.description.as_deref(), Some("Earth is under occupation."));
+        assert_eq!(
+            metadata.description.as_deref(),
+            Some("Earth is under occupation.")
+        );
         assert_eq!(metadata.developers, ["Valve"]);
         assert_eq!(metadata.genres, ["Action"]);
         assert_eq!(metadata.platforms, ["linux", "windows"]);
         assert_eq!(metadata.game_modes, ["Single-player"]);
-        assert_eq!(metadata.official_website.as_deref(), Some("https://www.half-life.com/"));
-        assert_eq!(metadata.system_requirements.as_ref().unwrap().windows.as_deref(), Some("minimum: Windows 7"));
+        assert_eq!(
+            metadata.official_website.as_deref(),
+            Some("https://www.half-life.com/")
+        );
+        assert_eq!(
+            metadata
+                .system_requirements
+                .as_ref()
+                .unwrap()
+                .windows
+                .as_deref(),
+            Some("minimum: Windows 7")
+        );
         assert_eq!(metadata.screenshots.len(), 1);
         assert_eq!(metadata.videos.len(), 1);
-        assert!(metadata.artwork.iter().any(|asset| asset.kind == ArtworkKind::Cover));
+        assert!(metadata
+            .artwork
+            .iter()
+            .any(|asset| asset.kind == ArtworkKind::Cover));
         assert!(metadata.age_rating.is_none());
     }
 
@@ -1104,14 +1204,21 @@ mod tests {
         assert!(metadata.developers.is_empty());
         assert!(metadata.official_website.is_none());
         assert!(metadata.system_requirements.is_none());
-        assert!(metadata.artwork.iter().any(|asset| asset.kind == ArtworkKind::Cover));
+        assert!(metadata
+            .artwork
+            .iter()
+            .any(|asset| asset.kind == ArtworkKind::Cover));
     }
 
     #[test]
     fn invalid_and_unavailable_steam_responses_are_errors() {
         assert!(parse_steam_response(5, &Value::Null).is_err());
         assert!(parse_steam_response(5, &serde_json::json!({"5":{"success":false}})).is_err());
-        assert!(parse_steam_response(5, &serde_json::json!({"5":{"success":true,"data":{"type":"software"}}})).is_err());
+        assert!(parse_steam_response(
+            5,
+            &serde_json::json!({"5":{"success":true,"data":{"type":"software"}}})
+        )
+        .is_err());
     }
 
     #[test]
@@ -1188,7 +1295,10 @@ mod tests {
         assert_eq!(entry.etag.as_deref(), Some("\"fixture-etag\""));
         entry.last_validation = Some(now_secs());
         store.save("steam", 220, &entry).unwrap();
-        assert_eq!(store.load("steam", 220).unwrap().last_modified, entry.last_modified);
+        assert_eq!(
+            store.load("steam", 220).unwrap().last_modified,
+            entry.last_modified
+        );
         let _ = fs::remove_dir_all(root);
     }
 
@@ -1199,7 +1309,9 @@ mod tests {
     }
 
     impl MetadataProvider for FixtureProvider {
-        fn provider_id(&self) -> &'static str { self.id }
+        fn provider_id(&self) -> &'static str {
+            self.id
+        }
         fn source(&self, _app_id: u32) -> MetadataSource {
             MetadataSource {
                 provider_id: self.id.to_owned(),
@@ -1208,7 +1320,11 @@ mod tests {
                 ..Default::default()
             }
         }
-        fn fetch(&self, _app_id: u32, validators: &CacheValidators) -> Result<ProviderResponse, ProviderError> {
+        fn fetch(
+            &self,
+            _app_id: u32,
+            validators: &CacheValidators,
+        ) -> Result<ProviderResponse, ProviderError> {
             *self.seen.lock().unwrap() = Some(validators.clone());
             self.response.clone()
         }
@@ -1248,7 +1364,17 @@ mod tests {
         let (metadata, errors) = refresh_with_providers(&root, 42, &[&failure]);
         assert_eq!(metadata.unwrap().title.as_deref(), Some("Cached game"));
         assert_eq!(errors.len(), 1);
-        assert_eq!(failure.seen.lock().unwrap().as_ref().unwrap().etag.as_deref(), Some("stale-tag"));
+        assert_eq!(
+            failure
+                .seen
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .etag
+                .as_deref(),
+            Some("stale-tag")
+        );
         let _ = fs::remove_dir_all(root);
     }
 
@@ -1292,7 +1418,10 @@ mod tests {
             .set("Accept", "application/json");
         let response = execute_json_request(request, "fixture", &validators).unwrap();
         match response {
-            JsonResponse::NotModified { etag, last_modified } => {
+            JsonResponse::NotModified {
+                etag,
+                last_modified,
+            } => {
                 assert_eq!(etag.as_deref(), Some("\"new-tag\""));
                 assert!(last_modified.is_none());
             }
@@ -1307,8 +1436,15 @@ mod tests {
         let store = CacheStore::new(&root);
         let old = CacheEntry {
             app_id: 77,
-            metadata: GameMetadata { app_id: 77, title: Some("Persisted".to_owned()), ..Default::default() },
-            source: MetadataSource { provider_id: "steam".to_owned(), ..Default::default() },
+            metadata: GameMetadata {
+                app_id: 77,
+                title: Some("Persisted".to_owned()),
+                ..Default::default()
+            },
+            source: MetadataSource {
+                provider_id: "steam".to_owned(),
+                ..Default::default()
+            },
             etag: Some("old-tag".to_owned()),
             expires_at: 1,
             ..Default::default()
@@ -1316,7 +1452,10 @@ mod tests {
         store.save("steam", 77, &old).unwrap();
         let provider = FixtureProvider {
             id: "steam",
-            response: Ok(ProviderResponse::NotModified { etag: Some("new-tag".to_owned()), last_modified: None }),
+            response: Ok(ProviderResponse::NotModified {
+                etag: Some("new-tag".to_owned()),
+                last_modified: None,
+            }),
             seen: Mutex::new(None),
         };
         let (metadata, errors) = refresh_with_providers(&root, 77, &[&provider]);
@@ -1444,8 +1583,7 @@ mod tests {
             }),
             seen: Mutex::new(None),
         };
-        let (metadata, errors) =
-            refresh_with_providers(&root, 91, &[&failure, &supplemental]);
+        let (metadata, errors) = refresh_with_providers(&root, 91, &[&failure, &supplemental]);
         let metadata = metadata.unwrap();
         assert_eq!(errors.len(), 1);
         assert_eq!(
@@ -1453,8 +1591,14 @@ mod tests {
             Some("Verified supplemental description")
         );
         assert_eq!(metadata.sources.len(), 2);
-        assert!(metadata.sources.iter().any(|source| source.provider_id == "steam"));
-        assert!(metadata.sources.iter().any(|source| source.provider_id == "wikidata"));
+        assert!(metadata
+            .sources
+            .iter()
+            .any(|source| source.provider_id == "steam"));
+        assert!(metadata
+            .sources
+            .iter()
+            .any(|source| source.provider_id == "wikidata"));
         let _ = fs::remove_dir_all(root);
     }
 
@@ -1477,11 +1621,13 @@ mod tests {
         assert!(url_is_steam_host(
             "https://cdn.akamai.steamstatic.com/steam/apps/220/header.jpg"
         ));
-        assert!(url_is_steam_host(
-            "https://store.steampowered.com/app/220/"
+        assert!(url_is_steam_host("https://store.steampowered.com/app/220/"));
+        assert!(!url_is_steam_host(
+            "https://steamstatic.com.attacker.example/image.png"
         ));
-        assert!(!url_is_steam_host("https://steamstatic.com.attacker.example/image.png"));
-        assert!(!url_is_steam_host("http://cdn.akamai.steamstatic.com/image.png"));
+        assert!(!url_is_steam_host(
+            "http://cdn.akamai.steamstatic.com/image.png"
+        ));
         assert!(!url_is_steam_host("https://example.com/image.png"));
     }
 
