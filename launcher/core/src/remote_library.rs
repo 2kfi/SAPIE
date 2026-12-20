@@ -1438,9 +1438,15 @@ fn download_one(
             let _ = fs::remove_file(&partial);
             return download_one(server, game_id, artifact, data_dir, events);
         }
-        Err(ureq::Error::Status(416, _)) => {
+        Err(ureq::Error::Status(416, _)) if offset > 0 => {
             let _ = fs::remove_file(&partial);
             return download_one(server, game_id, artifact, data_dir, events);
+        }
+        Err(ureq::Error::Status(416, _)) => {
+            return Err(invalid(format!(
+                "Server rejected a full artifact request for {} with HTTP 416.",
+                artifact.id
+            )));
         }
         Err(error) => return Err(io_error("Could not download game artifact", error)),
     };
