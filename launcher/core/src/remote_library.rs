@@ -2145,7 +2145,9 @@ fn manifest_from_verified_archive(
             )));
         }
         if mapped.is_empty() {
-            continue;
+            return Err(invalid(format!(
+                "Archive file {archive_name} is not selected by its installation instructions."
+            )));
         }
         let digest = format!("{:x}", hasher.finalize());
         let mode = entry.header().mode().ok().map(|value| value & 0o755);
@@ -2190,6 +2192,15 @@ fn load_install_plan(
         .join(format!("{}.json", artifact.id));
     let manifest_etag = manifest_cache.with_extension("etag");
     let archive_path = downloads_dir(data_dir, game_id).join(&artifact.file);
+    let (size_bytes, sha256) = hash_file(&archive_path)?;
+    if size_bytes != artifact.archive.size_bytes
+        || !sha256.eq_ignore_ascii_case(&artifact.archive.sha256)
+    {
+        return Err(invalid(format!(
+            "Artifact {} changed after download verification.",
+            artifact.id
+        )));
+    }
     let manifest_bytes = read_server_document_optional(
         server,
         &manifest_path,
@@ -2211,15 +2222,6 @@ fn load_install_plan(
         }
         None => (manifest_from_verified_archive(&archive_path, artifact)?, false),
     };
-    let (size_bytes, sha256) = hash_file(&archive_path)?;
-    if size_bytes != artifact.archive.size_bytes
-        || !sha256.eq_ignore_ascii_case(&artifact.archive.sha256)
-    {
-        return Err(invalid(format!(
-            "Artifact {} changed after download verification.",
-            artifact.id
-        )));
-    }
     Ok(InstallPlan {
         manifest,
         manifest_known,
