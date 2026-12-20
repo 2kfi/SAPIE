@@ -3820,7 +3820,7 @@ mod tests {
     fn populated_preview_uses_requested_titles_and_mixed_install_states() {
         let mut state = test_state();
         scene_library(&mut state);
-        assert_eq!(state.state.games.len(), preview::PREVIEW_GAMES.len());
+        assert_eq!(state.state.games.len(), 9);
         for app_id in [
             42680, 413150, 2620, 8190, 2_369_390, 1_607_680, 844_590, 250_260, 1_388_770,
         ] {
