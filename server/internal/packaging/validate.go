@@ -108,7 +108,12 @@ func validateArtifact(directory string,item Artifact,ids map[string]Artifact,gam
 	if item.Download.Priority<0 || item.Download.Priority>1000 {return fmt.Errorf("artifact %s download priority must be 0-1000",item.ID)}
 	if item.Download.DependsOn==nil {return fmt.Errorf("artifact %s download.depends_on is required",item.ID)}
 	for _,dependency:=range item.Download.DependsOn {
-		if _,ok:=ids[dependency];!ok{return fmt.Errorf("artifact %s download dependency references missing artifact %q",item.ID,dependency)}
+		if dependency.Status!="verified" {
+			return fmt.Errorf("artifact %s download dependency %s has unsupported status %q; only verified is supported",item.ID,dependency.ArtifactID,dependency.Status)
+		}
+		if _,ok:=ids[dependency.ArtifactID];!ok {
+			return fmt.Errorf("artifact %s download dependency references missing artifact %q",item.ID,dependency.ArtifactID)
+		}
 	}
 	if err:=validateInstall(item);err!=nil{return fmt.Errorf("artifact %s: %w",item.ID,err)}
 	if err:=schema.CheckConditionShape(item.Install.DependsOn,"artifact "+item.ID+" install.depends_on");err!=nil{return err}
@@ -208,7 +213,9 @@ func validateDependencyGraphs(ids map[string]Artifact,required map[string]bool,g
 	downloadEdges:=map[string][]string{}
 	installEdges:=map[string][]string{}
 	for id,item:=range ids {
-		downloadEdges[id]=append(downloadEdges[id],item.Download.DependsOn...)
+		for _,dependency:=range item.Download.DependsOn {
+			downloadEdges[id]=appendUnique(downloadEdges[id],dependency.ArtifactID)
+		}
 		var conditions []string
 		if err:=collectDependencyRefs(item.Install.DependsOn,ids,gameID,&conditions);err!=nil{return fmt.Errorf("artifact %s: %w",id,err)}
 		// A game-installed condition is a barrier over every required base artifact.
