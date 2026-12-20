@@ -149,6 +149,9 @@ jobs:
         run: cd launcher && cargo clippy --all-targets -- -D warnings
 
   launcher-native:
+    env:
+      # The live preview cache and placeholder game files are isolated from any real user profile.
+      XDG_DATA_HOME: ${{ runner.temp }}/sapie-preview-data
     strategy:
       fail-fast: false
       matrix:
@@ -202,6 +205,12 @@ jobs:
         run: cargo clippy --manifest-path launcher/native/Cargo.toml --all-targets -- -D warnings
       - name: Release build
         run: cargo build --manifest-path launcher/native/Cargo.toml --release
+      - name: Fetch live public metadata for preview games
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -p "$XDG_DATA_HOME"
+          launcher/native/target/release/sapie-launcher --prefetch-preview-metadata
       - name: Capture real Rune UI states as PNG
         if: runner.os == 'Linux'
         run: |
@@ -212,8 +221,11 @@ jobs:
           for scene in \
             signed-out \
             home-empty \
+            home \
             library-empty \
+            library \
             game-details \
+            game-details-bread-fred \
             add-game \
             friends \
             requests \
