@@ -2554,7 +2554,7 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
         )));
     }
     let mut paths = HashSet::new();
-    let mut archive_paths = HashSet::new();
+    let mut archive_paths = Vec::new();
     for file in &manifest.files {
         let output = safe_relative(&file.path)?;
         let output_key = output.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
@@ -2576,12 +2576,20 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
         paths.insert(output_key);
         let archive_path = file.archive_path.as_deref().unwrap_or(&file.path);
         let archive_path_buf = safe_relative(archive_path)?;
-        if !archive_paths.insert(archive_path.to_ascii_lowercase()) {
+        let archive_key = archive_path_buf
+            .to_string_lossy()
+            .replace('\\', "/")
+            .to_lowercase();
+        if archive_paths
+            .iter()
+            .any(|existing: &String| paths_conflict(&archive_key, existing))
+        {
             return Err(invalid(format!(
-                "Artifact {} maps the same archive member more than once.",
-                artifact.id
+                "Artifact {} has conflicting archive member paths near {}.",
+                artifact.id, archive_path
             )));
         }
+        archive_paths.push(archive_key);
         let mapped = installation_output_paths(&archive_path_buf, &artifact.install)?;
         if !mapped.iter().any(|candidate| candidate == &output) {
             return Err(invalid(format!(
