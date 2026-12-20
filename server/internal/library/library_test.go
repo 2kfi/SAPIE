@@ -28,18 +28,18 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func validFixture(t *testing.T, root string) {
+func mustJSON(t *testing.T, value any) []byte {\n\tt.Helper()\n\tdata, err := json.Marshal(value)\n\tif err != nil { t.Fatal(err) }\n\treturn data\n}\n\nfunc validFixture(t *testing.T, root string) {
 	t.Helper()
 	poster := []byte("art")
 	archive := []byte("data")
 	writeFixture(t, root, "123456/metadata_art/poster.webp", poster)
 	writeFixture(t, root, "123456/game.tar.gz", archive)
-	writeFixture(t, root, "123456/manifests/base.files.json", []byte(`{"schema_version":1,"artifact_id":"base","files":[]}`))
+	writeFixture(t, root, "123456/manifests/base.files.json", mustJSON(t, map[string]any{"schema_version":1,"artifact_id":"base","files":[]any{map[string]any{"path":"bin/game.exe","archive_path":"bin/game.exe","type":"file","size_bytes":len(archive),"sha256":sha256Hex(archive)}}}))
 
 	manifest := map[string]any{
 		"schema_version": 1,
 		"game_id":        "123456",
-		"game":           map[string]any{"friendly_name": "Example Game"},
+		"game":           map[string]any{"friendly_name": "Example Game", "is_steam_game": false},
 		"metadata_art": map[string]any{"assets": map[string]any{
 			"poster": map[string]any{
 				"path": "metadata_art/poster.webp", "mime_type": "image/webp",
