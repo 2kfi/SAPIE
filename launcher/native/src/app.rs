@@ -150,6 +150,7 @@ pub struct SapieApp {
     about_glow: Option<Image>,
     nav_caret: Option<Image>,
     nav_bell: Option<Image>,
+    library_search_icon: Option<Image>,
     hero_fade: Option<Image>,
     about_feedback: Option<String>,
     licenses_open: bool,
@@ -244,6 +245,7 @@ impl SapieApp {
             about_glow: None,
             nav_caret: None,
             nav_bell: None,
+            library_search_icon: None,
             hero_fade: None,
             about_feedback: None,
             licenses_open: false,
@@ -665,6 +667,7 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     s.about_glow = Some(cache.load(include_bytes!("../assets/about-glow.svg").as_slice()));
     s.nav_caret = Some(cache.load(include_bytes!("../assets/nav-caret.svg").as_slice()));
     s.nav_bell = Some(cache.load(include_bytes!("../assets/nav-bell.svg").as_slice()));
+    s.library_search_icon = Some(cache.load(include_bytes!("../assets/library-search.svg").as_slice()));
     s.hero_fade = Some(cache.load(include_bytes!("../assets/game-hero-fade.svg").as_slice()));
     s.login_background = Some(cache.load(include_bytes!("../assets/login-background-4k.svg").as_slice()));
     s.image_cache = Some(cache);
@@ -1035,7 +1038,8 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         return root;
     }
 
-    let content_width = (cx.core.window_size.0 - 40.0).max(0.0);
+    let horizontal_padding = if s.page == Page::Game { 0.0 } else { 20.0 };
+    let content_width = (cx.core.window_size.0 - horizontal_padding * 2.0).max(0.0);
     let narrow_page = matches!(
         s.page,
         Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies |
@@ -1085,7 +1089,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec::default())
-        .px(20.0)
+        .px(horizontal_padding)
         .py(18.0)
         .gap(12.0)
         .children(content);
@@ -1906,7 +1910,11 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
         .radius(6.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
-        .child(text("⌕").font(type_::BODY).color(tokens::muted()))
+        .child(if let Some(icon) = &s.library_search_icon {
+            el().size(15.0, 15.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
+        } else {
+            text("⌕").font(type_::BODY).color(tokens::muted())
+        })
         .child(
             text_input(&s.search, type_::BODY)
                 .key("library-search")
@@ -2551,7 +2559,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     let backup_exists = record.original_library.as_deref()
         .is_some_and(|value| Path::new(value).is_file());
     let can_play = exists && installed && record.configured;
-    let hero_height = (content_width * 0.40).clamp(390.0, 560.0);
+    let hero_height = (content_width * 0.40).clamp(420.0, 700.0);
 
     let meta_line = s.metadata.get(&path).map(|metadata| {
         let mut parts = Vec::new();
@@ -2884,6 +2892,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     let columns = row()
         .key("game-details-columns")
         .w_full()
+        .px(20.0)
         .gap(14.0)
         .child(col().w(300.0).child(metadata_sidebar))
         .child(col().grow(1.0).min_w(0.0).child(main));
@@ -2929,7 +2938,13 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             ],
         ));
     }
-    page.child(card("game-library-actions", "Game management", vec![actions]))
+    page.child(
+        col()
+            .key("game-management-container")
+            .w_full()
+            .px(20.0)
+            .child(card("game-library-actions", "Game management", vec![actions])),
+    )
 }
 
 fn add_game_view(s: &SapieApp) -> El {
