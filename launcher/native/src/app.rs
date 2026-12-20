@@ -1164,6 +1164,7 @@ fn top_navigation(s: &SapieApp) -> El {
         bar = bar.child(
             row()
                 .key("preview-pill")
+                .label("Preview mode uses isolated fixture data; live server changes are disabled.")
                 .h(24.0)
                 .px(9.0)
                 .center_y()
@@ -4061,22 +4062,31 @@ fn banner(key: &'static str, title: &str, message: &str, tone: Color) -> El {
 }
 
 fn key_value(key: &str, value: &str, mono: bool) -> El {
-    row()
+    col()
         .key(format!("kv-{}", stable_key(key)))
         .w_full()
-        .gap(12.0)
-        .center_y()
+        .gap(0.0)
         .child(
-            text(key.to_owned())
-                .font(type_::LABEL)
-                .color(tokens::secondary())
-                .grow(1.0),
+            row()
+                .w_full()
+                .py(7.0)
+                .gap(12.0)
+                .center_y()
+                .child(
+                    text(key.to_owned())
+                        .font(type_::LABEL)
+                        .color(tokens::secondary())
+                        .grow(1.0)
+                        .wrap(),
+                )
+                .child(
+                    text(value.to_owned())
+                        .font(if mono { type_::LABEL } else { type_::BODY })
+                        .color(tokens::text_color())
+                        .wrap(),
+                ),
         )
-        .child(
-            text(value.to_owned())
-                .font(if mono { type_::LABEL } else { type_::BODY })
-                .color(tokens::text_color()),
-        )
+        .child(el().w_full().h(1.0).fill(Color::WHITE.alpha(0.055)))
 }
 
 fn metric(label: &str, value: &str) -> El {

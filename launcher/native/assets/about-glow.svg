@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 148" width="840" height="296">
   <defs>
     <radialGradient id="about-aura" cx="50%" cy="46%" r="58%">
-      <stop offset="0%" stop-color="#B18AF0" stop-opacity="0.18"/>
-      <stop offset="42%" stop-color="#8A5ACD" stop-opacity="0.08"/>
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.18"/>
+      <stop offset="42%" stop-color="#6D45C0" stop-opacity="0.08"/>
       <stop offset="100%" stop-color="#0B0C10" stop-opacity="0"/>
     </radialGradient>
   </defs>
