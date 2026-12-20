@@ -78,7 +78,7 @@ func writeArchive(sourceRoot, output string, files []string) (int64, string, err
 		header := &tar.Header{
 			Name: clean, Mode: int64(info.Mode().Perm()), Size: info.Size(),
 			ModTime: time.Unix(0, 0), AccessTime: time.Unix(0, 0), ChangeTime: time.Unix(0, 0),
-			Typeflag: tar.TypeReg, Format: tar.FormatUSTAR,
+			Typeflag: tar.TypeReg, Format: tar.FormatPAX,
 		}
 		if err := writer.WriteHeader(header); err != nil { writer.Close(); compressed.Close(); file.Close(); os.Remove(temp); return 0, "", err }
 		input, err := os.Open(source)
