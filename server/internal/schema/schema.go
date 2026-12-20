@@ -4,7 +4,7 @@ package schema
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -14,11 +14,7 @@ import (
 )
 
 //go:embed schemas/*.json
-var documents embedFS
-
-type embedFS interface {
-	ReadFile(name string) ([]byte, error)
-}
+var documents embed.FS
 
 var schemaFiles = map[string]string{
 	"library-v1": "schemas/library-v1.schema.json",
@@ -41,6 +37,10 @@ func Validate(name string, data []byte) error {
 	if err := json.Unmarshal(raw, &definition); err != nil {
 		return fmt.Errorf("decode embedded schema %s: %w", name, err)
 	}
+	definition, err = expandRefs(definition, definition)
+	if err != nil {
+		return fmt.Errorf("resolve schema references: %w", err)
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	var value any
@@ -61,7 +61,7 @@ func validateValue(value any, definition map[string]any, location string) error 
 	if choices, ok := definition["enum"].([]any); ok {
 		found := false
 		for _, choice := range choices {
-			if fmt.Sprint(choice) == fmt.Sprint(value) && fmt.Sprintf("%T", choice) == fmt.Sprintf("%T", value) {
+			if equalJSON(choice, value) {
 				found = true
 				break
 			}
@@ -250,11 +250,13 @@ func checkPredicate(value map[string]any, location string) error {
 	status, _ := value["status"].(string)
 	switch kind {
 	case "artifact":
-		if strings.TrimSpace(fmt.Sprint(value["artifact_id"])) == "" || status != "installed" {
+		artifactID, _ := value["artifact_id"].(string)
+		if strings.TrimSpace(artifactID) == "" || status != "installed" {
 			return fmt.Errorf("%s: artifact condition requires artifact_id and installed status", location)
 		}
 	case "game":
-		if strings.TrimSpace(fmt.Sprint(value["game_id"])) == "" || status != "installed" {
+		gameID, _ := value["game_id"].(string)
+		if strings.TrimSpace(gameID) == "" || status != "installed" {
 			return fmt.Errorf("%s: game condition requires game_id and installed status", location)
 		}
 	default:
@@ -266,4 +268,95 @@ func checkPredicate(value map[string]any, location string) error {
 		}
 	}
 	return nil
+}
+
+func equalJSON(left, right any) bool {
+	if a, ok := numeric(left); ok {
+		if b, ok := numeric(right); ok {
+			return a == b
+		}
+	}
+	return fmt.Sprintf("%T:%v", left, left) == fmt.Sprintf("%T:%v", right, right)
+}
+
+func expandRefs(node any, root map[string]any) (map[string]any, error) {
+	expanded, err := expandNode(node, root)
+	if err != nil {
+		return nil, err
+	}
+	result, ok := expanded.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("schema root must be an object")
+	}
+	return result, nil
+}
+
+func expandNode(node any, root map[string]any) (any, error) {
+	switch value := node.(type) {
+	case map[string]any:
+		if reference, ok := value["$ref"].(string); ok {
+			target, err := resolvePointer(root, reference)
+			if err != nil {
+				return nil, err
+			}
+			expandedTarget, err := expandNode(target, root)
+			if err != nil {
+				return nil, err
+			}
+			merged, ok := expandedTarget.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("reference %q does not resolve to an object", reference)
+			}
+			for key, child := range value {
+				if key == "$ref" {
+					continue
+				}
+				expandedChild, err := expandNode(child, root)
+				if err != nil {
+					return nil, err
+				}
+				merged[key] = expandedChild
+			}
+			return merged, nil
+		}
+		for key, child := range value {
+			expandedChild, err := expandNode(child, root)
+			if err != nil {
+				return nil, err
+			}
+			value[key] = expandedChild
+		}
+		return value, nil
+	case []any:
+		for index, child := range value {
+			expandedChild, err := expandNode(child, root)
+			if err != nil {
+				return nil, err
+			}
+			value[index] = expandedChild
+		}
+		return value, nil
+	default:
+		return node, nil
+	}
+}
+
+func resolvePointer(root map[string]any, reference string) (any, error) {
+	if !strings.HasPrefix(reference, "#/") {
+		return nil, fmt.Errorf("only local JSON Schema references are supported: %q", reference)
+	}
+	var current any = root
+	for _, rawPart := range strings.Split(strings.TrimPrefix(reference, "#/"), "/") {
+		part := strings.ReplaceAll(strings.ReplaceAll(rawPart, "~1", "/"), "~0", "~")
+		object, ok := current.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("invalid JSON Schema reference %q", reference)
+		}
+		var exists bool
+		current, exists = object[part]
+		if !exists {
+			return nil, fmt.Errorf("unresolved JSON Schema reference %q", reference)
+		}
+	}
+	return current, nil
 }
