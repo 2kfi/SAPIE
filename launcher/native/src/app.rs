@@ -641,7 +641,8 @@ const PREVIEW_NOTICE: &str =
 fn prepare_preview_scene(s: &mut SapieApp, page: Page) {
     s.state = LauncherState::default();
     s.metadata.clear();
-    s.metadata_refresh_pending = false;
+    s.metadata_refresh_pending.clear();
+    s.metadata_menu_open = None;
     if page != Page::SignIn {
         s.state.username = Some("preview".to_owned());
         s.state.persona_name = Some("Preview account".to_owned());
@@ -1891,7 +1892,7 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
         let item = row()
             .key(format!("library-list-{}", stable_key(&path)))
             .w_full()
-            .h(66.0)
+            .h(if s.metadata_menu_open.as_deref() == Some(path.as_str()) { 86.0 } else { 66.0 })
             .gap(12.0)
             .padding(6.0)
             .radius(5.0)
@@ -2858,11 +2859,12 @@ fn settings_view(s: &SapieApp) -> El {
         "Game metadata and artwork stay cached until you explicitly request a refresh.",
     )];
     if s.metadata_refreshing {
-        metadata_controls.push(body_muted("A metadata operation is currently running."));
-    } else if s.state.games.values().any(|game| game.appid.is_some_and(|id| id > 0)) {
+        metadata_controls.push(body_muted("A metadata operation is running; a new recache request will be queued."));
+    }
+    if s.state.games.values().any(|game| game.appid.is_some_and(|id| id > 0)) {
         metadata_controls.push(action_button(
             "settings-recache-metadata",
-            "Force recache all game metadata",
+            if s.metadata_refreshing { "Queue force recache" } else { "Force recache all game metadata" },
             false,
             |s, _| s.force_recache_metadata(None),
         ));
