@@ -4064,7 +4064,21 @@ mod tests {
             if expected_page != Page::SignIn {
                 assert!(state.state.username.is_some());
             }
-            if matches!(name, "home" | "library" | "game-details" | "game-details-bread-fred" | "friends" | "requests" | "blocked" | "lobbies") {
+            if matches!(
+                name,
+                "home"
+                    | "library"
+                    | "library-selected"
+                    | "library-list"
+                    | "game-details"
+                    | "game-details-far-cry-6"
+                    | "game-details-bread-fred"
+                    | "game-details-hypnospace"
+                    | "friends"
+                    | "requests"
+                    | "blocked"
+                    | "lobbies"
+            ) {
                 assert_eq!(state.state.games.len(), 7, "{name} scene contains the preview game library");
             }
             if expected_page == Page::Friends {
