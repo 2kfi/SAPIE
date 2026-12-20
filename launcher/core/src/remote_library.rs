@@ -1627,6 +1627,23 @@ pub fn download_artifact(
     artifact_progress(data_dir, game_id)
 }
 
+fn next_installable_required_artifact(
+    pending: &[String],
+    metadata: &GameMetadata,
+    state: &PersistedRemoteState,
+) -> Option<usize> {
+    pending.iter().position(|artifact_id| {
+        metadata
+            .installation
+            .artifacts
+            .iter()
+            .find(|artifact| artifact.id == *artifact_id)
+            .is_some_and(|artifact| {
+                evaluate_dependency(&artifact.install.depends_on, &metadata.game_id, metadata, state)
+            })
+    })
+}
+
 pub fn install_game(
     server: &str,
     game_id: &str,
@@ -1659,23 +1676,28 @@ pub fn install_game(
         .entry(game_id.to_owned())
         .or_default()
         .install_root = Some(install_root.to_string_lossy().into_owned());
-    for artifact_id in &metadata.installation.required_artifacts {
+    let mut pending = metadata.installation.required_artifacts.clone();
+    while !pending.is_empty() {
+        let state_now = load_state(data_dir)?;
+        let Some(index) =
+            next_installable_required_artifact(&pending, &metadata, &state_now)
+        else {
+            return Err(invalid(format!(
+                "Required artifacts are waiting for installation dependencies: {}.",
+                pending.join(", ")
+            )));
+        };
+        let artifact_id = pending.remove(index);
         let artifact = metadata
             .installation
             .artifacts
             .iter()
-            .find(|item| item.id == *artifact_id)
+            .find(|item| item.id == artifact_id)
             .ok_or_else(|| {
                 invalid(format!(
                     "Required artifact {artifact_id} disappeared from metadata."
                 ))
             })?;
-        let state_now = load_state(data_dir)?;
-        if !evaluate_dependency(&artifact.install.depends_on, game_id, &metadata, &state_now) {
-            return Err(invalid(format!(
-                "Artifact {artifact_id} is waiting for installation dependencies."
-            )));
-        }
         install_artifact(
             server,
             &metadata,
