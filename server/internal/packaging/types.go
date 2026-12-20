@@ -20,7 +20,8 @@ type Game struct {
 	ShortDescription  string   `json:"short_description,omitempty"`
 	Description       string   `json:"description,omitempty"`
 	AgeRating         string   `json:"age_rating,omitempty"`
-	OfficialWebsite   string   `json:"official_website,omitempty"`
+	OfficialWebsite   string         `json:"official_website,omitempty"`
+	SystemRequirements map[string]any `json:"system_requirements,omitempty"`
 }
 
 type SteamID struct {
