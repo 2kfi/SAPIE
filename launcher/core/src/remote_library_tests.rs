@@ -773,6 +773,93 @@ fn parallel_install_scheduler_normalizes_equivalent_manifest_paths() {
     );
 }
 
+fn write_test_tar_gz(path: &Path, files: &[(&str, &[u8])]) {
+    let output = File::create(path).unwrap();
+    let encoder = flate2::write::GzEncoder::new(output, flate2::Compression::default());
+    let mut builder = tar::Builder::new(encoder);
+    for (name, contents) in files {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(contents.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder.append_data(&mut header, *name, *contents).unwrap();
+    }
+    let encoder = builder.into_inner().unwrap();
+    encoder.finish().unwrap();
+}
+
+#[test]
+fn disjoint_artifacts_extract_concurrently_into_separate_staging_roots() {
+    let temp = std::env::temp_dir().join(format!("sapie-parallel-extract-{}", unique_stamp()));
+    let data_dir = temp.join("data");
+    let install_root = temp.join("game");
+    let archive_a = temp.join("base-a.tar.gz");
+    let archive_b = temp.join("base-b.tar.gz");
+    fs::create_dir_all(&data_dir).unwrap();
+    fs::create_dir_all(&install_root).unwrap();
+    write_test_tar_gz(&archive_a, &[("bin/game.exe", b"first")]);
+    write_test_tar_gz(&archive_b, &[("data/map.bin", b"second")]);
+
+    let artifact_a = base_artifact("base-a", true, empty_dependency());
+    let artifact_b = base_artifact("base-b", true, empty_dependency());
+    let plan_a = InstallPlan {
+        manifest: ArtifactFileManifest {
+            schema_version: 1,
+            artifact_id: "base-a".into(),
+            files: vec![ManifestFile {
+                path: "bin/game.exe".into(),
+                archive_path: Some("bin/game.exe".into()),
+                file_type: "file".into(),
+                size_bytes: 5,
+                sha256: hex_sha256(b"first"),
+                mode: Some(0o644),
+            }],
+        },
+        archive_path: archive_a,
+        size_bytes: 1,
+        sha256: "a".repeat(64),
+    };
+    let plan_b = InstallPlan {
+        manifest: ArtifactFileManifest {
+            schema_version: 1,
+            artifact_id: "base-b".into(),
+            files: vec![ManifestFile {
+                path: "data/map.bin".into(),
+                archive_path: Some("data/map.bin".into()),
+                file_type: "file".into(),
+                size_bytes: 6,
+                sha256: hex_sha256(b"second"),
+                mode: Some(0o644),
+            }],
+        },
+        archive_path: archive_b,
+        size_bytes: 1,
+        sha256: "b".repeat(64),
+    };
+    let metadata = metadata_with_required(
+        vec![artifact_a.clone(), artifact_b.clone()],
+        vec!["base-a".into(), "base-b".into()],
+    );
+    let plans = vec![(artifact_a, plan_a), (artifact_b, plan_b)];
+
+    let results = extract_install_batch(&plans, &metadata, &install_root, &data_dir);
+    assert_eq!(results.len(), 2);
+    for (artifact_id, _, result) in results {
+        let stage = result.unwrap();
+        let (relative, expected) = if artifact_id == "base-a" {
+            ("bin/game.exe", b"first".as_slice())
+        } else {
+            ("data/map.bin", b"second".as_slice())
+        };
+        assert_eq!(
+            fs::read(stage.join("files").join(relative)).unwrap(),
+            expected
+        );
+        let _ = fs::remove_dir_all(stage);
+    }
+    let _ = fs::remove_dir_all(temp);
+}
+
 #[test]
 fn output_path_conflicts_include_duplicates_and_parent_child_collisions() {
     assert!(paths_conflict("bin/game.exe", "bin/game.exe"));
