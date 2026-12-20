@@ -82,6 +82,8 @@ pub struct GameIdentity {
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
+    pub description_path: Option<String>,
+    #[serde(default)]
     pub age_rating: Option<String>,
     #[serde(default)]
     pub official_website: Option<String>,
@@ -117,6 +119,8 @@ pub struct AssetDescriptor {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Installation {
+    #[serde(default)]
+    pub game_root: String,
     #[serde(default)]
     pub required_artifacts: Vec<String>,
     pub artifacts: Vec<Artifact>,
@@ -687,6 +691,37 @@ pub fn fetch_game_metadata(server: &str, game_id: &str, data_dir: &Path) -> Resu
     Ok(metadata)
 }
 
+fn validate_execution_policy(policy: &serde_json::Value) -> Result<()> {
+    let object = policy
+        .as_object()
+        .ok_or_else(|| invalid("Execution policy must be an object."))?;
+    if object
+        .get("max_base_artifact_size_bytes")
+        .and_then(serde_json::Value::as_u64)
+        != Some(MAX_BASE_ARCHIVE_BYTES)
+    {
+        return Err(invalid(
+            "Execution policy must declare the 2 GiB base artifact limit.",
+        ));
+    }
+    for flag in [
+        "download_dependencies_gate_download_only",
+        "download_artifacts_without_dependencies_concurrently",
+        "verify_sha256_before_install",
+        "parallel_install_requires_disjoint_write_manifests",
+        "unknown_write_manifests_must_install_serially",
+        "reject_absolute_archive_paths",
+        "reject_parent_directory_traversal",
+        "reject_paths_resolving_outside_install_root",
+        "reject_dependency_cycles",
+    ] {
+        if object.get(flag).and_then(serde_json::Value::as_bool) != Some(true) {
+            return Err(invalid(format!("Execution policy flag {flag} must be true.")));
+        }
+    }
+    Ok(())
+}
+
 fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
     if metadata.schema_version != SCHEMA_VERSION || metadata.game_id != expected_id {
         return Err(invalid(format!(
@@ -695,6 +730,36 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
     }
     if metadata.game.friendly_name.trim().is_empty() {
         return Err(invalid(format!("Game {expected_id} has no friendly name.")));
+    }
+    if metadata.installation.game_root != "${GAME_ROOT}" {
+        return Err(invalid("Installation game_root must be the ${GAME_ROOT} placeholder."));
+    }
+    validate_execution_policy(&metadata.execution_policy)?;
+    match metadata.game.description_path.as_deref() {
+        Some(path) => {
+            let normalized = safe_relative(path)?;
+            if !path.starts_with("metadata_art/")
+                || normalized.components().count() != 2
+                || normalized.extension().and_then(|value| value.to_str()) != Some("md")
+            {
+                return Err(invalid("Game description_path must reference a Markdown file in metadata_art."));
+            }
+            let description = metadata
+                .metadata_art
+                .assets
+                .get("description")
+                .ok_or_else(|| invalid("Game description_path has no description asset descriptor."))?;
+            if description.get("path").and_then(serde_json::Value::as_str) != Some(path)
+                || description.get("mime_type").and_then(serde_json::Value::as_str)
+                    != Some("text/markdown")
+            {
+                return Err(invalid("Game description_path does not match the Markdown description asset."));
+            }
+        }
+        None if metadata.metadata_art.assets.contains_key("description") => {
+            return Err(invalid("A Markdown description asset requires game.description_path."));
+        }
+        None => {}
     }
     if metadata.game.is_steam_game {
         if metadata
