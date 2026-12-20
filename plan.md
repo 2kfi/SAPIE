@@ -1500,9 +1500,8 @@ The user requested a PC game-library experience informed by their Playnite scree
 screenshots as an interaction reference for cover browsing and selected-game details, not as
 permission to copy Playnite branding or assets.
 
-- **Library-first landing:** the authenticated home page is the user's game collection. Artwork and
-  selection dominate the view; account, activity, social, settings and logs remain available but
-  secondary.
+- **Home gaming hub:** Home is the first authenticated destination. Lead with a featured game selected from actual saved activity, then show Jump Back In, Favorites and Your Games shelves. The empty state must be honest and offer Add Game / Library actions. Social, account, activity, settings and logs remain available but secondary.
+- **Dedicated Library:** retain the full collection view with artwork-led browsing, filters, search, sorting, Grid/List and the selected-game inspector. Home does not replace collection management.
 - **Collection controls:** use All, Recently Played, Favorites and Installed filters; search; sort
   by name or saved last-played time; and a Grid/List switch. Counts and statuses must derive from
   saved records. Do not add downloads, storefront, import-all-disks or unsupported features.
@@ -1514,8 +1513,7 @@ permission to copy Playnite branding or assets.
   state, App ID, last-launched state and Play only when the executable and configured SAPIE library
   are present. Include Favorite and a link to full Game details. Closing the inspector returns the
   grid/list to full width.
-- **Full game page:** lead with a larger poster and title, then show install facts, detected
-  interfaces, launch options, repair/restore and removal controls below.
+- **Full game page:** lead with a wide artwork-led presentation and title, then show real metadata when supplied by a verified provider, install facts, detected interfaces, launch options, repair/restore and removal controls below.
 - **Local artwork:** allow a user-selected PNG/JPEG/WebP/BMP/GIF cover up to 32 MiB. Persist only the
   canonical path in the GameRecord cover_path field; never copy, move or edit the user file. A missing custom
   cover falls back to the exact AppID/SHA-256 monogram recipe. No App ID means no generated monogram.
