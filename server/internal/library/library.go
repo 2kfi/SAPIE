@@ -86,9 +86,10 @@ type artifact struct {
 }
 
 type fileRule struct {
-	size       int64
-	hasSize    bool
-	isArtifact bool
+	size        int64
+	hasSize     bool
+	isArtifact  bool
+	contentType string
 }
 
 func New(root string) (*Library, error) {
@@ -132,6 +133,10 @@ func (l *Library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		relative = catalogName
 	}
 	if relative == catalogName {
+		if _, err := l.readCatalog(); err != nil {
+			http.Error(w, "game library unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		l.serveFile(w, r, relative, fileRule{})
 		return
 	}
@@ -243,7 +248,7 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 		if _, exists := files[fullPath]; exists {
 			return errors.New("duplicate metadata artwork path")
 		}
-		files[fullPath] = fileRule{size: *asset.SizeBytes, hasSize: true}
+		files[fullPath] = fileRule{size: *asset.SizeBytes, hasSize: true, contentType: asset.MIMEType}
 		return nil
 	}
 
@@ -416,6 +421,9 @@ func (l *Library) serveFile(w http.ResponseWriter, r *http.Request, relative str
 	w.Header().Set("Last-Modified", info.ModTime().UTC().Format(http.TimeFormat))
 	w.Header().Set("Cache-Control", libraryCachePolicy)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if rule.contentType != "" {
+		w.Header().Set("Content-Type", rule.contentType)
+	}
 	if rule.isArtifact {
 		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(path.Base(relative)))
 	}
