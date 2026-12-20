@@ -1538,6 +1538,51 @@ fn evaluate_dependency(
     }
 }
 
+pub fn download_required_artifacts(
+    server: &str,
+    game_id: &str,
+    data_dir: &Path,
+) -> Result<Vec<ArtifactProgress>> {
+    if !safe_game_id(game_id) {
+        return Err(invalid("Game ID must be a six-digit string."));
+    }
+    let catalog = fetch_catalog(server, data_dir)?;
+    if !catalog.games.iter().any(|game| game.id == game_id) {
+        return Err(invalid(format!("Game {game_id} is not published in this SAPIE library.")));
+    }
+    let metadata = fetch_game_metadata(server, game_id, data_dir)?;
+    validate_metadata(&metadata, game_id)?;
+    let mut state = load_state(data_dir)?;
+    for artifact_id in &metadata.installation.required_artifacts {
+        let downloaded = state.games.get(game_id)
+            .and_then(|game| game.artifacts.get(artifact_id))
+            .is_some_and(|record| record.download == DownloadState::Verified);
+        if !downloaded {
+            return Err(invalid(format!("Required artifact {artifact_id} is not downloaded and verified yet.")));
+        }
+    }
+    artifact_progress(data_dir, game_id)
+}
+
+pub fn download_artifact(
+    server: &str,
+    game_id: &str,
+    artifact_id: &str,
+    data_dir: &Path,
+) -> Result<Vec<ArtifactProgress>> {
+    if !safe_game_id(game_id) {
+        return Err(invalid("Game ID must be a six-digit string."));
+    }
+    let metadata = fetch_game_metadata(server, game_id, data_dir)?;
+    validate_metadata(&metadata, game_id)?;
+    if !metadata.installation.artifacts.iter().any(|artifact| artifact.id == artifact_id) {
+        return Err(invalid(format!("Artifact {artifact_id} is not present in game {game_id} metadata.")));
+    }
+    let mut state = load_state(data_dir)?;
+    download_artifacts(server, &metadata, data_dir, &mut state, &[artifact_id.to_owned()])?;
+    artifact_progress(data_dir, game_id)
+}
+
 pub fn install_game(
     server: &str,
     game_id: &str,
@@ -1647,8 +1692,12 @@ pub fn install_optional_artifact(
             .or_default()
             .install_root = Some(install_root.to_string_lossy().into_owned());
     }
-    let requested = vec![artifact_id.to_owned()];
-    download_artifacts(server, &metadata, data_dir, &mut state, &requested)?;
+    let is_verified = state.games.get(game_id)
+        .and_then(|game| game.artifacts.get(artifact_id))
+        .is_some_and(|record| record.download == DownloadState::Verified);
+    if !is_verified {
+        return Err(invalid(format!("Artifact {artifact_id} must be downloaded and verified before installation.")));
+    }
     if !evaluate_dependency(&artifact.install.depends_on, game_id, &metadata, &state) {
         return Err(invalid(format!(
             "Artifact {artifact_id} is waiting for installation dependencies."
