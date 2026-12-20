@@ -40,11 +40,18 @@ fn main() {
         return;
     }
 
-    let _instance_lock = match acquire_instance_lock() {
-        Ok(lock) => lock,
-        Err(message) => {
-            eprintln!("{message}");
-            return;
+    // Snapshot scenes run against disposable fixtures and must not create or hold the
+    // normal per-user launcher lock file.
+    let preview_mode = std::env::args().any(|argument| argument == "--scene");
+    let _instance_lock = if preview_mode {
+        None
+    } else {
+        match acquire_instance_lock() {
+            Ok(lock) => Some(lock),
+            Err(message) => {
+                eprintln!("{message}");
+                return;
+            }
         }
     };
 
