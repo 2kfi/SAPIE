@@ -36,7 +36,14 @@ func splitFiles(sourceRoot string, files []string, limit int64) ([][]string, err
 		if err != nil { return nil, err }
 		estimate := info.Size() + 512 // one USTAR header per file
 		if estimate > budget {
-			return nil, fmt.Errorf("source file %q is %d bytes and cannot fit in a package capped at %d bytes; files are never split", name, info.Size(), limit)
+			if len(current.files) > 0 {
+				groups = append(groups, current)
+				current = fileGroup{}
+			}
+			// Files are never split. Give an oversized source file its own archive
+			// and enforce the real compressed limit after gzip has completed.
+			groups = append(groups, fileGroup{files: []string{name}, size: estimate})
+			continue
 		}
 		if current.size > 0 && current.size+estimate > budget {
 			groups = append(groups, current)
