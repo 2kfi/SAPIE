@@ -25,9 +25,11 @@ type rawMetadata struct {
 		Assets map[string]json.RawMessage `json:"assets"`
 	} `json:"metadata_art"`
 	Installation struct {
+		GameRoot string `json:"game_root"`
 		RequiredArtifacts []string `json:"required_artifacts"`
 		Artifacts []Artifact `json:"artifacts"`
 	} `json:"installation"`
+	ExecutionPolicy map[string]any `json:"execution_policy"`
 }
 
 func ValidateGameDir(directory, expectedID string) error {
@@ -39,6 +41,12 @@ func ValidateGameDir(directory, expectedID string) error {
 	if err:=json.Unmarshal(data,&metadata);err!=nil{return err}
 	if metadata.GameID!=expectedID {return fmt.Errorf("metadata game_id %q does not match directory ID %q",metadata.GameID,expectedID)}
 	if strings.TrimSpace(metadata.Game.FriendlyName)=="" {return fmt.Errorf("game.friendly_name is required")}
+	if metadata.Installation.GameRoot != "${GAME_ROOT}" {
+		return fmt.Errorf("installation.game_root must be ${GAME_ROOT}")
+	}
+	if err := validateExecutionPolicy(metadata.ExecutionPolicy); err != nil {
+		return fmt.Errorf("execution_policy: %w", err)
+}
 	if metadata.Game.IsSteamGame {
 		if metadata.Game.Steam==nil || metadata.Game.Steam.AppID==0 {return fmt.Errorf("Steam games require game.steam.appid")}
 	} else if metadata.Game.Steam!=nil {return fmt.Errorf("non-Steam games must omit game.steam")}
@@ -47,6 +55,24 @@ func ValidateGameDir(directory, expectedID string) error {
 	}
 	assets,err:=decodeAssets(metadata.MetadataArt.Assets)
 	if err!=nil{return err}
+	if description, exists := assets["description"]; exists {
+		if metadata.Game.DescriptionPath == "" || metadata.Game.DescriptionPath != description.Path {
+			return fmt.Errorf("game.description_path must reference metadata_art.assets.description")
+		}
+		if description.MIMEType != "text/markdown" {
+			return fmt.Errorf("metadata_art.assets.description must be Markdown")
+		}
+	}
+	if metadata.Game.DescriptionPath != "" {
+		clean, pathErr := cleanRelative(metadata.Game.DescriptionPath)
+		if pathErr != nil || !strings.HasPrefix(clean, "metadata_art/") || filepath.Ext(clean) != ".md" {
+			return fmt.Errorf("game.description_path is unsafe or is not a Markdown file")
+		}
+		description, exists := assets["description"]
+		if !exists || description.Path != clean || description.MIMEType != "text/markdown" {
+			return fmt.Errorf("game.description_path does not match the description asset descriptor")
+		}
+	}
 	for name,asset:=range assets {
 		clean,err:=cleanRelative(asset.Path);if err!=nil || !strings.HasPrefix(clean,"metadata_art/") {return fmt.Errorf("metadata artwork %s has an unsafe path %q",name,asset.Path)}
 		filePath:=filepath.Join(directory,filepath.FromSlash(clean))
@@ -75,6 +101,29 @@ func ValidateGameDir(directory, expectedID string) error {
 	}
 	if err:=validateDependencyGraphs(ids,required,expectedID);err!=nil{return err}
 	if err:=validateBaseInstallConflicts(directory,ids);err!=nil{return err}
+	return nil
+}
+
+func validateExecutionPolicy(policy map[string]any) error {
+	maximum, ok := policy["max_base_artifact_size_bytes"].(float64)
+	if !ok || maximum != float64(maxBaseArtifact) {
+		return fmt.Errorf("max_base_artifact_size_bytes must equal %d", maxBaseArtifact)
+	}
+	for _, name := range []string{
+		"download_dependencies_gate_download_only",
+		"download_artifacts_without_dependencies_concurrently",
+		"verify_sha256_before_install",
+		"parallel_install_requires_disjoint_write_manifests",
+		"unknown_write_manifests_must_install_serially",
+		"reject_absolute_archive_paths",
+		"reject_parent_directory_traversal",
+		"reject_paths_resolving_outside_install_root",
+		"reject_dependency_cycles",
+	} {
+		if value, exists := policy[name]; !exists || value != true {
+			return fmt.Errorf("%s must be true", name)
+		}
+	}
 	return nil
 }
 
