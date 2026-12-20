@@ -433,6 +433,38 @@ fn installation_preflight_requires_a_verified_matching_archive() {
 }
 
 #[test]
+fn manifests_reject_file_directory_collisions_before_extraction() {
+    let artifact = base_artifact("base-001", true, empty_dependency());
+    let manifest = ArtifactFileManifest {
+        schema_version: SCHEMA_VERSION,
+        artifact_id: "base-001".into(),
+        files: vec![
+            ManifestFile {
+                path: "data".into(),
+                archive_path: Some("data".into()),
+                file_type: "file".into(),
+                size_bytes: 1,
+                sha256: "a".repeat(64),
+                mode: None,
+            },
+            ManifestFile {
+                path: "data/config.ini".into(),
+                archive_path: Some("data/config.ini".into()),
+                file_type: "file".into(),
+                size_bytes: 1,
+                sha256: "b".repeat(64),
+                mode: None,
+            },
+        ],
+    };
+
+    assert!(
+        validate_file_manifest(&manifest, &artifact).is_err(),
+        "a file path cannot also be a parent directory of another output"
+    );
+}
+
+#[test]
 fn required_install_order_uses_dependency_readiness_not_metadata_order() {
     let first = base_artifact("base-001", true, empty_dependency());
     let mut second = base_artifact("base-002", true, empty_dependency());
