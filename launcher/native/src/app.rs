@@ -792,6 +792,26 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.detection = Some(value);
             s.notice = Some("Executable inspection completed.".to_owned());
         }
+        Ok(WorkResult::RemoteCatalog(value)) => {
+            s.remote_catalog = Some(value);
+            s.remote_selected_game = None;
+            s.remote_metadata = None;
+            s.offline = false;
+            s.notice = Some("Remote game catalog refreshed.".to_owned());
+        }
+        Ok(WorkResult::RemoteMetadata { game_id, value }) => {
+            s.remote_selected_game = Some(game_id);
+            s.remote_metadata = Some(value);
+            s.offline = false;
+        }
+        Ok(WorkResult::RemoteInstall { value }) => {
+            let game_id = value["game_id"].as_str().unwrap_or("game");
+            let status = value["game_status"].as_str().unwrap_or("updated");
+            let install_root = value["install_root"].as_str().unwrap_or("remote game directory");
+            s.remote_install_status = Some(format!("{game_id}: {status} at {install_root}"));
+            s.notice = s.remote_install_status.clone();
+            s.offline = false;
+        }
         Ok(WorkResult::Update(version)) => {
             s.notice = Some(match version {
                 Some(version) if !version.is_empty() => {
