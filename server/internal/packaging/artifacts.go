@@ -114,7 +114,7 @@ func BuildBase(directory string, maxPartSize int64) error {
 	return nil
 }
 
-func AddExtraArtifact(directory,kind,id,source,destination string,steps []string,requires []string,overwrite bool) error {
+func AddExtraArtifact(directory,kind,id,source,destination string,steps []string,requires,downloadRequires []string,overwrite bool) error {
 	if kind!="addon"&&kind!="patch"{return fmt.Errorf("artifact kind must be addon or patch")}
 	if !artifactIDPattern.MatchString(id){return fmt.Errorf("artifact ID %q must use letters, digits, dot, underscore or hyphen",id)}
 	project,err:=loadProject(directory);if err!=nil{return err}
@@ -141,14 +141,33 @@ func AddExtraArtifact(directory,kind,id,source,destination string,steps []string
 	}
 	conditions,err:=parseRequirements(project.GameID,requires);if err!=nil{return err}
 	install.DependsOn=map[string]any{"all":conditions}
+	downloadDependencies,err:=parseDownloadRequirements(downloadRequires);if err!=nil{return err}
 	priority:=80
 	file:="game-addon-"+strings.TrimPrefix(id,"addon-")+".tar.gz"
 	if kind=="patch"{priority=70;file="patch-"+strings.TrimPrefix(id,"patch-")+".tar.gz"}
 	item,err:=writeArtifact(workSource,directory,id,"artifacts/"+file,kind,false,files,install,priority,0)
 	if err!=nil{return err}
+	item.Download.DependsOn=downloadDependencies
 	item.File=file
 	project.Artifacts=append(project.Artifacts,item)
 	return saveProject(directory,project)
+}
+
+func parseDownloadRequirements(values []string) ([]DownloadDependency,error) {
+	dependencies:=make([]DownloadDependency,0,len(values))
+	seen:=map[string]struct{}{}
+	for _,value:=range values {
+		parts:=strings.Split(value,":")
+		if len(parts)!=3 || parts[0]!="artifact" || parts[2]!="verified" || !artifactIDPattern.MatchString(parts[1]) {
+			return nil,fmt.Errorf("invalid download dependency %q; use artifact:ID:verified",value)
+		}
+		if _,exists:=seen[parts[1]];exists {
+			return nil,fmt.Errorf("duplicate download dependency %q",parts[1])
+		}
+		seen[parts[1]]=struct{}{}
+		dependencies=append(dependencies,DownloadDependency{ArtifactID:parts[1],Status:parts[2]})
+	}
+	return dependencies,nil
 }
 
 func parseRequirements(gameID string,values []string)([]any,error){
