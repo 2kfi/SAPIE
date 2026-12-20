@@ -211,6 +211,7 @@ jobs:
           app="launcher/native/target/release/sapie-launcher"
           for scene in \
             signed-out \
+            home-empty \
             library-empty \
             game-details \
             add-game \
