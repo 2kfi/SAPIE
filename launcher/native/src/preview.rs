@@ -173,9 +173,9 @@ pub fn prefetch_live_metadata() -> Result<usize, String> {
         "Live preview metadata: {with_titles}/{} games returned a title from the public providers.",
         state.games.len()
     );
-    if with_titles < 4 {
+    if with_titles < 5 {
         return Err(format!(
-            "Only {with_titles}/{} preview games returned metadata; expected at least 4 live provider results.",
+            "Only {with_titles}/{} preview games returned metadata; expected at least 5 live provider results.",
             state.games.len()
         ));
     }
