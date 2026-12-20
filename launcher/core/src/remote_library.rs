@@ -308,6 +308,19 @@ pub struct ReceiptFile {
     pub sha256: String,
 }
 
+struct StagingCleanup {
+    path: PathBuf,
+    keep: bool,
+}
+
+impl Drop for StagingCleanup {
+    fn drop(&mut self) {
+        if !self.keep {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct InstallPlan {
     manifest: ArtifactFileManifest,
@@ -2414,6 +2427,10 @@ fn extract_archive(
     ));
     fs::create_dir_all(&stage_root)
         .map_err(|error| io_error("Could not create installation staging directory", error))?;
+    let mut cleanup = StagingCleanup {
+        path: stage_root.clone(),
+        keep: false,
+    };
     let stage_files = stage_root.join("files");
     fs::create_dir_all(&stage_files)
         .map_err(|error| io_error("Could not create staged file directory", error))?;
@@ -2527,6 +2544,7 @@ fn extract_archive(
         ));
     }
     let _ = install_root;
+    cleanup.keep = true;
     Ok(stage_root)
 }
 
