@@ -35,8 +35,9 @@ pub fn fetch_remote_game_metadata(game_id: &str) -> Result<Value, String> {
     value["remote_install_root"] = json!(
         install_root.as_ref().map(|path| path.to_string_lossy().into_owned())
     );
-    let is_installed = remote_library::is_game_installed(&metadata, &data_dir)
-        .map_err(|error| error.to_string())?;
+    let is_installed = install_root.is_some()
+        && remote_library::is_game_installed(&metadata, &data_dir)
+            .map_err(|error| error.to_string())?;
     value["is_installed"] = json!(is_installed);
     Ok(value)
 }
