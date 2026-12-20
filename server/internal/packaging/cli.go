@@ -172,7 +172,7 @@ func runBuildBase(args []string,out io.Writer)error{
 
 func runAddExtra(args []string,kind string,out io.Writer)error{
 	var id,artifact,source,destination,work string
-	var requires,steps stringList
+	var requires,downloadRequires,steps stringList
 	var overwrite bool
 	_,err:=parseFlags("add-"+kind,args,func(f *flag.FlagSet){
 		f.StringVar(&id,"id","","Six-digit game ID")
@@ -180,14 +180,15 @@ func runAddExtra(args []string,kind string,out io.Writer)error{
 		f.StringVar(&source,"source","","Directory, ZIP, TAR or TAR.GZ source")
 		f.StringVar(&destination,"destination",".","Install destination below the game root")
 		f.StringVar(&work,"work-dir",defaultWorkDir(),"Package working root")
-		f.Var(&requires,"requires","Dependency (game:installed or artifact:ID:installed)")
+		f.Var(&requires,"requires","Install dependency (game:installed or artifact:ID:installed)")
+		f.Var(&downloadRequires,"download-requires","Download dependency (artifact:ID:verified; repeatable)")
 		f.Var(&steps,"step","Multi-location extraction mapping ARCHIVE-SOURCE=DESTINATION (repeatable)")
 		f.BoolVar(&overwrite,"overwrite",false,"Allow this artifact to intentionally overwrite existing game files")
 	})
 	if err!=nil{return err};if err=require(id,"id");err!=nil{return err};if err=require(artifact,"artifact");err!=nil{return err};if err=require(source,"source");err!=nil{return err}
 	if len(requires)==0{requires=append(requires,"game:installed")}
 	directory,err:=projectDir(work,id);if err!=nil{return err}
-	if err:=AddExtraArtifact(directory,kind,artifact,source,destination,steps,requires,overwrite);err!=nil{return err}
+	if err:=AddExtraArtifact(directory,kind,artifact,source,destination,steps,requires,downloadRequires,overwrite);err!=nil{return err}
 	fmt.Fprintf(out,"Added %s artifact %s to %s\n",kind,artifact,id)
 	return nil
 }
