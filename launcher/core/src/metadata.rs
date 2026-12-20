@@ -737,7 +737,8 @@ fn parse_steam_response(app_id: u32, response: &Value) -> Result<GameMetadata, S
                     | "lan co-op"
                     | "cross-platform multiplayer"
                     | "mmo"
-        )
+            )
+        })
         .cloned()
         .collect();
 
@@ -1268,22 +1269,22 @@ mod tests {
                     break;
                 }
                 request.extend_from_slice(&chunk[..read]);
-                if request.windows(4).any(|window| window == b"\\r\\n\\r\\n") {
+                if request.windows(4).any(|window| window == b"\r\n\r\n") {
                     break;
                 }
             }
             let request = String::from_utf8_lossy(&request).to_ascii_lowercase();
-            assert!(request.contains("if-none-match: \\"fixture-tag\\""));
+            assert!(request.contains("if-none-match: \"fixture-tag\""));
             assert!(request.contains("if-modified-since: sun, 20 dec 2026"));
             stream
                 .write_all(
-                    b"HTTP/1.1 304 Not Modified\\r\\nETag: \\"new-tag\\"\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n",
+                    b"HTTP/1.1 304 Not Modified\r\nETag: \"new-tag\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                 )
                 .unwrap();
         });
 
         let validators = CacheValidators {
-            etag: Some("\\"fixture-tag\\"".to_owned()),
+            etag: Some("\"fixture-tag\"".to_owned()),
             last_modified: Some("Sun, 20 Dec 2026 10:00:00 GMT".to_owned()),
         };
         let request = http_agent()
@@ -1292,7 +1293,7 @@ mod tests {
         let response = execute_json_request(request, "fixture", &validators).unwrap();
         match response {
             JsonResponse::NotModified { etag, last_modified } => {
-                assert_eq!(etag.as_deref(), Some("\\"new-tag\\""));
+                assert_eq!(etag.as_deref(), Some("\"new-tag\""));
                 assert!(last_modified.is_none());
             }
             JsonResponse::Modified { .. } => panic!("expected an HTTP 304 response"),
