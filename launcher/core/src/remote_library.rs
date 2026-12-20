@@ -1498,6 +1498,67 @@ fn download_one(
     Ok((size, hash))
 }
 
+/// Copy and sync a regular file into a same-directory temporary file, then
+/// atomically rename it into place. Unlike rename(source, target), this works
+/// when source and target are on different filesystems or Windows volumes.
+fn copy_file_atomic(source: &Path, destination: &Path) -> Result<()> {
+    let source_info = fs::symlink_metadata(source)
+        .map_err(|error| io_error("Could not inspect file copy source", error))?;
+    if source_info.file_type().is_symlink() || !source_info.is_file() {
+        return Err(invalid("Installation copy source must be a regular file."));
+    }
+    let parent = destination
+        .parent()
+        .ok_or_else(|| invalid("Installation destination has no parent directory."))?;
+    fs::create_dir_all(parent)
+        .map_err(|error| io_error("Could not create installation destination directory", error))?;
+    if fs::symlink_metadata(destination).is_ok() {
+        return Err(invalid("Atomic installation copy destination already exists."));
+    }
+    let name = destination
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("game-file");
+    let temporary = parent.join(format!(".{name}.sapie-{}.tmp", unique_stamp()));
+    let mut input = File::open(source)
+        .map_err(|error| io_error("Could not open installation copy source", error))?;
+    let mut output = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temporary)
+        .map_err(|error| io_error("Could not create atomic installation temporary file", error))?;
+    let copy_result = io::copy(&mut input, &mut output);
+    if let Err(error) = copy_result {
+        drop(output);
+        let _ = fs::remove_file(&temporary);
+        return Err(io_error("Could not copy verified game file", error));
+    }
+    if let Err(error) = output.set_permissions(source_info.permissions()) {
+        drop(output);
+        let _ = fs::remove_file(&temporary);
+        return Err(io_error("Could not preserve game file permissions", error));
+    }
+    if let Err(error) = output.sync_all() {
+        drop(output);
+        let _ = fs::remove_file(&temporary);
+        return Err(io_error("Could not sync installed game file", error));
+    }
+    drop(output);
+    if let Err(error) = fs::rename(&temporary, destination) {
+        let _ = fs::remove_file(&temporary);
+        return Err(io_error("Could not atomically activate installed game file", error));
+    }
+    #[cfg(unix)]
+    {
+        let directory = File::open(parent)
+            .map_err(|error| io_error("Could not open installation directory for sync", error))?;
+        directory
+            .sync_all()
+            .map_err(|error| io_error("Could not sync installation directory", error))?;
+    }
+    Ok(())
+}
+
 fn hash_file(path: &Path) -> Result<(u64, String)> {
     let mut file = File::open(path)
         .map_err(|error| io_error("Could not open file for SHA-256 verification", error))?;
@@ -2333,11 +2394,11 @@ fn commit_staged_files(
                 fs::create_dir_all(parent)
                     .map_err(|error| io_error("Could not create rollback directory", error))?;
             }
-            fs::rename(&target, &backup)
-                .map_err(|error| io_error("Could not back up existing game file", error))?;
+            copy_file_atomic(&target, &backup)?;
+            fs::remove_file(&target)
+                .map_err(|error| io_error("Could not move existing game file into rollback storage", error))?;
         }
-        fs::rename(&staged, &target)
-            .map_err(|error| io_error("Could not place verified game file", error))?;
+        copy_file_atomic(&staged, &target)?;
         receipt_files.push(ReceiptFile {
             path: file.path.clone(),
             size_bytes: file.size_bytes,
@@ -2448,8 +2509,9 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
                         io_error("Could not restore previous game directory", error)
                     })?;
                 }
-                fs::rename(&backup, &target)
-                    .map_err(|error| io_error("Could not restore previous game file", error))?;
+                copy_file_atomic(&backup, &target)?;
+                fs::remove_file(&backup)
+                    .map_err(|error| io_error("Could not remove restored backup file", error))?;
             } else if !file.had_existing && fs::symlink_metadata(&target).is_ok() {
                 fs::remove_file(&target).map_err(|error| {
                     io_error("Could not remove incomplete installed file", error)
