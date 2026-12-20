@@ -497,6 +497,39 @@ fn write_launch_token(dir: &Path, token: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// Launch a game installed from the remote library without applying the SAPIE
+/// Steam-interface wrapper. The selected executable must remain inside its
+/// recorded managed installation root.
+pub fn launch_remote(
+    path: &str,
+    record: &GameRecord,
+    platform: &dyn Platform,
+) -> Result<u32> {
+    let (exe, dir) = canonical_game(path)?;
+    let root_value = record.remote_install_root.as_deref().ok_or_else(|| {
+        CommandError::new(ErrorKind::InvalidPath, "This record has no remote installation root.")
+    })?;
+    let root = Path::new(root_value).canonicalize().map_err(|error| {
+        CommandError::path(ErrorKind::NotFound, Path::new(root_value), format!("Remote game directory unavailable: {error}"))
+    })?;
+    if !root.is_dir() {
+        return Err(CommandError::path(ErrorKind::InvalidPath, &root, "Remote game root is not a directory."));
+    }
+    if !exe.starts_with(&root) {
+        return Err(CommandError::path(
+            ErrorKind::InvalidPath,
+            &exe,
+            "Refusing to launch an executable outside the managed remote game directory.",
+        ));
+    }
+    platform.process().spawn(
+        &exe,
+        &dir,
+        &record.launch_args,
+        record.ld_preload.as_deref(),
+    )
+}
+
 pub fn launch(
     path: &str,
     record: &GameRecord,
