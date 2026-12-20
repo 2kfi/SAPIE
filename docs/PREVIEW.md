@@ -37,8 +37,8 @@ These are API-shaped test responses, not records inserted into a real SAPIE acco
 
 ## Safety and isolation
 
-- CI sets `XDG_DATA_HOME` to a disposable workspace directory. Metadata records and downloaded artwork therefore cannot enter a developer's profile. The prefetch command refuses to run unless this variable is explicitly set.
-- Snapshot mode is detected before launcher initialization. It does not acquire the normal per-user launcher lock, load the user's saved launcher state, read the OS keychain, or read the launcher log.
+- CI sets `SAPIE_PREVIEW_DATA_DIR` to an absolute, disposable workspace directory. Metadata records and downloaded artwork therefore cannot enter a developer's profile. The prefetch command refuses to run unless this dedicated variable is explicitly set; snapshot mode never infers a data directory from the platform's normal user profile.
+- Snapshot mode is detected before launcher initialization. It does not acquire the normal per-user launcher lock, load the user's saved launcher state, read the OS keychain, or read the launcher log. Preview metadata is loaded only from `SAPIE_PREVIEW_DATA_DIR` and never from AppData or the normal XDG profile.
 - Sign-in/out, executable inspection/add, update checks, profile-folder access and metadata recache are disabled in preview mode. Preferences, favorites, launch history and custom-cover selection change only fixture state in memory. Friend/lobby actions mutate only the in-memory API-shaped preview response.
 - Placeholder executable/library files exist only to exercise installed/readiness presentation branches. They are non-executable data files under the operating system's temporary directory. Preview Play records local fixture activity and never invokes a process.
 - Normal signed-out and empty-library scenes remain in the capture matrix to preserve empty-state regression coverage.
