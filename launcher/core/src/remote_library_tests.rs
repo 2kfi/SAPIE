@@ -361,10 +361,7 @@ fn download_selection_includes_only_requested_artifacts_and_prerequisites() {
     let mut patch = base_artifact("patch-001", false, empty_dependency());
     patch.kind = "patch".into();
     patch.download.depends_on = vec!["addon-001".into()];
-    let metadata = metadata_with_required(
-        vec![base, addon, patch],
-        vec!["base".into()],
-    );
+    let metadata = metadata_with_required(vec![base, addon, patch], vec!["base".into()]);
 
     let base_only = download_dependency_closure(&metadata, &["base".into()]).unwrap();
     assert_eq!(base_only, HashSet::from(["base".to_owned()]));
