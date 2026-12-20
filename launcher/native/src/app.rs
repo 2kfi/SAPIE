@@ -131,6 +131,7 @@ enum WorkResult {
     RemoteCatalog(Value),
     RemoteMetadata { game_id: String, value: Value },
     RemoteInstall { value: Value },
+    RemoteProgress { value: Value },
     Update(Option<String>),
 }
 
@@ -361,6 +362,30 @@ impl SapieApp {
         self.begin_work("Loading game package metadata", move || {
             let value = service::fetch_remote_game_metadata(&game_id)?;
             Ok(WorkResult::RemoteMetadata { game_id, value })
+        });
+    }
+
+    fn download_remote_game(&mut self, game_id: String) {
+        if self.preview_mode {
+            self.notice = Some("Remote downloads are disabled in preview mode.".into());
+            return;
+        }
+        self.remote_install_game_id = Some(game_id.clone());
+        self.begin_work("Downloading required game packages", move || {
+            let value = service::download_remote_game(&game_id)?;
+            Ok(WorkResult::RemoteProgress { value })
+        });
+    }
+
+    fn download_remote_artifact(&mut self, game_id: String, artifact_id: String) {
+        if self.preview_mode {
+            self.notice = Some("Remote package downloads are disabled in preview mode.".into());
+            return;
+        }
+        self.remote_install_game_id = Some(game_id.clone());
+        self.begin_work("Downloading optional game package", move || {
+            let value = service::download_remote_artifact(&game_id, &artifact_id)?;
+            Ok(WorkResult::RemoteProgress { value })
         });
     }
 
@@ -857,6 +882,12 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.remote_progress = service::remote_install_progress(&game_id).ok();
             s.remote_selected_game = Some(game_id);
             s.remote_metadata = Some(value);
+            s.offline = false;
+        }
+        Ok(WorkResult::RemoteProgress { value }) => {
+            s.remote_progress = Some(value);
+            s.remote_install_status = Some("Package downloads completed and passed SHA-256 verification.".to_owned());
+            s.notice = s.remote_install_status.clone();
             s.offline = false;
         }
         Ok(WorkResult::RemoteInstall { value }) => {
