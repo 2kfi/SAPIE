@@ -123,6 +123,9 @@ func TestServesCatalogManifestArtworkAndArtifact(t *testing.T) {
 	if poster.Code != http.StatusOK || poster.Body.String() != "art" {
 		t.Fatalf("poster = %d: %q", poster.Code, poster.Body.String())
 	}
+	if got := poster.Header().Get("Content-Type"); got != "image/webp" {
+		t.Fatalf("poster Content-Type = %q, want image/webp", got)
+	}
 	archive := callLibrary(handler, http.MethodGet, "/api/v1/library/123456/game.tar.gz")
 	if archive.Code != http.StatusOK || archive.Body.String() != "data" {
 		t.Fatalf("artifact = %d: %q", archive.Code, archive.Body.String())
