@@ -77,7 +77,10 @@ type artifact struct {
 	RequiredForGameInstall *bool  `json:"required_for_game_install"`
 	Download struct {
 		Priority int `json:"priority"`
-		DependsOn []string `json:"depends_on"`
+		DependsOn []struct {
+			ArtifactID string `json:"artifact_id"`
+			Status string `json:"status"`
+		} `json:"depends_on"`
 	} `json:"download"`
 	Archive               struct {
 		Format       string `json:"format"`
