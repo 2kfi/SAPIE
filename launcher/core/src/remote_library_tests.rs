@@ -416,7 +416,7 @@ fn download_worker_reports_downloading_downloaded_and_verifying_states() {
         let (mut stream, _) = listener.accept().unwrap();
         let mut request = Vec::new();
         let mut buffer = [0u8; 1024];
-        while !request.windows(4).any(|window| window == b"\\r\\n\\r\\n") {
+        while !request.windows(4).any(|window| window == b"\r\n\r\n") {
             let count = stream.read(&mut buffer).unwrap();
             if count == 0 {
                 break;
@@ -424,7 +424,7 @@ fn download_worker_reports_downloading_downloaded_and_verifying_states() {
             request.extend_from_slice(&buffer[..count]);
         }
         let header = format!(
-            "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nLast-Modified: Sun, 20 Dec 2026 12:00:00 GMT\\r\\nConnection: close\\r\\n\\r\\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nLast-Modified: Sun, 20 Dec 2026 12:00:00 GMT\r\nConnection: close\r\n\r\n",
             payload.len()
         );
         stream.write_all(header.as_bytes()).unwrap();
