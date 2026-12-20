@@ -131,8 +131,12 @@ func validateArtifact(directory string,item Artifact,ids map[string]Artifact,gam
 		if archiveName=="" { archiveName=entry.Path }
 		cleanArchive,err:=cleanRelative(archiveName);if err!=nil{return fmt.Errorf("artifact %s manifest archive path %q: %w",item.ID,archiveName,err)}
 		cleanOutput,err:=cleanRelative(entry.Path);if err!=nil{return fmt.Errorf("artifact %s manifest output path %q: %w",item.ID,entry.Path,err)}
-		key:=strings.ToLower(cleanOutput)
-		if _,exists:=outputPaths[key];exists{return fmt.Errorf("artifact %s manifest writes %s more than once",item.ID,cleanOutput)}
+		key:=strings.ToLower(filepath.ToSlash(cleanOutput))
+		for existing := range outputPaths {
+			if pathsConflict(key, existing) {
+				return fmt.Errorf("artifact %s manifest has conflicting output paths %s and %s", item.ID, existing, key)
+			}
+		}
 		outputPaths[key]=struct{}{}
 		if _,exists:=archivePaths[cleanArchive];exists{return fmt.Errorf("artifact %s manifest has duplicate archive path %s",item.ID,cleanArchive)}
 		entry.ArchivePath=cleanArchive
@@ -274,6 +278,10 @@ func detectCycles(edges map[string][]string,label string) error {
 	keys:=make([]string,0,len(edges));for key:=range edges{keys=append(keys,key)};sort.Strings(keys)
 	for _,key:=range keys{if state[key]==white{if err:=visit(key);err!=nil{return err}}}
 	return nil
+}
+
+func pathsConflict(left, right string) bool {
+	return left == right || strings.HasPrefix(left, right+"/") || strings.HasPrefix(right, left+"/")
 }
 
 func validateBaseInstallConflicts(directory string,ids map[string]Artifact) error {
