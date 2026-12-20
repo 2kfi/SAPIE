@@ -281,6 +281,8 @@ func detectCycles(edges map[string][]string,label string) error {
 }
 
 func pathsConflict(left, right string) bool {
+	left = strings.ToLower(left)
+	right = strings.ToLower(right)
 	return left == right || strings.HasPrefix(left, right+"/") || strings.HasPrefix(right, left+"/")
 }
 
