@@ -2898,6 +2898,22 @@ fn remote_store_view(s: &SapieApp) -> El {
         if let Some(status) = &s.remote_install_status {
             details.push(body_muted(status.clone()));
         }
+        let already_registered = s.state.games.values().any(|record| record.remote_game_id.as_deref() == Some(game_id));
+        if s.remote_install_game_id.as_deref() == Some(game_id)
+            && s.remote_install_root.as_deref().is_some_and(|root| Path::new(root).is_dir())
+        {
+            if already_registered {
+                details.push(body_muted("This game is already registered in your SAPIE library."));
+            } else {
+                let id = game_id.to_owned();
+                details.push(action_button(
+                    format!("remote-register-game-{}", stable_key(game_id)),
+                    "Add installed game to Library",
+                    true,
+                    move |s, _| s.register_remote_game(id.clone()),
+                ));
+            }
+        }
         content = content.child(card(
             format!("remote-game-details-{}", stable_key(game_id)),
             name,
