@@ -1,8 +1,8 @@
 //! Deterministic, populated UI-preview data plus an opt-in live metadata prefetch.
 //!
-//! Preview records live only in the OS data directory selected by the caller. CI sets
-//! XDG_DATA_HOME to a disposable runner directory before invoking the prefetch command.
-//! The generated game files are placeholders and are never launched by preview-mode UI.
+//! CI metadata and artwork caches live only in the OS data directory selected by the caller.
+//! Placeholder game files are created under the system temporary directory for UI snapshots.
+//! Neither the cache nor preview fixtures are written into a developer's normal profile.
 
 use sapie_core::metadata;
 use sapie_core::platform::{Platform, SystemPlatform};
