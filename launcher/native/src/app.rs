@@ -394,8 +394,21 @@ impl SapieApp {
             self.notice = Some("Remote installation is disabled in preview mode.".into());
             return;
         }
+        let mut dialog =
+            rfd::FileDialog::new().set_title("Choose the game installation directory");
+        if let Some(root) = self
+            .remote_install_root
+            .as_deref()
+            .filter(|path| Path::new(path).is_dir())
+        {
+            dialog = dialog.set_directory(root);
+        }
+        let Some(selected_root) = dialog.pick_folder() else {
+            return;
+        };
+        let selected_root = selected_root.to_string_lossy().into_owned();
         self.begin_work("Downloading and installing required game packages", move || {
-            let value = service::install_remote_game(&game_id)?;
+            let value = service::install_remote_game(&game_id, &selected_root)?;
             Ok(WorkResult::RemoteInstall { value })
         });
     }
