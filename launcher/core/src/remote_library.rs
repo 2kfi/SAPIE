@@ -1224,9 +1224,7 @@ fn download_artifacts(
                     .download
                     .depends_on
                     .iter()
-                    .all(|dependency| {
-                        !remaining_ids.contains(dependency.artifact_id.as_str())
-                    })
+                    .all(|dependency| !remaining_ids.contains(dependency.artifact_id.as_str()))
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -1283,7 +1281,10 @@ fn download_artifacts(
                             }
                         }
                     }
-                    DownloadEvent::Finished { artifact_id, result } => {
+                    DownloadEvent::Finished {
+                        artifact_id,
+                        result,
+                    } => {
                         let record = artifact_state_mut(state, &metadata.game_id, &artifact_id);
                         match result {
                             Ok((size, hash)) => {
@@ -1458,12 +1459,7 @@ fn download_one(
         if downloaded.saturating_sub(last_reported) >= 4 * 1024 * 1024
             || downloaded == artifact.archive.size_bytes
         {
-            send_download_progress(
-                events,
-                &artifact.id,
-                DownloadState::Downloading,
-                downloaded,
-            );
+            send_download_progress(events, &artifact.id, DownloadState::Downloading, downloaded);
             last_reported = downloaded;
         }
     }
@@ -1671,7 +1667,12 @@ fn next_installable_required_artifact(
             .iter()
             .find(|artifact| artifact.id == *artifact_id)
             .is_some_and(|artifact| {
-                evaluate_dependency(&artifact.install.depends_on, &metadata.game_id, metadata, state)
+                evaluate_dependency(
+                    &artifact.install.depends_on,
+                    &metadata.game_id,
+                    metadata,
+                    state,
+                )
             })
     })
 }
@@ -1711,8 +1712,7 @@ pub fn install_game(
     let mut pending = metadata.installation.required_artifacts.clone();
     while !pending.is_empty() {
         let state_now = load_state(data_dir)?;
-        let Some(index) =
-            next_installable_required_artifact(&pending, &metadata, &state_now)
+        let Some(index) = next_installable_required_artifact(&pending, &metadata, &state_now)
         else {
             return Err(invalid(format!(
                 "Required artifacts are waiting for installation dependencies: {}.",
