@@ -47,6 +47,7 @@ type Server struct {
 	limiter       *auth.Limiter
 	notifier      Notifier
 	allowRegister bool
+	libraryHandler http.Handler
 
 	mu   sync.Mutex
 	idem map[string]*idemCall
@@ -60,6 +61,9 @@ func New(store *state.Store, token string, limiter *auth.Limiter, notifier Notif
 }
 
 func (s *Server) SetAllowRegister(enabled bool) { s.allowRegister = enabled }
+
+// SetLibraryHandler configures the public, read-only remote game library routes.
+func (s *Server) SetLibraryHandler(handler http.Handler) { s.libraryHandler = handler }
 
 func (s *Server) idemStart(key string) (*idemCall, bool) {
 	s.mu.Lock()
@@ -132,6 +136,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	libraryHandler := s.libraryHandler
+	if libraryHandler == nil {
+		libraryHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "game library is not configured", http.StatusServiceUnavailable)
+		})
+	}
+	mux.Handle("GET /api/v1/library", libraryHandler)
+	mux.Handle("GET /api/v1/library/", libraryHandler)
 	mux.HandleFunc("GET /api/v1/config", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"allow_register": s.allowRegister})
 	})
