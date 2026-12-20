@@ -4616,6 +4616,43 @@ mod tests {
     }
 
     #[test]
+    fn remote_install_dependencies_wait_for_game_and_addon_state() {
+        let required = json!(["base-001"]);
+        let expression = json!({
+            "all": [
+                {"type":"game","game_id":"123456","status":"installed"},
+                {"type":"artifact","artifact_id":"addon-001","status":"installed"}
+            ]
+        });
+        let mut progress = vec![
+            json!({"artifact_id":"base-001","install_state":"installed"}),
+            json!({"artifact_id":"addon-001","install_state":"blocked"}),
+        ];
+        assert!(!remote_install_dependencies_ready(&expression, "123456", &required, &progress));
+        progress[1]["install_state"] = json!("installed");
+        assert!(remote_install_dependencies_ready(&expression, "123456", &required, &progress));
+        progress[0]["install_state"] = json!("installing");
+        assert!(!remote_install_dependencies_ready(&expression, "123456", &required, &progress));
+    }
+
+    #[test]
+    fn remote_install_dependencies_support_any_expressions() {
+        let required = json!(["base"]);
+        let expression = json!({
+            "any": [
+                {"type":"artifact","artifact_id":"addon-a","status":"installed"},
+                {"type":"artifact","artifact_id":"addon-b","status":"installed"}
+            ]
+        });
+        let progress = vec![
+            json!({"artifact_id":"base","install_state":"installed"}),
+            json!({"artifact_id":"addon-a","install_state":"blocked"}),
+            json!({"artifact_id":"addon-b","install_state":"installed"}),
+        ];
+        assert!(remote_install_dependencies_ready(&expression, "123456", &required, &progress));
+    }
+
+    #[test]
     fn library_grid_breakpoints_and_tile_widths_match_desktop_layouts() {
         assert_eq!(library_columns(643.0), 3);
         assert_eq!(library_columns(1023.0), 5);
