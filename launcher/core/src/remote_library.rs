@@ -2269,14 +2269,17 @@ fn extract_install_batch(
             let install_root = install_root.to_path_buf();
             let data_dir = data_dir.to_path_buf();
             scope.spawn(move || {
-                let result = extract_archive(
-                    &plan.archive_path,
-                    &plan.manifest,
-                    &artifact,
-                    &install_root,
-                    &data_dir,
-                )
-                .map_err(|error| error.to_string());
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    extract_archive(
+                        &plan.archive_path,
+                        &plan.manifest,
+                        &artifact,
+                        &install_root,
+                        &data_dir,
+                    )
+                }))
+                .map_err(|_| "Archive extraction worker panicked.".to_owned())
+                .and_then(|result| result.map_err(|error| error.to_string()));
                 let _ = sender.send((artifact.id, plan, result));
             });
         }
