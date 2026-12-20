@@ -1568,6 +1568,38 @@ fn evaluate_dependency(
     }
 }
 
+pub fn saved_install_root(game_id: &str, data_dir: &Path) -> Result<Option<PathBuf>> {
+    if !safe_game_id(game_id) {
+        return Err(invalid("Game ID must be a six-digit string."));
+    }
+    let state = load_state(data_dir)?;
+    let Some(value) = state
+        .games
+        .get(game_id)
+        .and_then(|game| game.install_root.as_deref())
+    else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(value);
+    if !path.is_absolute() {
+        return Err(invalid("Saved remote game installation root is not absolute."));
+    }
+    let info = fs::symlink_metadata(&path)
+        .map_err(|error| io_error("Could not inspect saved game installation root", error))?;
+    if info.file_type().is_symlink() || !info.is_dir() {
+        return Err(invalid("Saved remote game installation root is not a regular directory."));
+    }
+    let canonical = path
+        .canonicalize()
+        .map_err(|error| io_error("Could not resolve saved game installation root", error))?;
+    Ok(Some(canonical))
+}
+
+pub fn is_game_installed(metadata: &GameMetadata, data_dir: &Path) -> Result<bool> {
+    let state = load_state(data_dir)?;
+    Ok(game_status(metadata, &state) == "installed")
+}
+
 pub fn download_required_artifacts(
     server: &str,
     game_id: &str,
