@@ -708,6 +708,7 @@ const PREVIEW_NOTICE: &str =
     "Preview data only. Friend actions are simulated locally; public game metadata is fetched separately.";
 
 fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
+    s.error = None;
     s.state = if populated {
         match preview::seed_state() {
             Ok(state) => state,
@@ -719,9 +720,13 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     } else {
         LauncherState::default()
     };
-    if !populated {
+    if populated {
+        // Re-key cached provider results against the preview fixture paths for this process.
+        s.metadata = service::cached_game_metadata(&s.state);
+    } else {
         s.metadata.clear();
     }
+    s.refresh_cover_images();
     s.preview_social = preview::social_state();
     s.metadata_refresh_pending.clear();
     s.metadata_menu_open = None;
@@ -755,7 +760,6 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     s.busy_label.clear();
     s.offline = false;
     s.preview_mode = true;
-    s.error = None;
     s.notice = Some(if populated {
         PREVIEW_NOTICE.to_owned()
     } else {
