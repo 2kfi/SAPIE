@@ -662,38 +662,40 @@ func collectServerInstallDependencies(
 	if !ok {
 		return fmt.Errorf("artifact %s install dependency must be an object", artifactID)
 	}
-	for operator, raw := range object {
-		if operator == "all" || operator == "any" {
-			children, ok := raw.([]any)
-			if !ok {
-				return fmt.Errorf("artifact %s install dependency %s must be an array", artifactID, operator)
-			}
-			for _, child := range children {
-				if err := collectServerInstallDependencies(child, artifactID, gameID, artifacts, requiredIDs, edges); err != nil {
-					return err
-				}
-			}
+	for _, operator := range []string{"all", "any"} {
+		raw, exists := object[operator]
+		if !exists {
 			continue
 		}
-		kind, _ := object["type"].(string)
-		switch kind {
-		case "artifact":
-			dependency, _ := object["artifact_id"].(string)
-			if _, exists := artifacts[dependency]; !exists {
-				return fmt.Errorf("artifact %s installation dependency references missing artifact %s", artifactID, dependency)
-			}
-			edges[artifactID] = append(edges[artifactID], dependency)
-		case "game":
-			dependencyGame, _ := object["game_id"].(string)
-			if dependencyGame != gameID {
-				return fmt.Errorf("artifact %s installation dependency references another game %s", artifactID, dependencyGame)
-			}
-			for requiredID := range requiredIDs {
-				edges[artifactID] = append(edges[artifactID], requiredID)
-			}
-		default:
-			return fmt.Errorf("artifact %s has an unsupported installation dependency type %q", artifactID, kind)
+		children, ok := raw.([]any)
+		if !ok {
+			return fmt.Errorf("artifact %s install dependency %s must be an array", artifactID, operator)
 		}
+		for _, child := range children {
+			if err := collectServerInstallDependencies(child, artifactID, gameID, artifacts, requiredIDs, edges); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	kind, _ := object["type"].(string)
+	switch kind {
+	case "artifact":
+		dependency, _ := object["artifact_id"].(string)
+		if _, exists := artifacts[dependency]; !exists {
+			return fmt.Errorf("artifact %s installation dependency references missing artifact %s", artifactID, dependency)
+		}
+		edges[artifactID] = append(edges[artifactID], dependency)
+	case "game":
+		dependencyGame, _ := object["game_id"].(string)
+		if dependencyGame != gameID {
+			return fmt.Errorf("artifact %s installation dependency references another game %s", artifactID, dependencyGame)
+		}
+		for requiredID := range requiredIDs {
+			edges[artifactID] = append(edges[artifactID], requiredID)
+		}
+	default:
+		return fmt.Errorf("artifact %s has an unsupported installation dependency type %q", artifactID, kind)
 	}
 	return nil
 }
