@@ -2033,17 +2033,38 @@ pub fn install_optional_artifact(
                 "Artifact {artifact_id} is not in game {game_id}'s manifest."
             ))
         })?;
+    let root_info = fs::symlink_metadata(install_root)
+        .map_err(|error| io_error("Could not inspect saved game installation root", error))?;
+    if root_info.file_type().is_symlink() || !root_info.is_dir() {
+        return Err(invalid("Optional packages require a regular game installation directory."));
+    }
+    let install_root = install_root
+        .canonicalize()
+        .map_err(|error| io_error("Could not resolve saved game installation root", error))?;
     let mut state = load_state(data_dir)?;
-    if state
+    let saved_root = state
         .games
         .get(game_id)
-        .is_none_or(|game| game.install_root.is_none())
-    {
-        state
-            .games
-            .entry(game_id.to_owned())
-            .or_default()
-            .install_root = Some(install_root.to_string_lossy().into_owned());
+        .and_then(|game| game.install_root.as_deref());
+    match saved_root {
+        Some(saved_root) => {
+            let saved_root = Path::new(saved_root)
+                .canonicalize()
+                .map_err(|error| io_error("Could not resolve previously selected game root", error))?;
+            if saved_root != install_root {
+                return Err(invalid(
+                    "Optional artifact installation must use the game's previously selected installation directory.",
+                ));
+            }
+        }
+        None => {
+            state
+                .games
+                .entry(game_id.to_owned())
+                .or_default()
+                .install_root = Some(install_root.to_string_lossy().into_owned());
+            save_state(data_dir, &state)?;
+        }
     }
     let is_verified = state
         .games
@@ -2269,7 +2290,14 @@ fn install_artifact(
     artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Ready;
     save_state(data_dir, state)?;
 
-    let plan = load_install_plan(server, metadata, artifact, data_dir)?;
+    let plan = match load_install_plan(server, metadata, artifact, data_dir) {
+        Ok(plan) => plan,
+        Err(error) => {
+            artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
+            let _ = save_state(data_dir, state);
+            return Err(error);
+        }
+    };
     artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Installing;
     artifact_state_mut(state, game_id, &artifact.id).download = DownloadState::Verified;
     save_state(data_dir, state)?;
