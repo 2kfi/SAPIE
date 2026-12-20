@@ -390,14 +390,18 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 			if err := validateRelativePath(entry.Path); err != nil || (entry.ArchivePath != "" && validateRelativePath(entry.ArchivePath) != nil) || entry.Type != "file" || entry.SizeBytes < 0 || !validSHA256(entry.SHA256) {
 				return nil, fmt.Errorf("artifact %s has an unsafe write manifest entry", item.ID)
 			}
-			if _, exists := seenOutput[entry.Path]; exists {
-				return nil, fmt.Errorf("artifact %s has duplicate output path %s", item.ID, entry.Path)
+			for existing := range seenOutput {
+				if libraryPathsConflict(entry.Path, existing) {
+					return nil, fmt.Errorf("artifact %s has conflicting output paths %s and %s", item.ID, existing, entry.Path)
+				}
 			}
 			seenOutput[entry.Path] = struct{}{}
 			archiveName := entry.ArchivePath
 			if archiveName == "" { archiveName = entry.Path }
-			if _, exists := seenArchive[archiveName]; exists {
-				return nil, fmt.Errorf("artifact %s has duplicate archive path %s", item.ID, archiveName)
+			for existing := range seenArchive {
+				if libraryPathsConflict(archiveName, existing) {
+					return nil, fmt.Errorf("artifact %s has conflicting archive paths %s and %s", item.ID, existing, archiveName)
+				}
 			}
 			seenArchive[archiveName] = struct{}{}
 		}
@@ -763,4 +767,10 @@ func detectServerCycles(edges map[string][]string, label string) error {
 		}
 	}
 	return nil
+}
+
+func libraryPathsConflict(left, right string) bool {
+	left = strings.ToLower(path.Clean(left))
+	right = strings.ToLower(path.Clean(right))
+	return left == right || strings.HasPrefix(left, right+"/") || strings.HasPrefix(right, left+"/")
 }
