@@ -1,0 +1,1333 @@
+//! Remote game catalog, artifact download scheduler and safe installation support.
+//!
+//! The source directory used by SAPIE-package never reaches the launcher. The launcher
+//! consumes only the catalog, versioned metadata, artwork, archives and file manifests.
+use crate::auth;
+use crate::error::{CommandError, ErrorKind, Result};
+use flate2::read::GzDecoder;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::mpsc;
+use std::time::Duration;
+use tar::{Archive, EntryType};
+
+const SCHEMA_VERSION: u32 = 1;
+const MAX_BASE_ARCHIVE_BYTES: u64 = 2_147_483_648;
+const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_CATALOG_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_EXPANDED_BYTES: u64 = 1 << 40;
+const MAX_ARCHIVE_ENTRIES: usize = 1_000_000;
+const MAX_DOWNLOAD_WORKERS: usize = 4;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct LibraryCatalog {
+    pub schema_version: u32,
+    pub library_revision: u64,
+    pub updated_at: String,
+    #[serde(default)]
+    pub games: Vec<CatalogGame>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct CatalogGame {
+    pub id: String,
+    pub name: String,
+    pub metadata: String,
+    #[serde(default)]
+    pub poster: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct GameMetadata {
+    pub schema_version: u32,
+    pub game_id: String,
+    pub game: GameIdentity,
+    #[serde(default)]
+    pub metadata_sources: Vec<MetadataSource>,
+    #[serde(default)]
+    pub metadata_art: MetadataArt,
+    pub installation: Installation,
+    #[serde(default)]
+    pub execution_policy: serde_json::Value,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct GameIdentity {
+    pub friendly_name: String,
+    #[serde(default)]
+    pub release_date: Option<String>,
+    #[serde(default)]
+    pub is_steam_game: bool,
+    #[serde(default)]
+    pub steam: Option<SteamIdentity>,
+    #[serde(default)]
+    pub developers: Vec<String>,
+    #[serde(default)]
+    pub publishers: Vec<String>,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub platforms: Vec<String>,
+    #[serde(default)]
+    pub game_modes: Vec<String>,
+    #[serde(default)]
+    pub short_description: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub age_rating: Option<String>,
+    #[serde(default)]
+    pub official_website: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct SteamIdentity {
+    pub appid: u32,
+    #[serde(default)]
+    pub store_url: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct MetadataSource {
+    pub provider: String,
+    pub url: String,
+    pub retrieved_at: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct MetadataArt {
+    #[serde(default)]
+    pub assets: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct AssetDescriptor {
+    pub path: String,
+    pub mime_type: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Installation {
+    #[serde(default)]
+    pub required_artifacts: Vec<String>,
+    pub artifacts: Vec<Artifact>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Artifact {
+    pub id: String,
+    pub file: String,
+    pub kind: String,
+    pub required_for_game_install: bool,
+    pub archive: ArchiveDescriptor,
+    pub download: DownloadDefinition,
+    pub install: InstallDefinition,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ArchiveDescriptor {
+    pub format: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+    #[serde(default)]
+    pub max_size_bytes: Option<u64>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct DownloadDefinition {
+    #[serde(default)]
+    pub priority: i32,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct InstallDefinition {
+    pub method: String,
+    #[serde(default)]
+    pub destination: Option<Destination>,
+    #[serde(default)]
+    pub steps: Vec<InstallStep>,
+    pub depends_on: DependencyExpression,
+    pub write_manifest: String,
+    #[serde(default)]
+    pub overwrite: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Destination {
+    pub root: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct InstallStep {
+    pub method: String,
+    pub source: String,
+    pub destination: Destination,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct DependencyExpression {
+    #[serde(default)]
+    pub all: Option<Vec<DependencyExpression>>,
+    #[serde(default)]
+    pub any: Option<Vec<DependencyExpression>>,
+    #[serde(rename = "type", default)]
+    pub predicate_type: Option<String>,
+    #[serde(default)]
+    pub game_id: Option<String>,
+    #[serde(default)]
+    pub artifact_id: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ArtifactFileManifest {
+    pub schema_version: u32,
+    pub artifact_id: String,
+    pub files: Vec<ManifestFile>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ManifestFile {
+    pub path: String,
+    #[serde(default)]
+    pub archive_path: Option<String>,
+    #[serde(rename = "type")]
+    pub file_type: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+    #[serde(default)]
+    pub mode: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+struct PersistedRemoteState {
+    pub schema_version: u32,
+    #[serde(default)]
+    pub games: BTreeMap<String, GameInstallState>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct GameInstallState {
+    #[serde(default)]
+    pub artifacts: BTreeMap<String, ArtifactInstallState>,
+    #[serde(default)]
+    pub install_root: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct ArtifactInstallState {
+    #[serde(default)]
+    pub download: DownloadState,
+    #[serde(default)]
+    pub install: InstallState,
+    #[serde(default)]
+    pub verified_sha256: Option<String>,
+    #[serde(default)]
+    pub verified_size_bytes: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadState {
+    #[default]
+    Pending,
+    Queued,
+    Downloading,
+    Downloaded,
+    Verifying,
+    Verified,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallState {
+    #[default]
+    Blocked,
+    Ready,
+    Installing,
+    Installed,
+    Failed,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct InstallJournal {
+    game_id: String,
+    artifact_id: String,
+    install_root: String,
+    staging_root: String,
+    files: Vec<JournalFile>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct JournalFile {
+    path: String,
+    had_existing: bool,
+    backup: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct InstallReceipt {
+    pub schema_version: u32,
+    pub game_id: String,
+    pub artifact_id: String,
+    pub installed_at: u64,
+    pub files: Vec<ReceiptFile>,
+    pub retained_backup_dir: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ReceiptFile {
+    pub path: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstallResult {
+    pub game_id: String,
+    pub install_root: PathBuf,
+    pub game_status: &'static str,
+    pub installed_artifacts: Vec<String>,
+}
+
+fn invalid(message: impl Into<String>) -> CommandError {
+    CommandError::new(ErrorKind::InvalidArgument, message)
+}
+
+fn io_error(context: &str, error: impl std::fmt::Display) -> CommandError {
+    CommandError::new(ErrorKind::Io, format!("{context}: {error}"))
+}
+
+fn remote_root(data_dir: &Path) -> PathBuf {
+    data_dir.join("remote-library")
+}
+
+fn state_path(data_dir: &Path) -> PathBuf {
+    remote_root(data_dir).join("install-state.json")
+}
+
+fn catalog_cache_path(data_dir: &Path) -> PathBuf {
+    remote_root(data_dir).join("catalog.json")
+}
+
+fn catalog_etag_path(data_dir: &Path) -> PathBuf {
+    remote_root(data_dir).join("catalog.etag")
+}
+
+fn metadata_cache_path(data_dir: &Path, id: &str) -> PathBuf {
+    remote_root(data_dir).join("metadata").join(format!("{id}.json"))
+}
+
+fn metadata_etag_path(data_dir: &Path, id: &str) -> PathBuf {
+    remote_root(data_dir).join("metadata").join(format!("{id}.etag"))
+}
+
+fn downloads_dir(data_dir: &Path, id: &str) -> PathBuf {
+    remote_root(data_dir).join("downloads").join(id)
+}
+
+fn transactions_dir(data_dir: &Path) -> PathBuf {
+    remote_root(data_dir).join("transactions")
+}
+
+fn receipts_dir(data_dir: &Path, id: &str) -> PathBuf {
+    remote_root(data_dir).join("receipts").join(id)
+}
+
+fn safe_game_id(value: &str) -> bool {
+    value.len() == 6 && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn safe_relative(value: &str) -> Result<PathBuf> {
+    if value.is_empty() || value.contains(['\\', ':', '\0']) || value.starts_with('/') {
+        return Err(invalid(format!("Unsafe relative package path: {value}")));
+    }
+    let mut result = PathBuf::new();
+    for component in Path::new(value).components() {
+        match component {
+            Component::Normal(part) => result.push(part),
+            _ => return Err(invalid(format!("Unsafe relative package path: {value}"))),
+        }
+    }
+    if result.as_os_str().is_empty() {
+        return Err(invalid("Package path cannot be empty."));
+    }
+    Ok(result)
+}
+
+fn valid_sha256(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path.parent().ok_or_else(|| invalid("Cache path has no parent directory."))?;
+    fs::create_dir_all(parent).map_err(|error| io_error("Could not create cache directory", error))?;
+    let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("cache");
+    let temp = parent.join(format!(".{name}.{}.tmp", std::process::id()));
+    let mut file = OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .open(&temp)
+        .map_err(|error| io_error("Could not create temporary cache file", error))?;
+    file.write_all(bytes).map_err(|error| io_error("Could not write cache file", error))?;
+    file.sync_all().map_err(|error| io_error("Could not sync cache file", error))?;
+    drop(file);
+    replace_file(&temp, path).map_err(|error| io_error("Could not activate cache file", error))?;
+    Ok(())
+}
+
+fn replace_file(temp: &Path, destination: &Path) -> io::Result<()> {
+    let backup = destination.with_extension(format!("replace-{}", std::process::id()));
+    let mut had_old = false;
+    if destination.exists() {
+        if backup.exists() { fs::remove_file(&backup)?; }
+        fs::rename(destination, &backup)?;
+        had_old = true;
+    }
+    if let Err(error) = fs::rename(temp, destination) {
+        if had_old { let _ = fs::rename(&backup, destination); }
+        return Err(error);
+    }
+    if had_old { let _ = fs::remove_file(backup); }
+    Ok(())
+}
+
+fn read_json<T: for<'de> Deserialize<'de>>(path: &Path, maximum: u64) -> Result<T> {
+    let metadata = fs::metadata(path).map_err(|error| io_error("Could not inspect cached document", error))?;
+    if metadata.len() > maximum {
+        return Err(invalid("Cached SAPIE document exceeds its size limit."));
+    }
+    let bytes = fs::read(path).map_err(|error| io_error("Could not read cached document", error))?;
+    serde_json::from_slice(&bytes).map_err(|error| invalid(format!("Invalid cached SAPIE JSON: {error}")))
+}
+
+fn read_server_document(
+    server: &str,
+    relative: &str,
+    cache_path: &Path,
+    etag_path: &Path,
+    maximum: u64,
+) -> Result<Vec<u8>> {
+    let normalized = auth::validate_server(server)?;
+    let relative = safe_relative(relative)?;
+    let path = relative.to_string_lossy().replace('\\', "/");
+    let url = format!("http://{normalized}/api/v1/library/{path}");
+    let cached_etag = fs::read_to_string(etag_path).ok();
+    let mut request = ureq::get(&url).timeout(Duration::from_secs(60));
+    if let Some(etag) = cached_etag.as_deref().filter(|value| !value.trim().is_empty()) {
+        request = request.set("If-None-Match", etag.trim());
+    }
+    let response = match request.call() {
+        Ok(response) => response,
+        Err(ureq::Error::Status(304, _)) => {
+            return fs::read(cache_path).map_err(|error| io_error("Could not read cached server document", error));
+        }
+        Err(error) => return Err(io_error("Could not fetch SAPIE library document", error)),
+    };
+    let length = response.header("Content-Length").and_then(|value| value.parse::<u64>().ok());
+    if length.is_some_and(|value| value > maximum) {
+        return Err(invalid("Remote SAPIE document exceeds its size limit."));
+    }
+    let etag = response.header("ETag").map(str::to_owned);
+    let mut bytes = Vec::new();
+    response
+        .into_reader()
+        .take(maximum + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| io_error("Could not read SAPIE response", error))?;
+    if bytes.len() as u64 > maximum {
+        return Err(invalid("Remote SAPIE document exceeds its size limit."));
+    }
+    atomic_write(cache_path, &bytes)?;
+    if let Some(etag) = etag {
+        atomic_write(etag_path, etag.as_bytes())?;
+    }
+    Ok(bytes)
+}
+
+pub fn fetch_catalog(server: &str, data_dir: &Path) -> Result<LibraryCatalog> {
+    fs::create_dir_all(remote_root(data_dir))
+        .map_err(|error| io_error("Could not create remote library cache", error))?;
+    let bytes = read_server_document(
+        server,
+        "library.json",
+        &catalog_cache_path(data_dir),
+        &catalog_etag_path(data_dir),
+        MAX_CATALOG_BYTES,
+    )?;
+    let catalog: LibraryCatalog = serde_json::from_slice(&bytes)
+        .map_err(|error| invalid(format!("The SAPIE server returned an invalid catalog: {error}")))?;
+    validate_catalog(&catalog)?;
+    Ok(catalog)
+}
+
+fn validate_catalog(catalog: &LibraryCatalog) -> Result<()> {
+    if catalog.schema_version != SCHEMA_VERSION || catalog.library_revision == 0 {
+        return Err(invalid("Unsupported SAPIE library catalog schema or revision."));
+    }
+    if catalog.updated_at.is_empty() {
+        return Err(invalid("SAPIE library catalog is missing updated_at."));
+    }
+    let mut seen = HashSet::new();
+    for game in &catalog.games {
+        if !safe_game_id(&game.id) || game.name.trim().is_empty() || game.metadata != format!("{}/metadata.json", game.id) {
+            return Err(invalid(format!("The catalog has an invalid game entry: {}", game.id)));
+        }
+        if !seen.insert(game.id.clone()) {
+            return Err(invalid(format!("The catalog lists game {} more than once.", game.id)));
+        }
+        if let Some(poster) = game.poster.as_deref() {
+            let path = safe_relative(poster)?;
+            if !poster.starts_with(&format!("{}/metadata_art/", game.id)) || path.as_os_str().is_empty() {
+                return Err(invalid(format!("Game {} has an unsafe poster path.", game.id)));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn fetch_game_metadata(server: &str, game_id: &str, data_dir: &Path) -> Result<GameMetadata> {
+    if !safe_game_id(game_id) {
+        return Err(invalid("Game ID must be a six-digit string."));
+    }
+    let relative = format!("{game_id}/metadata.json");
+    let bytes = read_server_document(
+        server,
+        &relative,
+        &metadata_cache_path(data_dir, game_id),
+        &metadata_etag_path(data_dir, game_id),
+        MAX_METADATA_BYTES,
+    )?;
+    let metadata: GameMetadata = serde_json::from_slice(&bytes)
+        .map_err(|error| invalid(format!("Game {game_id} has invalid metadata JSON: {error}")))?;
+    validate_metadata(&metadata, game_id)?;
+    Ok(metadata)
+}
+
+fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
+    if metadata.schema_version != SCHEMA_VERSION || metadata.game_id != expected_id {
+        return Err(invalid(format!("Game {expected_id} has an unsupported metadata version or ID.")));
+    }
+    if metadata.game.friendly_name.trim().is_empty() {
+        return Err(invalid(format!("Game {expected_id} has no friendly name.")));
+    }
+    if metadata.game.is_steam_game {
+        if metadata.game.steam.as_ref().is_none_or(|steam| steam.appid == 0) {
+            return Err(invalid(format!("Steam game {expected_id} has no valid Steam App ID.")));
+        }
+    } else if metadata.game.steam.is_some() {
+        return Err(invalid(format!("Non-Steam game {expected_id} must not declare a Steam App ID.")));
+    }
+    if metadata.installation.required_artifacts.is_empty() || metadata.installation.artifacts.is_empty() {
+        return Err(invalid(format!("Game {expected_id} has no required installation artifacts.")));
+    }
+    let mut artifacts = HashMap::new();
+    for artifact in &metadata.installation.artifacts {
+        if artifact.id.trim().is_empty() || artifacts.insert(artifact.id.as_str(), artifact).is_some() {
+            return Err(invalid(format!("Game {expected_id} contains an empty or duplicate artifact ID.")));
+        }
+        if !matches!(artifact.kind.as_str(), "base_package" | "addon" | "patch") {
+            return Err(invalid(format!("Artifact {} has an unsupported type.", artifact.id)));
+        }
+        if artifact.archive.format != "tar.gz" || artifact.archive.size_bytes == 0 || !valid_sha256(&artifact.archive.sha256) {
+            return Err(invalid(format!("Artifact {} has invalid archive integrity metadata.", artifact.id)));
+        }
+        if artifact.kind == "base_package" && artifact.archive.size_bytes > MAX_BASE_ARCHIVE_BYTES {
+            return Err(invalid(format!("Base package {} exceeds the 2 GiB compressed limit.", artifact.id)));
+        }
+        if artifact.archive.max_size_bytes.is_some_and(|maximum| maximum < artifact.archive.size_bytes || (artifact.kind == "base_package" && maximum > MAX_BASE_ARCHIVE_BYTES)) {
+            return Err(invalid(format!("Artifact {} exceeds its declared maximum size.", artifact.id)));
+        }
+        let filename = safe_relative(&artifact.file)?;
+        if filename.components().count() != 1 {
+            return Err(invalid(format!("Artifact {} must use a filename, not a path.", artifact.id)));
+        }
+        let manifest = safe_relative(&artifact.install.write_manifest)?;
+        if !artifact.install.write_manifest.starts_with("manifests/") || manifest.components().count() != 2 {
+            return Err(invalid(format!("Artifact {} has an unsafe write manifest path.", artifact.id)));
+        }
+        if artifact.download.priority < 0 || artifact.download.priority > 1000 {
+            return Err(invalid(format!("Artifact {} has an invalid download priority.", artifact.id)));
+        }
+        if artifact.install.method == "extract" {
+            if artifact.install.destination.as_ref().is_none_or(|destination| destination.root != "game" || clean_destination(&destination.path).is_err()) || !artifact.install.steps.is_empty() {
+                return Err(invalid(format!("Artifact {} has an invalid extraction destination.", artifact.id)));
+            }
+        } else if artifact.install.method == "steps" {
+            if artifact.install.destination.is_some() || artifact.install.steps.is_empty() {
+                return Err(invalid(format!("Artifact {} has invalid multi-step installation metadata.", artifact.id)));
+            }
+            for step in &artifact.install.steps {
+                if step.method != "extract" || step.destination.root != "game" || clean_destination(&step.source).is_err() || clean_destination(&step.destination.path).is_err() {
+                    return Err(invalid(format!("Artifact {} has an invalid installation step.", artifact.id)));
+                }
+            }
+        } else {
+            return Err(invalid(format!("Artifact {} uses an unsupported installation method.", artifact.id)));
+        }
+        for dependency in &artifact.download.depends_on {
+            if !artifacts.contains_key(dependency.as_str()) && !metadata.installation.artifacts.iter().any(|candidate| candidate.id == *dependency) {
+                return Err(invalid(format!("Artifact {} depends on missing download artifact {dependency}.", artifact.id)));
+            }
+        }
+    }
+    let mut required = HashSet::new();
+    for id in &metadata.installation.required_artifacts {
+        let Some(artifact) = artifacts.get(id.as_str()) else {
+            return Err(invalid(format!("Required artifact {id} is missing from metadata.")));
+        };
+        if !artifact.required_for_game_install || !required.insert(id.as_str()) {
+            return Err(invalid(format!("Required artifact list and artifact flags disagree for {id}.")));
+        }
+    }
+    for artifact in &metadata.installation.artifacts {
+        if artifact.required_for_game_install != required.contains(artifact.id.as_str()) {
+            return Err(invalid(format!("Artifact {} has an inconsistent required flag.", artifact.id)));
+        }
+        validate_dependency_expression(&artifact.install.depends_on, expected_id, &artifacts)?;
+    }
+    validate_dependency_graphs(metadata, &required)?;
+    Ok(())
+}
+
+fn validate_dependency_expression(
+    expression: &DependencyExpression,
+    game_id: &str,
+    artifacts: &HashMap<&str, &Artifact>,
+) -> Result<()> {
+    let group_count = usize::from(expression.all.is_some()) + usize::from(expression.any.is_some());
+    let predicate_count = usize::from(expression.predicate_type.is_some());
+    if group_count + predicate_count != 1 {
+        return Err(invalid("Dependency expressions must contain exactly one all, any or condition value."));
+    }
+    if let Some(children) = expression.all.as_ref().or(expression.any.as_ref()) {
+        for child in children {
+            validate_dependency_expression(child, game_id, artifacts)?;
+        }
+    } else {
+        if expression.status.as_deref() != Some("installed") {
+            return Err(invalid("Only installed dependency status is supported."));
+        }
+        match expression.predicate_type.as_deref() {
+            Some("game") if expression.game_id.as_deref() == Some(game_id) && expression.artifact_id.is_none() => {}
+            Some("artifact") if expression.artifact_id.as_ref().is_some_and(|id| artifacts.contains_key(id.as_str())) && expression.game_id.is_none() => {}
+            _ => return Err(invalid("Dependency references an invalid game or artifact.")),
+        }
+    }
+    Ok(())
+}
+
+fn validate_dependency_graphs(metadata: &GameMetadata, required: &HashSet<&str>) -> Result<()> {
+    let ids = metadata.installation.artifacts.iter().map(|artifact| artifact.id.as_str()).collect::<HashSet<_>>();
+    let mut download_edges = HashMap::<String, Vec<String>>::new();
+    let mut install_edges = HashMap::<String, Vec<String>>::new();
+    for artifact in &metadata.installation.artifacts {
+        download_edges.insert(artifact.id.clone(), artifact.download.depends_on.clone());
+        let mut references = Vec::new();
+        collect_install_references(&artifact.install.depends_on, &mut references);
+        for reference in references {
+            if let Some(required_id) = reference.strip_prefix("game:") {
+                if required_id != metadata.game_id {
+                    return Err(invalid("An installation dependency references a different game."));
+                }
+                for base_id in required {
+                    install_edges.entry(artifact.id.clone()).or_default().push((*base_id).to_owned());
+                }
+            } else if let Some(id) = reference.strip_prefix("artifact:") {
+                install_edges.entry(artifact.id.clone()).or_default().push(id.to_owned());
+            }
+        }
+    }
+    if download_edges.values().flatten().any(|dependency| !ids.contains(dependency.as_str())) {
+        return Err(invalid("A download dependency references an unknown artifact."));
+    }
+    detect_cycles(&download_edges).map_err(invalid)?;
+    detect_cycles(&install_edges).map_err(invalid)?;
+    Ok(())
+}
+
+fn collect_install_references(expression: &DependencyExpression, references: &mut Vec<String>) {
+    if let Some(children) = &expression.all {
+        for child in children { collect_install_references(child, references); }
+    } else if let Some(children) = &expression.any {
+        for child in children { collect_install_references(child, references); }
+    } else if expression.predicate_type.as_deref() == Some("game") {
+        if let Some(id) = expression.game_id.as_ref() { references.push(format!("game:{id}")); }
+    } else if expression.predicate_type.as_deref() == Some("artifact") {
+        if let Some(id) = expression.artifact_id.as_ref() { references.push(format!("artifact:{id}")); }
+    }
+}
+
+fn detect_cycles(edges: &HashMap<String, Vec<String>>) -> std::result::Result<(), String> {
+    fn visit(node: &str, edges: &HashMap<String, Vec<String>>, states: &mut HashMap<String, u8>) -> std::result::Result<(), String> {
+        match states.get(node).copied().unwrap_or(0) {
+            1 => return Err(format!("Dependency cycle contains {node}.")),
+            2 => return Ok(()),
+            _ => {}
+        }
+        states.insert(node.to_owned(), 1);
+        if let Some(next) = edges.get(node) {
+            for dependency in next { visit(dependency, edges, states)?; }
+        }
+        states.insert(node.to_owned(), 2);
+        Ok(())
+    }
+    let mut states = HashMap::new();
+    for key in edges.keys() { visit(key, edges, &mut states)?; }
+    Ok(())
+}
+
+fn load_state(data_dir: &Path) -> Result<PersistedRemoteState> {
+    let path = state_path(data_dir);
+    if !path.is_file() {
+        return Ok(PersistedRemoteState { schema_version: SCHEMA_VERSION, games: BTreeMap::new() });
+    }
+    let mut state: PersistedRemoteState = read_json(&path, MAX_METADATA_BYTES)?;
+    if state.schema_version != SCHEMA_VERSION {
+        return Err(invalid("Unsupported remote installation state version."));
+    }
+    for game in state.games.values_mut() {
+        for artifact in game.artifacts.values_mut() {
+            if artifact.install == InstallState::Installing {
+                artifact.install = InstallState::Failed;
+            }
+            if matches!(artifact.download, DownloadState::Downloading | DownloadState::Queued | DownloadState::Downloaded | DownloadState::Verifying) {
+                artifact.download = DownloadState::Pending;
+            }
+        }
+    }
+    recover_install_journals(data_dir, &mut state)?;
+    save_state(data_dir, &state)?;
+    Ok(state)
+}
+
+fn save_state(data_dir: &Path, state: &PersistedRemoteState) -> Result<()> {
+    let bytes = serde_json::to_vec_pretty(state).map_err(|error| invalid(error.to_string()))?;
+    atomic_write(&state_path(data_dir), &bytes)
+}
+
+fn artifact_state_mut<'a>(state: &'a mut PersistedRemoteState, game_id: &str, artifact_id: &str) -> &'a mut ArtifactInstallState {
+    state.games.entry(game_id.to_owned()).or_default().artifacts.entry(artifact_id.to_owned()).or_default()
+}
+
+pub fn game_status(metadata: &GameMetadata, state: &PersistedRemoteState) -> &'static str {
+    let Some(game) = state.games.get(&metadata.game_id) else { return "not_installed"; };
+    if metadata.installation.required_artifacts.iter().all(|id| game.artifacts.get(id).is_some_and(|record| record.install == InstallState::Installed)) {
+        "installed"
+    } else if metadata.installation.required_artifacts.iter().any(|id| game.artifacts.get(id).is_some_and(|record| record.install == InstallState::Installed)) {
+        "partially_installed"
+    } else if metadata.installation.required_artifacts.iter().any(|id| game.artifacts.get(id).is_some_and(|record| record.install == InstallState::Installing)) {
+        "installing"
+    } else if metadata.installation.required_artifacts.iter().any(|id| game.artifacts.get(id).is_some_and(|record| record.install == InstallState::Failed)) {
+        "failed"
+    } else {
+        "not_installed"
+    }
+}
+
+pub fn installed_artifacts(data_dir: &Path, game_id: &str) -> Result<Vec<String>> {
+    let state = load_state(data_dir)?;
+    Ok(state.games.get(game_id).map(|game| game.artifacts.iter().filter_map(|(id, record)| (record.install == InstallState::Installed).then_some(id.clone())).collect()).unwrap_or_default())
+}
+
+pub fn cache_artwork(
+    server: &str,
+    game_id: &str,
+    asset: &AssetDescriptor,
+    data_dir: &Path,
+) -> Result<PathBuf> {
+    let relative = safe_relative(&asset.path)?;
+    if !asset.path.starts_with(&format!("{game_id}/metadata_art/")) && !asset.path.starts_with("metadata_art/") {
+        return Err(invalid("Artwork path is outside the game's metadata_art directory."));
+    }
+    if !valid_sha256(&asset.sha256) {
+        return Err(invalid("Artwork SHA-256 is invalid."));
+    }
+    let extension = relative.extension().and_then(|value| value.to_str()).unwrap_or("asset");
+    let destination = remote_root(data_dir).join("artwork").join(format!("{}.{}", asset.sha256.to_ascii_lowercase(), extension));
+    if destination.is_file() {
+        let (size, hash) = hash_file(&destination)?;
+        if size == asset.size_bytes && hash.eq_ignore_ascii_case(&asset.sha256) {
+            return Ok(destination);
+        }
+        let _ = fs::remove_file(&destination);
+    }
+    let bytes = fetch_bytes(server, &asset.path, asset.size_bytes)?;
+    let hash = hex_sha256(&bytes);
+    if bytes.len() as u64 != asset.size_bytes || !hash.eq_ignore_ascii_case(&asset.sha256) {
+        return Err(invalid("Artwork content does not match its published size and SHA-256."));
+    }
+    atomic_write(&destination, &bytes)?;
+    Ok(destination)
+}
+
+fn fetch_bytes(server: &str, relative: &str, maximum: u64) -> Result<Vec<u8>> {
+    let normalized = auth::validate_server(server)?;
+    let safe = safe_relative(relative)?;
+    let url = format!("http://{normalized}/api/v1/library/{}", safe.to_string_lossy().replace('\\', "/"));
+    let response = ureq::get(&url).timeout(Duration::from_secs(60)).call()
+        .map_err(|error| io_error("Could not download SAPIE library file", error))?;
+    let mut bytes = Vec::new();
+    response.into_reader().take(maximum + 1).read_to_end(&mut bytes)
+        .map_err(|error| io_error("Could not read SAPIE library file", error))?;
+    if bytes.len() as u64 > maximum {
+        return Err(invalid("Downloaded SAPIE library file exceeds its size limit."));
+    }
+    Ok(bytes)
+}
+
+fn download_artifacts(
+    server: &str,
+    metadata: &GameMetadata,
+    data_dir: &Path,
+    state: &mut PersistedRemoteState,
+) -> Result<()> {
+    let mut remaining = metadata.installation.artifacts.iter()
+        .filter(|artifact| state.games.get(&metadata.game_id)
+            .and_then(|game| game.artifacts.get(&artifact.id))
+            .is_none_or(|record| record.download != DownloadState::Verified))
+        .cloned().collect::<VecDeque<_>>();
+    while !remaining.is_empty() {
+        let mut candidates = remaining.iter().filter(|artifact| {
+            artifact.download.depends_on.iter().all(|dependency| {
+                state.games.get(&metadata.game_id).and_then(|game| game.artifacts.get(dependency))
+                    .is_some_and(|record| record.download == DownloadState::Verified)
+            })
+        }).cloned().collect::<Vec<_>>();
+        if candidates.is_empty() {
+            return Err(invalid("Download dependencies cannot be satisfied; the package graph contains a cycle or missing state."));
+        }
+        candidates.sort_by(|a,b| b.download.priority.cmp(&a.download.priority).then_with(|| a.id.cmp(&b.id)));
+        candidates.truncate(MAX_DOWNLOAD_WORKERS);
+        for artifact in &candidates {
+            artifact_state_mut(state, &metadata.game_id, &artifact.id).download = DownloadState::Queued;
+        }
+        save_state(data_dir, state)?;
+        let (sender, receiver) = mpsc::channel();
+        std::thread::scope(|scope| {
+            for artifact in candidates.iter().cloned() {
+                let sender = sender.clone();
+                let data_dir = data_dir.to_path_buf();
+                let server = server.to_owned();
+                let game_id = metadata.game_id.clone();
+                scope.spawn(move || {
+                    let result = download_one(&server, &game_id, &artifact, &data_dir);
+                    let _ = sender.send((artifact.id, result));
+                });
+            }
+        });
+        drop(sender);
+        for (artifact_id, result) in receiver {
+            let entry = artifact_state_mut(state, &metadata.game_id, &artifact_id);
+            match result {
+                Ok((size, hash)) => {
+                    entry.download = DownloadState::Verified;
+                    entry.verified_size_bytes = Some(size);
+                    entry.verified_sha256 = Some(hash);
+                }
+                Err(error) => {
+                    entry.download = DownloadState::Failed;
+                    save_state(data_dir, state)?;
+                    return Err(error);
+                }
+            }
+            remaining.retain(|artifact| artifact.id != artifact_id);
+            save_state(data_dir, state)?;
+        }
+    }
+    Ok(())
+}
+
+fn download_one(server: &str, game_id: &str, artifact: &Artifact, data_dir: &Path) -> Result<(u64, String)> {
+    let directory = downloads_dir(data_dir, game_id);
+    fs::create_dir_all(&directory).map_err(|error| io_error("Could not create download directory", error))?;
+    let final_path = directory.join(&artifact.file);
+    if final_path.is_file() {
+        let (size, hash) = hash_file(&final_path)?;
+        if size == artifact.archive.size_bytes && hash.eq_ignore_ascii_case(&artifact.archive.sha256) {
+            return Ok((size, hash));
+        }
+        let _ = fs::remove_file(&final_path);
+    }
+    let partial = final_path.with_extension("part");
+    let validator_path = final_path.with_extension("last-modified");
+    let normalized = auth::validate_server(server)?;
+    let url = format!("http://{normalized}/api/v1/library/{game_id}/{}", artifact.file);
+    let mut offset = fs::metadata(&partial).map(|value| value.len()).unwrap_or(0);
+    if offset > artifact.archive.size_bytes {
+        let _ = fs::remove_file(&partial);
+        offset = 0;
+    }
+    let last_modified = fs::read_to_string(&validator_path).ok();
+    let mut request = ureq::get(&url).timeout(Duration::from_secs(300));
+    if offset > 0 {
+        request = request.set("Range", &format!("bytes={offset}-"));
+        if let Some(value) = last_modified.as_deref().filter(|value| !value.trim().is_empty()) {
+            request = request.set("If-Range", value.trim());
+        }
+    }
+    let response = match request.call() {
+        Ok(response) => response,
+        Err(ureq::Error::Status(416, _)) if offset == artifact.archive.size_bytes => {
+            let (size, hash) = hash_file(&partial)?;
+            if size == artifact.archive.size_bytes && hash.eq_ignore_ascii_case(&artifact.archive.sha256) {
+                fs::rename(&partial, &final_path).map_err(|error| io_error("Could not finalize resumed download", error))?;
+                return Ok((size, hash));
+            }
+            let _ = fs::remove_file(&partial);
+            return download_one(server, game_id, artifact, data_dir);
+        }
+        Err(ureq::Error::Status(416, _)) => {
+            let _ = fs::remove_file(&partial);
+            return download_one(server, game_id, artifact, data_dir);
+        }
+        Err(error) => return Err(io_error("Could not download game artifact", error)),
+    };
+    let status = response.status();
+    let append = offset > 0 && status == 206;
+    if offset > 0 && status == 206 {
+        let range = response.header("Content-Range").unwrap_or_default();
+        if !range.starts_with(&format!("bytes {offset}-")) {
+            return Err(invalid("Server returned an unexpected Content-Range for a resumed download."));
+        }
+    }
+    if status != 200 && status != 206 {
+        return Err(invalid(format!("Artifact download returned HTTP {status}.")));
+    }
+    let etag = response.header("Last-Modified").map(str::to_owned);
+    if let Some(value) = etag {
+        atomic_write(&validator_path, value.as_bytes())?;
+    }
+    let mut output = OpenOptions::new().create(true).write(true).append(append).truncate(!append)
+        .open(&partial).map_err(|error| io_error("Could not open partial artifact file", error))?;
+    let mut reader = response.into_reader().take(artifact.archive.size_bytes.saturating_sub(if append { offset } else { 0 }) + 1);
+    let copied = io::copy(&mut reader, &mut output).map_err(|error| io_error("Artifact download failed", error))?;
+    output.sync_all().map_err(|error| io_error("Could not sync downloaded artifact", error))?;
+    drop(output);
+    let (size, hash) = hash_file(&partial)?;
+    if size != artifact.archive.size_bytes {
+        if size < artifact.archive.size_bytes {
+            return Err(io_error("Artifact download is incomplete", format!("received {size} of {} bytes", artifact.archive.size_bytes)));
+        }
+        let _ = fs::remove_file(&partial);
+        return Err(invalid(format!("Artifact {} exceeded its declared size.", artifact.id)));
+    }
+    if copied == 0 && size == 0 {
+        return Err(invalid(format!("Artifact {} download was empty.", artifact.id)));
+    }
+    if !hash.eq_ignore_ascii_case(&artifact.archive.sha256) {
+        let _ = fs::remove_file(&partial);
+        return Err(invalid(format!("Artifact {} failed SHA-256 verification.", artifact.id)));
+    }
+    fs::rename(&partial, &final_path).map_err(|error| io_error("Could not finalize downloaded artifact", error))?;
+    Ok((size, hash))
+}
+
+fn hash_file(path: &Path) -> Result<(u64, String)> {
+    let mut file = File::open(path).map_err(|error| io_error("Could not open file for SHA-256 verification", error))?;
+    let mut hasher = Sha256::new();
+    let mut size = 0u64;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|error| io_error("Could not hash file", error))?;
+        if count == 0 { break; }
+        hasher.update(&buffer[..count]);
+        size += count as u64;
+    }
+    Ok((size, format!("{:x}", hasher.finalize())))
+}
+
+fn hex_sha256(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn clean_destination(value: &str) -> Result<PathBuf> {
+    if value == "." { return Ok(PathBuf::new()); }
+    safe_relative(value)
+}
+
+fn evaluate_dependency(
+    expression: &DependencyExpression,
+    game_id: &str,
+    metadata: &GameMetadata,
+    state: &PersistedRemoteState,
+) -> bool {
+    if let Some(children) = &expression.all {
+        return children.iter().all(|condition| evaluate_dependency(condition, game_id, metadata, state));
+    }
+    if let Some(children) = &expression.any {
+        return children.iter().any(|condition| evaluate_dependency(condition, game_id, metadata, state));
+    }
+    match expression.predicate_type.as_deref() {
+        Some("game") => expression.game_id.as_deref() == Some(game_id)
+            && expression.status.as_deref() == Some("installed")
+            && game_status(metadata, state) == "installed",
+        Some("artifact") => expression.status.as_deref() == Some("installed")
+            && expression.artifact_id.as_ref().is_some_and(|id| state.games.get(game_id)
+                .and_then(|game| game.artifacts.get(id))
+                .is_some_and(|record| record.install == InstallState::Installed)),
+        _ => false,
+    }
+}
+
+pub fn install_game(server: &str, game_id: &str, install_root: &Path, data_dir: &Path) -> Result<InstallResult> {
+    let catalog = fetch_catalog(server, data_dir)?;
+    if !catalog.games.iter().any(|game| game.id == game_id) {
+        return Err(invalid(format!("Game {game_id} is not published in this SAPIE library.")));
+    }
+    let metadata = fetch_game_metadata(server, game_id, data_dir)?;
+    validate_metadata(&metadata, game_id)?;
+    let mut state = load_state(data_dir)?;
+    download_artifacts(server, &metadata, data_dir, &mut state)?;
+    fs::create_dir_all(install_root).map_err(|error| io_error("Could not create game installation directory", error))?;
+    let install_root = install_root.canonicalize().map_err(|error| io_error("Could not resolve game installation directory", error))?;
+    state.games.entry(game_id.to_owned()).or_default().install_root = Some(install_root.to_string_lossy().into_owned());
+    for artifact_id in &metadata.installation.required_artifacts {
+        let artifact = metadata.installation.artifacts.iter().find(|item| item.id == *artifact_id)
+            .ok_or_else(|| invalid(format!("Required artifact {artifact_id} disappeared from metadata.")))?;
+        let state_now = load_state(data_dir)?;
+        if !evaluate_dependency(&artifact.install.depends_on, game_id, &metadata, &state_now) {
+            return Err(invalid(format!("Artifact {artifact_id} is waiting for installation dependencies.")));
+        }
+        install_artifact(server, &metadata, artifact, &install_root, data_dir, &mut state)?;
+    }
+    save_state(data_dir, &state)?;
+    let installed = state.games.get(game_id).map(|game| game.artifacts.iter()
+        .filter_map(|(id, record)| (record.install == InstallState::Installed).then_some(id.clone())).collect()).unwrap_or_default();
+    Ok(InstallResult {
+        game_id: game_id.to_owned(),
+        install_root,
+        game_status: game_status(&metadata, &state),
+        installed_artifacts: installed,
+    })
+}
+
+pub fn install_optional_artifact(server: &str, game_id: &str, artifact_id: &str, install_root: &Path, data_dir: &Path) -> Result<InstallResult> {
+    let metadata = fetch_game_metadata(server, game_id, data_dir)?;
+    let artifact = metadata.installation.artifacts.iter().find(|item| item.id == artifact_id)
+        .ok_or_else(|| invalid(format!("Artifact {artifact_id} is not in game {game_id}'s manifest.")))?;
+    let mut state = load_state(data_dir)?;
+    if state.games.get(game_id).is_none_or(|game| game.install_root.is_none()) {
+        state.games.entry(game_id.to_owned()).or_default().install_root = Some(install_root.to_string_lossy().into_owned());
+    }
+    if state.games.get(game_id).and_then(|game| game.artifacts.get(artifact_id)).is_none_or(|record| record.download != DownloadState::Verified) {
+        download_artifacts(server, &metadata, data_dir, &mut state)?;
+    }
+    if !evaluate_dependency(&artifact.install.depends_on, game_id, &metadata, &state) {
+        return Err(invalid(format!("Artifact {artifact_id} is waiting for installation dependencies.")));
+    }
+    install_artifact(server, &metadata, artifact, install_root, data_dir, &mut state)?;
+    save_state(data_dir, &state)?;
+    let installed = state.games.get(game_id).map(|game| game.artifacts.iter()
+        .filter_map(|(id, record)| (record.install == InstallState::Installed).then_some(id.clone())).collect()).unwrap_or_default();
+    Ok(InstallResult {
+        game_id: game_id.to_owned(),
+        install_root: install_root.to_path_buf(),
+        game_status: game_status(&metadata, &state),
+        installed_artifacts: installed,
+    })
+}
+
+fn install_artifact(
+    server: &str,
+    metadata: &GameMetadata,
+    artifact: &Artifact,
+    install_root: &Path,
+    data_dir: &Path,
+    state: &mut PersistedRemoteState,
+) -> Result<()> {
+    let game_id = &metadata.game_id;
+    if artifact.archive.format != "tar.gz" {
+        return Err(invalid(format!("Artifact {} uses an unsupported archive format.", artifact.id)));
+    }
+    let manifest_path = format!("{game_id}/{}", artifact.install.write_manifest);
+    let manifest_cache = remote_root(data_dir).join("manifests").join(game_id).join(format!("{}.json", artifact.id));
+    let manifest_etag = manifest_cache.with_extension("etag");
+    let manifest_bytes = read_server_document(server, &manifest_path, &manifest_cache, &manifest_etag, MAX_METADATA_BYTES as u64)?;
+    let manifest: ArtifactFileManifest = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| invalid(format!("Artifact {} has an invalid file manifest: {error}", artifact.id)))?;
+    validate_file_manifest(&manifest, artifact)?;
+    let archive = downloads_dir(data_dir, game_id).join(&artifact.file);
+    let (size, hash) = hash_file(&archive)?;
+    if size != artifact.archive.size_bytes || !hash.eq_ignore_ascii_case(&artifact.archive.sha256) {
+        return Err(invalid(format!("Artifact {} changed after download verification.", artifact.id)));
+    }
+    let staged = extract_archive(&archive, &manifest, artifact, install_root, data_dir)?;
+    let commit_result = commit_staged_files(&staged, &manifest, artifact, game_id, data_dir, install_root);
+    match commit_result {
+        Ok(receipt) => {
+            let receipt_bytes = serde_json::to_vec_pretty(&receipt).map_err(|error| invalid(error.to_string()))?;
+            atomic_write(&receipts_dir(data_dir, game_id).join(format!("{}.json", artifact.id)), &receipt_bytes)?;
+            let record = artifact_state_mut(state, game_id, &artifact.id);
+            record.download = DownloadState::Verified;
+            record.install = InstallState::Installed;
+            record.verified_size_bytes = Some(size);
+            record.verified_sha256 = Some(hash);
+            save_state(data_dir, state)?;
+            Ok(())
+        }
+        Err(error) => {
+            let record = artifact_state_mut(state, game_id, &artifact.id);
+            record.install = InstallState::Failed;
+            let _ = save_state(data_dir, state);
+            Err(error)
+        }
+    }
+}
+
+fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) -> Result<()> {
+    if manifest.schema_version != SCHEMA_VERSION || manifest.artifact_id != artifact.id || manifest.files.is_empty() {
+        return Err(invalid(format!("Artifact {} has an invalid file manifest identity.", artifact.id)));
+    }
+    let mut paths = HashSet::new();
+    for file in &manifest.files {
+        safe_relative(&file.path)?;
+        if file.file_type != "file" || !valid_sha256(&file.sha256) || !paths.insert(file.path.to_ascii_lowercase()) {
+            return Err(invalid(format!("Artifact {} has an unsafe or duplicate output file.", artifact.id)));
+        }
+        let archive_path = file.archive_path.as_deref().unwrap_or(&file.path);
+        safe_relative(archive_path)?;
+    }
+    Ok(())
+}
+
+fn extract_archive(
+    archive_path: &Path,
+    manifest: &ArtifactFileManifest,
+    _artifact: &Artifact,
+    install_root: &Path,
+    data_dir: &Path,
+) -> Result<PathBuf> {
+    let stage_root = remote_root(data_dir).join("staging")
+        .join(format!("{}-{}-{}", manifest.artifact_id, std::process::id(), unique_stamp()));
+    fs::create_dir_all(&stage_root).map_err(|error| io_error("Could not create installation staging directory", error))?;
+    let stage_files = stage_root.join("files");
+    fs::create_dir_all(&stage_files).map_err(|error| io_error("Could not create staged file directory", error))?;
+    let expected = manifest.files.iter().map(|file| (file.archive_path.as_deref().unwrap_or(&file.path).to_owned(), file)).collect::<HashMap<_, _>>();
+    let file = File::open(archive_path).map_err(|error| io_error("Could not open verified game archive", error))?;
+    let decoder = GzDecoder::new(file);
+    let mut archive = Archive::new(decoder);
+    let entries = archive.entries().map_err(|error| io_error("Could not read game archive", error))?;
+    let mut seen = HashSet::new();
+    let mut expanded = 0u64;
+    for entry in entries {
+        let mut entry = entry.map_err(|error| io_error("Could not read archive entry", error))?;
+        let entry_type = entry.header().entry_type();
+        let raw_path = entry.path().map_err(|error| invalid(format!("Archive contains an invalid path: {error}")))?;
+        let raw_path = raw_path.to_str().ok_or_else(|| invalid("Archive contains a non-UTF-8 path."))?;
+        let path = archive_entry_path(raw_path)?;
+        if entry_type.is_dir() {
+            continue;
+        }
+        if !entry_type.is_file() {
+            return Err(invalid(format!("Archive entry {path} uses an unsupported type (links and special files are rejected).")));
+        }
+        let file_info = expected.get(&path).ok_or_else(|| invalid(format!("Archive contains unmanifested file {path}.")))?;
+        if !seen.insert(path.clone()) {
+            return Err(invalid(format!("Archive contains duplicate file {path}.")));
+        }
+        if entry.size() != file_info.size_bytes {
+            return Err(invalid(format!("Archive file {path} does not match its declared size.")));
+        }
+        expanded = expanded.checked_add(entry.size()).ok_or_else(|| invalid("Archive expanded size overflowed."))?;
+        if expanded > MAX_EXPANDED_BYTES || seen.len() > MAX_ARCHIVE_ENTRIES {
+            return Err(invalid("Archive exceeds the expanded-size or file-count safety limit."));
+        }
+        let output_path = stage_files.join(safe_relative(&file_info.path)?);
+        if let Some(parent) = output_path.parent() {
+            fs::create_dir_all(parent).map_err(|error| io_error("Could not create staged game directory", error))?;
+        }
+        let mut output = OpenOptions::new().create_new(true).write(true).open(&output_path)
+            .map_err(|error| io_error("Could not create staged game file", error))?;
+        let mut hasher = Sha256::new();
+        let mut total = 0u64;
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let count = entry.read(&mut buffer).map_err(|error| io_error("Could not extract archive file", error))?;
+            if count == 0 { break; }
+            total += count as u64;
+            hasher.update(&buffer[..count]);
+            output.write_all(&buffer[..count]).map_err(|error| io_error("Could not write staged game file", error))?;
+        }
+        output.sync_all().map_err(|error| io_error("Could not sync staged game file", error))?;
+        drop(output);
+        let digest = format!("{:x}", hasher.finalize());
+        if total != file_info.size_bytes || !digest.eq_ignore_ascii_case(&file_info.sha256) {
+            return Err(invalid(format!("Extracted file {path} failed size or SHA-256 verification.")));
+        }
+        if let Some(mode) = file_info.mode {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&output_path, fs::Permissions::from_mode(mode & 0o755))
+                    .map_err(|error| io_error("Could not set game file permissions", error))?;
+            }
+            #[cfg(not(unix))]
+            let _ = mode;
+        }
+    }
+    if seen.len() != manifest.files.len() {
+        return Err(invalid("Archive does not contain every file declared by its write manifest."));
+    }
+    let _ = install_root;
+    Ok(stage_root)
+}
+
+fn archive_entry_path(value: &str) -> Result<String> {
+    let value = value.trim_start_matches("./");
+    let path = safe_relative(value)?;
+    Ok(path.to_string_lossy().replace('\\', "/"))
+}
+
+fn commit_staged_files(
+    stage_root: &Path,
+    manifest: &ArtifactFileManifest,
+    artifact: &Artifact,
+    game_id: &str,
+    data_dir: &Path,
+    install_root: &Path,
+) -> Result<InstallReceipt> {
+    let install_root = install_root.canonicalize().map_err(|error| io_error("Could not resolve game installation root", error))?;
+    for file in &manifest.files {
+        safe_relative(&file.path)?;
+        ensure_no_symlink_ancestors(&install_root, &file.path)?;
+        let target = install_root.join(safe_relative(&file.path)?);
+        if target.exists() && !artifact.install.overwrite {
+            return Err(invalid(format!("Installation would overwrite {}, but overwrite is disabled.", file.path)));
+        }
+        if target.exists() && (!target.is_file() || fs::symlink_metadata(&target).map(|metadata| metadata.file_type().is_symlink()).unwrap_or(true)) {
+            return Err(invalid(format!("Installation target {} is not a regular file.", file.path)));
+        }
+    }
+    let backup_root = stage_root.join("backup");
+    let journal = InstallJournal {
+        game_id: game_id.to_owned(),
+        artifact_id: artifact.id.clone(),
+        install_root: install_root.to_string_lossy().into_owned(),
+        staging_root: stage_root.to_string_lossy().into_owned(),
+        files: manifest.files.iter().map(|file| {
+            let target = install_root.join(safe_relative(&file.path).unwrap_or_default());
+            let backup = backup_root.join(safe_relative(&file.path).unwrap_or_default());
+            JournalFile {
+                path: file.path.clone(),
+                had_existing: target.exists(),
+                backup: backup.to_string_lossy().into_owned(),
+            }
+        }).collect(),
+    };
+    let journal_path = transactions_dir(data_dir).join(format!("{game_id}-{}.json", artifact.id));
+    atomic_write(&journal_path, &serde_json::to_vec_pretty(&journal).map_err(|error| invalid(error.to_string()))?)?;
+    let staged_files = stage_root.join("files");
+    let mut receipt_files = Vec::new();
+    for file in &manifest.files {
+        let relative = safe_relative(&file.path)?;
+        let target = install_root.join(&relative);
+        let staged = staged_files.join(&relative);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|error| io_error("Could not create game installation directory", error))?;
+        }
+        if target.exists() {
+            let backup = backup_root.join(&relative);
+            if let Some(parent) = backup.parent() {
+                fs::create_dir_all(parent).map_err(|error| io_error("Could not create rollback directory", error))?;
+            }
+            fs::rename(&target, &backup).map_err(|error| io_error("Could not back up existing game file", error))?;
+        }
+        fs::rename(&staged, &target).map_err(|error| io_error("Could not place verified game file", error))?;
+        receipt_files.push(ReceiptFile {
+            path: file.path.clone(),
+            size_bytes: file.size_bytes,
+            sha256: file.sha256.clone(),
+        });
+    }
+    let backups_exist = backup_root.exists() && fs::read_dir(&backup_root).map(|mut entries| entries.next().is_some()).unwrap_or(false);
+    let retained_backup_dir = if backups_exist {
+        let backup_store = remote_root(data_dir).join("backups").join(game_id)
+            .join(format!("{}-{}", artifact.id, unique_stamp()));
+        if let Some(parent) = backup_store.parent() {
+            fs::create_dir_all(parent).map_err(|error| io_error("Could not create backup storage", error))?;
+        }
+        fs::rename(&backup_root, &backup_store).map_err(|error| io_error("Could not retain previous game files", error))?;
+        Some(backup_store.to_string_lossy().into_owned())
+    } else {
+        None
+    };
+    let _ = fs::remove_file(&journal_path);
+    if retained_backup_dir.is_none() {
+        let _ = fs::remove_dir_all(stage_root);
+    }
+    Ok(InstallReceipt {
+        schema_version: SCHEMA_VERSION,
+        game_id: game_id.to_owned(),
+        artifact_id: artifact.id.clone(),
+        installed_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),
+        files: receipt_files,
+        retained_backup_dir,
+    })
+}
+
+fn ensure_no_symlink_ancestors(root: &Path, relative: &str) -> Result<()> {
+    let safe = safe_relative(relative)?;
+    let mut current = root.to_path_buf();
+    let components = safe.components().collect::<Vec<_>>();
+    for component in components.iter().take(components.len().saturating_sub(1)) {
+        current.push(component);
+        if let Ok(metadata) = fs::symlink_metadata(&current) {
+            if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                return Err(invalid(format!("Installation path {} traverses a symlink or non-directory.", relative)));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -> Result<()> {
+    let directory = transactions_dir(data_dir);
+    if !directory.is_dir() { return Ok(()); }
+    for entry in fs::read_dir(&directory).map_err(|error| io_error("Could not inspect interrupted installation journals", error))? {
+        let entry = entry.map_err(|error| io_error("Could not read installation journal entry", error))?;
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("json") { continue; }
+        let journal: InstallJournal = read_json(&path, MAX_METADATA_BYTES)?;
+        let install_root = PathBuf::from(&journal.install_root);
+        let staging_root = PathBuf::from(&journal.staging_root);
+        let backup_root = staging_root.join("backup");
+        for file in journal.files.iter().rev() {
+            let relative = safe_relative(&file.path)?;
+            let target = install_root.join(&relative);
+            let backup = PathBuf::from(&file.backup);
+            if backup.exists() {
+                if target.exists() { fs::remove_file(&target).map_err(|error| io_error("Could not roll back incomplete installation", error))?; }
+                if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|error| io_error("Could not restore previous game directory", error))?; }
+                fs::rename(&backup, &target).map_err(|error| io_error("Could not restore previous game file", error))?;
+            } else if !file.had_existing && target.exists() {
+                fs::remove_file(&target).map_err(|error| io_error("Could not remove incomplete installed file", error))?;
+            }
+        }
+        if let Some(record) = state.games.get_mut(&journal.game_id).and_then(|game| game.artifacts.get_mut(&journal.artifact_id)) {
+            if record.install == InstallState::Installing { record.install = InstallState::Failed; }
+        }
+        let _ = fs::remove_dir_all(&staging_root);
+        let _ = fs::remove_file(&path);
+        let _ = backup_root;
+    }
+    Ok(())
+}
+
+fn unique_stamp() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()
+}
