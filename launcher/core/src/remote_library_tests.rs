@@ -84,7 +84,18 @@ fn safe_relative_paths_reject_traversal_and_platform_path_tricks() {
         "C:\\outside",
         "folder\\file",
         "a/../../b",
+        "CON",
+        "con.txt",
+        "NUL",
+        "COM1",
+        "LPT9",
+        "CONIN$",
+        "name.",
+        "name ",
+        "bad<name",
+        "folder/aux.log",
         "",
+
     ] {
         assert!(
             safe_relative(value).is_err(),
