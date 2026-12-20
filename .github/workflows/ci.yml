@@ -199,7 +199,7 @@ jobs:
           if-no-files-found: error
       - name: Cargo check
         run: cargo check --manifest-path launcher/native/Cargo.toml
-      - name: UI and service tests
+      - name: UI, preview interaction and service tests
         run: cargo test --manifest-path launcher/native/Cargo.toml
       - name: Cargo clippy
         run: cargo clippy --manifest-path launcher/native/Cargo.toml --all-targets -- -D warnings
@@ -211,6 +211,13 @@ jobs:
           set -euo pipefail
           mkdir -p "$XDG_DATA_HOME"
           launcher/native/target/release/sapie-launcher --prefetch-preview-metadata
+      - name: Upload live preview metadata evidence
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sapie-live-game-metadata
+          path: .sapie-preview-data/sapie-preview-metadata-report.json
+          if-no-files-found: error
       - name: Capture real Rune UI states as PNG
         if: runner.os == 'Linux'
         run: |
@@ -227,9 +234,14 @@ jobs:
             library-selected \
             library-list \
             game-details \
+            game-details-stardew-valley \
+            game-details-call-of-duty-1 \
+            game-details-just-cause-2 \
             game-details-far-cry-6 \
             game-details-bread-fred \
             game-details-hypnospace \
+            game-details-jazzpunk \
+            game-details-cruelty-squad \
             add-game \
             friends \
             requests \
