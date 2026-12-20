@@ -2366,6 +2366,8 @@ fn library_overflow_menu(s: &SapieApp, path: &str, has_app_id: bool) -> El {
             menu = menu.child(body_muted(
                 "Preview metadata is loaded from the isolated cache; recache is disabled.",
             ));
+        } else if s.state.games.get(path).is_some_and(|record| record.is_remote()) {
+            menu = menu.child(body_muted("Remote game metadata is managed by the publishing server."));
         } else if has_app_id {
             let refresh_path = path.to_owned();
             menu = menu.child(action_button(
@@ -2748,7 +2750,11 @@ fn game_view(s: &SapieApp) -> El {
                 "game-remove-confirmation",
                 "Confirm removal",
                 vec![
-                    body_text("Remove the SAPIE library and restore the backup when available?"),
+                    body_text(if record.is_remote() {
+                        "Remove this game from the launcher collection. Its installed files will remain on disk."
+                    } else {
+                        "Remove the SAPIE library and restore the backup when available?"
+                    }),
                     row()
                         .gap(8.0)
                         .child(action_button("game-remove-confirm", "Confirm remove", true, {
@@ -4464,6 +4470,14 @@ mod tests {
         );
         assert_eq!(display_game_name(&state, path), "Quake");
 
+        state.state.games.insert(path.to_owned(), {
+            let mut record = GameRecord::new(path);
+            record.remote_name = Some("Remote Quake".to_owned());
+            record
+        });
+        assert_eq!(display_game_name(&state, path), "Remote Quake");
+
+        state.state.games.remove(path);
         state.metadata.clear();
         assert_eq!(display_game_name(&state, path), "quake");
     }
