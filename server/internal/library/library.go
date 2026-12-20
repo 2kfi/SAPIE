@@ -197,6 +197,9 @@ func (l *Library) readCatalog() (*catalog, error) {
 	if index.SchemaVersion != 1 {
 		return nil, fmt.Errorf("unsupported catalog schema version %d", index.SchemaVersion)
 	}
+	if index.LibraryRevision == 0 {
+		return nil, errors.New("catalog library_revision must be positive")
+	}
 	if _, err := time.Parse(time.RFC3339, index.UpdatedAt); err != nil {
 		return nil, errors.New("catalog updated_at must be RFC3339")
 	}
@@ -248,8 +251,9 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 			asset.SizeBytes == nil || *asset.SizeBytes < 0 || !validSHA256(asset.SHA256) {
 			return errors.New("metadata artwork asset is incomplete or unsafe")
 		}
-		if _, _, err := mime.ParseMediaType(asset.MIMEType); err != nil {
-			return errors.New("metadata artwork asset is incomplete or unsafe")
+		mediaType, _, err := mime.ParseMediaType(asset.MIMEType)
+		if err != nil || (!strings.HasPrefix(mediaType, "image/") && mediaType != "text/markdown") {
+			return errors.New("metadata artwork asset has an unsupported MIME type")
 		}
 		fullPath := game.ID + "/" + asset.Path
 		if _, exists := files[fullPath]; exists {
@@ -287,8 +291,8 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 	}
 
 	artifacts := metadata.Installation.Artifacts
-	if len(artifacts) == 0 {
-		return nil, errors.New("game metadata has no installation artifacts")
+	if len(artifacts) == 0 || len(metadata.Installation.RequiredArtifacts) == 0 {
+		return nil, errors.New("game metadata must declare artifacts and at least one required artifact")
 	}
 	artifactIDs := make(map[string]struct{}, len(artifacts))
 	requiredIDs := make(map[string]struct{}, len(metadata.Installation.RequiredArtifacts))
