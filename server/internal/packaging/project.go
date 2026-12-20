@@ -59,6 +59,23 @@ func atomicWrite(destination string, data []byte, mode os.FileMode) error {
 	return syncDirectory(filepath.Dir(destination))
 }
 
+func replaceExistingFile(temp, destination string) error {
+	backup := destination + fmt.Sprintf(".replace-%d", time.Now().UnixNano())
+	hadOld := false
+	if _, err := os.Lstat(destination); err == nil {
+		if err := os.Rename(destination, backup); err != nil { return err }
+		hadOld = true
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.Rename(temp, destination); err != nil {
+		if hadOld { _ = os.Rename(backup, destination) }
+		return err
+	}
+	if hadOld { _ = os.Remove(backup) }
+	return nil
+}
+
 func syncDirectory(directory string) error {
 	file, err := os.Open(directory)
 	if err != nil { return err }
@@ -83,7 +100,7 @@ func copyFile(source, destination string) error {
 	if writeErr != nil { _ = os.Remove(temp); return writeErr }
 	if syncErr != nil { _ = os.Remove(temp); return syncErr }
 	if closeErr != nil { _ = os.Remove(temp); return closeErr }
-	if err := os.Rename(temp, destination); err != nil { _ = os.Remove(temp); return err }
+	if err := replaceExistingFile(temp, destination); err != nil { _ = os.Remove(temp); return err }
 	return os.Chmod(destination, info.Mode().Perm())
 }
 
