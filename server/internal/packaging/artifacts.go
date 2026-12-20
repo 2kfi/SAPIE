@@ -67,8 +67,8 @@ func AddExtraArtifact(directory,kind,id,source,destination string,steps []string
 	conditions,err:=parseRequirements(project.GameID,requires);if err!=nil{return err}
 	install.DependsOn=map[string]any{"all":conditions}
 	priority:=80
-	file:="game-addon-"+id+".tar.gz"
-	if kind=="patch"{priority=70;file="patch-"+id+".tar.gz"}
+	file:="game-addon-"+strings.TrimPrefix(id,"addon-")+".tar.gz"
+	if kind=="patch"{priority=70;file="patch-"+strings.TrimPrefix(id,"patch-")+".tar.gz"}
 	item,err:=writeArtifact(workSource,directory,id,"artifacts/"+file,kind,false,files,install,priority,0)
 	if err!=nil{return err}
 	item.File=file
