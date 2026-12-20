@@ -2357,6 +2357,12 @@ fn select_parallel_install_batch(plans: &[InstallPlan], maximum: usize) -> Vec<u
         if selected.len() >= maximum {
             break;
         }
+        if !plan.manifest_known {
+            if selected.is_empty() {
+                selected.push(index);
+            }
+            break;
+        }
         let candidate_paths = plan
             .manifest
             .files
