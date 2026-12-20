@@ -484,10 +484,9 @@ states and reduced-motion behavior are required for every new surface. Use Rune'
 capture real UI scenes as PNGs in CI; do not replace a running UI with mockups.
 
 
-## 19. Native desktop library direction
+## 19. Native desktop gaming experience
 
-The latest desktop direction is a **game-library-first Rune launcher**, using the user's Playnite
-screenshots as interaction references only. Use the cover-grid browsing, compact filters, view
+The latest desktop direction is a **console-grade, Home-first Rune gaming environment**, using the user's Playnite screenshots as interaction references only. Use the cover-grid browsing, compact filters, view
 switching, selected-game hero and detail hierarchy as inspiration. Do not copy Playnite's logo,
 wordmark, colours, icons, product copy or exact screen composition. SAPIE's identity remains
 governed by \`design/identity.md\` and \`AGENTS-BRANDING.md\`.
@@ -524,12 +523,14 @@ governed by \`design/identity.md\` and \`AGENTS-BRANDING.md\`.
 
 - A user may choose a local PNG, JPEG, WebP, BMP or GIF cover image from the native file picker.
   Persist only its canonical local path in the game record; do not move or modify the user's file.
+- Verified remote artwork may be downloaded into SAPIE's per-user disk cache. It must never overwrite a user-selected local cover; use remote artwork only when local artwork is absent.
 - Limit the selected image file to 32 MiB. If the file is removed, unavailable or unsupported, fall
   back to the exact deterministic AppID monogram when a real App ID exists.
 - If no cover and no App ID exist, show a neutral missing-art surface and an explicit prompt. Never
   derive a pseudo-AppID from the executable name.
-- No remote cover scraper, game catalog, generated artwork, assumed genres, descriptions, ratings,
-  playtime or player counts. Surface only locally saved values and server data SAPIE actually has.
+- Remote metadata must come only from the credential-free public providers documented in `docs/METADATA.md` once implemented. Never embed API keys, OAuth secrets or provider credentials in a distributed client.
+- Metadata fields are optional. Display only values actually returned by a provider or saved by SAPIE; never fabricate descriptions, genres, ratings, playtime, players or compatibility claims.
+- Preserve provider attribution, licensing information and source identifiers. Keep cached metadata and artwork usable offline.
 - Keep the user's cover path separate from SAPIE's DLL backup/restore paths. Changing artwork must
   never touch a game installation.
 
