@@ -3983,6 +3983,64 @@ mod tests {
     }
 
     #[test]
+    fn preview_library_tiles_favorites_filters_and_layout_are_interactive() {
+        let mut state = test_state();
+        scene_library(&mut state);
+        let mw3_path = state
+            .state
+            .games
+            .values()
+            .find(|record| record.appid == Some(42680))
+            .unwrap()
+            .exe_path
+            .clone();
+        let tile = format!("library-tile-select-{}", stable_key(&mw3_path));
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+
+        assert!(runtime.find(&tile).is_some());
+        click_preview_control(&mut runtime, &tile);
+        runtime.update(|state, _| {
+            assert_eq!(state.selected_game.as_deref(), Some(mw3_path.as_str()));
+        });
+        assert!(runtime.find("library-inspector-play").is_some());
+
+        click_preview_control(&mut runtime, "library-inspector-favorite");
+        runtime.update(|state, _| {
+            assert!(!state.state.games[&mw3_path].favorite);
+        });
+
+        click_preview_control(&mut runtime, "library-filter-favorites");
+        runtime.update(|state, _| {
+            assert_eq!(state.library_filter, LibraryFilter::Favorites);
+        });
+        assert!(runtime.find("library-inspector").is_none());
+
+        click_preview_control(&mut runtime, "library-filter-installed");
+        runtime.update(|state, _| {
+            assert_eq!(state.library_filter, LibraryFilter::Installed);
+        });
+
+        click_preview_control(&mut runtime, "library-sort");
+        runtime.update(|state, _| {
+            assert_eq!(state.library_sort, LibrarySort::Name);
+        });
+        click_preview_control(&mut runtime, "library-view");
+        runtime.update(|state, _| {
+            assert_eq!(state.library_layout, LibraryLayout::List);
+        });
+        assert!(runtime.find("library-list").is_some());
+    }
+
+    #[test]
     fn preview_game_detail_play_is_interactive_but_uninstalled_games_cannot_launch() {
         let mut installed = test_state();
         scene_game_details(&mut installed);
