@@ -106,8 +106,8 @@ func ValidateGameDir(directory, expectedID string) error {
 
 func validateExecutionPolicy(policy map[string]any) error {
 	maximum, ok := policy["max_base_artifact_size_bytes"].(float64)
-	if !ok || maximum != float64(maxBaseArtifact) {
-		return fmt.Errorf("max_base_artifact_size_bytes must equal %d", maxBaseArtifact)
+	if !ok || maximum != float64(maxCompressedArchive) {
+		return fmt.Errorf("max_base_artifact_size_bytes must equal %d", maxCompressedArchive)
 	}
 	for _, name := range []string{
 		"download_dependencies_gate_download_only",
