@@ -67,6 +67,7 @@ pub struct SystemRequirements {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct MetadataSource {
     pub provider_id: String,
     pub source_url: String,
@@ -77,6 +78,7 @@ pub struct MetadataSource {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct GameMetadata {
     pub app_id: u32,
     pub title: Option<String>,
@@ -175,6 +177,7 @@ fn append_unique(target: &mut Vec<String>, values: Vec<String>) {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 struct CacheEntry {
     app_id: u32,
     metadata: GameMetadata,
