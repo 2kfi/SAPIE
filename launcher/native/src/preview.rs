@@ -19,7 +19,7 @@ struct PreviewGame {
     last_played: u64,
 }
 
-const PREVIEW_GAMES: [PreviewGame; 6] = [
+const PREVIEW_GAMES: [PreviewGame; 7] = [
     PreviewGame {
         title: "Call of Duty Modern Warfare 3 (2011)",
         app_id: 42680,
