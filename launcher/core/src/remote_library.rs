@@ -2281,6 +2281,10 @@ fn extract_install_batch(
     })
 }
 
+fn paths_conflict(left: &str, right: &str) -> bool {
+    left == right || left.starts_with(&format!("{right}/")) || right.starts_with(&format!("{left}/"))
+}
+
 fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) -> Result<()> {
     if manifest.schema_version != SCHEMA_VERSION
         || manifest.artifact_id != artifact.id
@@ -2295,15 +2299,23 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
     let mut archive_paths = HashSet::new();
     for file in &manifest.files {
         let output = safe_relative(&file.path)?;
-        if file.file_type != "file"
-            || !valid_sha256(&file.sha256)
-            || !paths.insert(file.path.to_ascii_lowercase())
-        {
+        let output_key = output.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+        if file.file_type != "file" || !valid_sha256(&file.sha256) {
             return Err(invalid(format!(
-                "Artifact {} has an unsafe or duplicate output file.",
+                "Artifact {} has an unsafe output file.",
                 artifact.id
             )));
         }
+        if paths
+            .iter()
+            .any(|existing: &String| paths_conflict(&output_key, existing))
+        {
+            return Err(invalid(format!(
+                "Artifact {} has conflicting output paths near {}.",
+                artifact.id, file.path
+            )));
+        }
+        paths.insert(output_key);
         let archive_path = file.archive_path.as_deref().unwrap_or(&file.path);
         let archive_path_buf = safe_relative(archive_path)?;
         if !archive_paths.insert(archive_path.to_ascii_lowercase()) {
