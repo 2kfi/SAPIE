@@ -197,6 +197,24 @@ func TestMissingOrInvalidLibraryIsUnavailable(t *testing.T) {
 	}
 }
 
+func TestValidateRelativePathRejectsWindowsPathAliases(t *testing.T) {
+	for _, value := range []string{
+		"CON", "con.txt", "NUL", "aux.log", "COM1", "LPT9", "CONIN$",
+		"name.", "name ", "bad<name", "folder/aux.log", "folder/bad|name",
+	} {
+		if err := validateRelativePath(value); err == nil {
+			t.Errorf("validateRelativePath(%q) accepted a Windows-specific path alias", value)
+		}
+	}
+	for _, value := range []string{
+		"data/bin/game.exe", "COM0", "COM10", "concussion.txt", "my-con.txt",
+	} {
+		if err := validateRelativePath(value); err != nil {
+			t.Errorf("validateRelativePath(%q) rejected a portable filename: %v", value, err)
+		}
+	}
+}
+
 func TestRejectsInvalidDownloadDependencyMetadata(t *testing.T) {
 	cases := []struct {
 		name string
