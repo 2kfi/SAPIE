@@ -121,7 +121,13 @@ jobs:
           CGO_ENABLED: '0'
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: cd server && go build -o ../out/server-${{ matrix.goos }}-${{ matrix.goarch }} ./cmd/sapie-server
+        run: |
+          set -euo pipefail
+          cd server
+          suffix=""
+          if [[ "${GOOS}" == "windows" ]]; then suffix=".exe"; fi
+          go build -o "../out/server-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-server
+          go build -o "../out/SAPIE-package-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-package
 
   launcher-core:
     runs-on: ubuntu-latest
