@@ -93,6 +93,13 @@ pub fn install_remote_artifact(game_id: &str, artifact_id: &str) -> Result<Value
     serde_json::to_value(result).map_err(|error| error.to_string())
 }
 
+pub fn remote_install_progress(game_id: &str) -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let progress = remote_library::artifact_progress(&data_dir, game_id).map_err(|error| error.to_string())?;
+    serde_json::to_value(progress).map_err(|error| error.to_string())
+}
+
 pub fn load_state() -> Result<LauncherState, String> {
     let platform = SystemPlatform;
     state::load(&platform).map_err(|error| error.to_string())
