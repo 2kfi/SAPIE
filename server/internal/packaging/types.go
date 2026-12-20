@@ -1,6 +1,8 @@
 package packaging
 
 import "time"
+	"sort"
+	"strings"
 
 type Game struct {
 	FriendlyName      string   `json:"friendly_name"`
@@ -151,9 +153,19 @@ type PackageReceipt struct {
 func newGameMetadata(project Project) GameMetadata {
 	result := GameMetadata{SchemaVersion: 1, GameID: project.GameID, Game: project.Game, MetadataSources: project.MetadataSources}
 	result.MetadataArt.Assets = make(map[string]any, len(project.Assets))
-	for key, asset := range project.Assets {
-		result.MetadataArt.Assets[key] = asset
+	var screenshots []Asset
+	keys := make([]string, 0, len(project.Assets))
+	for key := range project.Assets { keys = append(keys, key) }
+	sort.Strings(keys)
+	for _, key := range keys {
+		asset := project.Assets[key]
+		if strings.HasPrefix(key, "screenshot_") {
+			screenshots = append(screenshots, asset)
+		} else {
+			result.MetadataArt.Assets[key] = asset
+		}
 	}
+	if len(screenshots) > 0 { result.MetadataArt.Assets["screenshots"] = screenshots }
 	result.Installation.Artifacts = append([]Artifact(nil), project.Artifacts...)
 	for _, artifact := range project.Artifacts {
 		if artifact.RequiredForGameInstall {
