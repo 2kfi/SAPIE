@@ -25,6 +25,7 @@ func TestMetadataSchemaResolvesAssetAndArtifactDefinitions(t *testing.T) {
 			"poster":map[string]any{"path":"metadata_art/poster.webp","mime_type":"image/webp","size_bytes":int64(3),"sha256":strings.Repeat("a",64)},
 		}},
 		"installation": map[string]any{
+			"game_root": "${GAME_ROOT}",
 			"required_artifacts":[]any{"base"},
 			"artifacts":[]any{map[string]any{
 				"id":"base","file":"game.tar.gz","kind":"base_package","required_for_game_install":true,
@@ -32,6 +33,18 @@ func TestMetadataSchemaResolvesAssetAndArtifactDefinitions(t *testing.T) {
 				"download":map[string]any{"priority":100,"depends_on":[]any{}},
 				"install":map[string]any{"method":"extract","destination":map[string]any{"root":"game","path":"."},"depends_on":map[string]any{"all":[]any{}},"write_manifest":"manifests/base.files.json"},
 			}},
+		},
+		"execution_policy": map[string]any{
+			"max_base_artifact_size_bytes": int64(2_147_483_648),
+			"download_dependencies_gate_download_only": true,
+			"download_artifacts_without_dependencies_concurrently": true,
+			"verify_sha256_before_install": true,
+			"parallel_install_requires_disjoint_write_manifests": true,
+			"unknown_write_manifests_must_install_serially": true,
+			"reject_absolute_archive_paths": true,
+			"reject_parent_directory_traversal": true,
+			"reject_paths_resolving_outside_install_root": true,
+			"reject_dependency_cycles": true,
 		},
 	}
 	data, _ := json.Marshal(value)
@@ -52,7 +65,7 @@ func TestMetadataSchemaResolvesAssetAndArtifactDefinitions(t *testing.T) {
 }
 
 func TestSteamMetadataShapeIsSchemaValidButRequiresSemanticPairing(t *testing.T) {
-	data := []byte(`{"schema_version":1,"game_id":"123456","game":{"friendly_name":"Example","is_steam_game":true,"steam":{"appid":42680}},"metadata_art":{"assets":{}},"installation":{"required_artifacts":["base"],"artifacts":[{"id":"base","file":"base.tar.gz","kind":"base_package","required_for_game_install":true,"archive":{"format":"tar.gz","size_bytes":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"download":{"priority":100,"depends_on":[]},"install":{"method":"extract","destination":{"root":"game","path":"."},"depends_on":{"all":[]},"write_manifest":"manifests/base.files.json"}}]}}`)
+	data := []byte(`{"schema_version":1,"game_id":"123456","game":{"friendly_name":"Example","is_steam_game":true,"steam":{"appid":42680}},"metadata_art":{"assets":{}},"installation":{"game_root":"${GAME_ROOT}","required_artifacts":["base"],"artifacts":[{"id":"base","file":"base.tar.gz","kind":"base_package","required_for_game_install":true,"archive":{"format":"tar.gz","size_bytes":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"download":{"priority":100,"depends_on":[]},"install":{"method":"extract","destination":{"root":"game","path":"."},"depends_on":{"all":[]},"write_manifest":"manifests/base.files.json"}}]},"execution_policy":{"max_base_artifact_size_bytes":2147483648,"download_dependencies_gate_download_only":true,"download_artifacts_without_dependencies_concurrently":true,"verify_sha256_before_install":true,"parallel_install_requires_disjoint_write_manifests":true,"unknown_write_manifests_must_install_serially":true,"reject_absolute_archive_paths":true,"reject_parent_directory_traversal":true,"reject_paths_resolving_outside_install_root":true,"reject_dependency_cycles":true}}`)
 	if err := Validate("metadata-v1", data); err != nil {
 		t.Fatalf("valid Steam manifest: %v", err)
 	}
