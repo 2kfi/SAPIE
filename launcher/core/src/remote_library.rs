@@ -2272,9 +2272,18 @@ fn extract_install_batch(
     })
 }
 
+fn normalize_output_path(value: &str) -> String {
+    value
+        .split('/')
+        .filter(|segment| !segment.is_empty() && *segment != ".")
+        .collect::<Vec<_>>()
+        .join("/")
+        .to_lowercase()
+}
+
 fn paths_conflict(left: &str, right: &str) -> bool {
-    let left = left.to_lowercase();
-    let right = right.to_lowercase();
+    let left = normalize_output_path(left);
+    let right = normalize_output_path(right);
     left == right || left.starts_with(&format!("{right}/")) || right.starts_with(&format!("{left}/"))
 }
 
