@@ -7,7 +7,7 @@ use crate::error::{CommandError, ErrorKind, Result};
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -724,7 +724,7 @@ fn artifact_state_mut<'a>(state: &'a mut PersistedRemoteState, game_id: &str, ar
     state.games.entry(game_id.to_owned()).or_default().artifacts.entry(artifact_id.to_owned()).or_default()
 }
 
-pub fn game_status(metadata: &GameMetadata, state: &PersistedRemoteState) -> &'static str {
+fn game_status(metadata: &GameMetadata, state: &PersistedRemoteState) -> &'static str {
     let Some(game) = state.games.get(&metadata.game_id) else { return "not_installed"; };
     if metadata.installation.required_artifacts.iter().all(|id| game.artifacts.get(id).is_some_and(|record| record.install == InstallState::Installed)) {
         "installed"
@@ -766,7 +766,7 @@ pub fn cache_artwork(
         }
         let _ = fs::remove_file(&destination);
     }
-    let bytes = fetch_bytes(server, &asset.path, asset.size_bytes)?;
+    let remote_path = if asset.path.starts_with(&format!("{game_id}/")) { asset.path.clone() } else { format!("{game_id}/{}", asset.path) };\n    let bytes = fetch_bytes(server, &remote_path, asset.size_bytes)?;
     let hash = hex_sha256(&bytes);
     if bytes.len() as u64 != asset.size_bytes || !hash.eq_ignore_ascii_case(&asset.sha256) {
         return Err(invalid("Artwork content does not match its published size and SHA-256."));
