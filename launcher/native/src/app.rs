@@ -5,6 +5,7 @@ use rune::{
     AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Latest, ScrollSpec, SecretInput,
     SurfaceFit, TextEdit, Tx, Waker, col, el, row, spacer, text, text_input, secret_input,
 };
+use sapie_core::metadata::{preferred_cover_path, ArtworkKind, GameMetadata};
 use sapie_core::platform::{Platform, SystemPlatform};
 use sapie_core::state::{GameRecord, LauncherState};
 use serde_json::{json, Value};
@@ -149,9 +150,14 @@ pub struct SapieApp {
     notice: Option<String>,
     log_cache: String,
     worker: Latest<Result<WorkResult, String>>,
+    metadata_worker: Latest<Result<HashMap<String, GameMetadata>, String>>,
+    metadata_refreshing: bool,
+    metadata_refresh_pending: bool,
     image_cache: Option<ImageCache>,
     brand_mark: Option<Image>,
     cover_images: HashMap<String, Image>,
+    hero_images: HashMap<String, Image>,
+    metadata: HashMap<String, GameMetadata>,
 }
 
 impl SapieApp {
@@ -160,6 +166,7 @@ impl SapieApp {
             Ok(state) => (state, None),
             Err(error) => (LauncherState::default(), Some(error)),
         };
+        let metadata = service::cached_game_metadata(&state);
         let platform = SystemPlatform;
         let has_token = platform
             .keychain()
@@ -209,9 +216,14 @@ impl SapieApp {
             notice: None,
             log_cache: service::read_log(),
             worker: Latest::default(),
+            metadata_worker: Latest::default(),
+            metadata_refreshing: false,
+            metadata_refresh_pending: false,
             image_cache: None,
             brand_mark: None,
             cover_images: HashMap::new(),
+            hero_images: HashMap::new(),
+            metadata,
         }
     }
 
@@ -377,19 +389,64 @@ impl SapieApp {
             return;
         };
         self.cover_images.clear();
+        self.hero_images.clear();
         for (path, record) in &self.state.games {
-            let user_cover = record
-                .cover_path
+            let game_metadata = self.metadata.get(path);
+            let preferred = preferred_cover_path(
+                record.cover_path.as_deref().map(Path::new),
+                game_metadata,
+            );
+            let image = preferred
                 .as_deref()
-                .filter(|cover| Path::new(cover).is_file())
-                .map(|cover| cache.file(cover, 512.0, 1.0));
-            let image = user_cover.or_else(|| {
-                monogram_svg(record.appid).map(|svg| cache.load(svg.into_bytes()))
-            });
+                .map(|cover| cache.file(cover.to_string_lossy().as_ref(), 512.0, 1.0))
+                .or_else(|| {
+                    monogram_svg(record.appid).map(|svg| cache.load(svg.into_bytes()))
+                });
             if let Some(image) = image {
                 self.cover_images.insert(path.clone(), image);
             }
+
+            let hero_path = game_metadata.and_then(|metadata| {
+                metadata
+                    .artwork
+                    .iter()
+                    .find(|asset| asset.kind == ArtworkKind::Hero)
+                    .and_then(|asset| asset.cached_path.as_deref())
+                    .filter(|value| Path::new(value).is_file())
+                    .or_else(|| {
+                        metadata
+                            .artwork
+                            .iter()
+                            .find(|asset| asset.kind == ArtworkKind::Header)
+                            .and_then(|asset| asset.cached_path.as_deref())
+                            .filter(|value| Path::new(value).is_file())
+                    })
+            });
+            if let Some(hero_path) = hero_path {
+                self.hero_images
+                    .insert(path.clone(), cache.file(hero_path, 1024.0, 1.0));
+            }
         }
+    }
+
+    fn refresh_metadata(&mut self) {
+        if self.preview_mode
+            || !self
+                .state
+                .games
+                .values()
+                .any(|game| game.appid.is_some_and(|id| id > 0))
+        {
+            return;
+        }
+        if self.metadata_refreshing {
+            self.metadata_refresh_pending = true;
+            return;
+        }
+        let state = self.state.clone();
+        self.metadata_refreshing = true;
+        self.metadata_worker
+            .request((), move |_| service::refresh_game_metadata(&state));
     }
 
     fn set_game_cover(&mut self, executable: String, cover_path: Option<String>) {
@@ -418,19 +475,40 @@ impl SapieApp {
 
 fn setup(s: &mut SapieApp, waker: Waker) {
     s.worker.set_waker(waker.clone());
+    s.metadata_worker.set_waker(waker.clone());
     let cache = ImageCache::new(waker);
     s.brand_mark = Some(
         cache.load(include_bytes!("../../../design/icons/mark-directions/candidate-a-nested.svg").as_slice()),
     );
     s.image_cache = Some(cache);
     s.refresh_cover_images();
+    s.refresh_metadata();
 }
 
 fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
+    let mut metadata_changed = false;
+    if let Some(result) = s.metadata_worker.take() {
+        s.metadata_refreshing = false;
+        match result {
+            Ok(metadata) => s.metadata = metadata,
+            Err(error) => service::append_log(&format!("Metadata refresh failed: {error}")),
+        }
+        metadata_changed = true;
+        if s.metadata_refresh_pending {
+            s.metadata_refresh_pending = false;
+            s.refresh_metadata();
+        }
+    }
+
     let Some(result) = s.worker.take() else {
-        return false;
+        if metadata_changed {
+            s.refresh_cover_images();
+            tx.instant();
+        }
+        return metadata_changed;
     };
     s.busy = false;
+    let refresh_metadata_after_state = matches!(&result, Ok(WorkResult::State { .. }));
     match result {
         Ok(WorkResult::State { state, message, page }) => {
             s.state = state;
@@ -483,6 +561,9 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             service::append_log(&format!("Operation failed: {error}"));
         }
     }
+    if refresh_metadata_after_state && !s.preview_mode {
+        s.refresh_metadata();
+    }
     s.refresh_cover_images();
     tx.instant();
     true
@@ -522,6 +603,8 @@ const PREVIEW_NOTICE: &str =
 
 fn prepare_preview_scene(s: &mut SapieApp, page: Page) {
     s.state = LauncherState::default();
+    s.metadata.clear();
+    s.metadata_refresh_pending = false;
     if page != Page::SignIn {
         s.state.username = Some("preview".to_owned());
         s.state.persona_name = Some("Preview account".to_owned());
@@ -968,9 +1051,9 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
         b.last_played
             .cmp(&a.last_played)
             .then_with(|| {
-                game_name(&a.exe_path)
+                display_game_name(s, &a.exe_path)
                     .to_lowercase()
-                    .cmp(&game_name(&b.exe_path).to_lowercase())
+                    .cmp(&display_game_name(s, &b.exe_path).to_lowercase())
             })
     });
 
@@ -1047,7 +1130,7 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
                 .color(tokens::accent()),
             )
             .child(
-                text(game_name(&path))
+                text(display_game_name(s, &path))
                     .font(type_::TITLE)
                     .color(tokens::text_color())
                     .max_lines(2),
@@ -1151,7 +1234,7 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
                 .fill(tokens::panel())
                 .border(1.0, tokens::border())
                 .center_y()
-                .child(cover_element(s, featured, art_width, art_height))
+                .child(hero_element(s, featured, art_width, art_height))
                 .child(info),
         );
 
@@ -1294,7 +1377,7 @@ fn home_game_rail(
                 .w(tile_width)
                 .gap(6.0)
                 .role("button")
-                .label(format!("Open {}", game_name(&path)))
+                .label(format!("Open {}", display_game_name(s, &path)))
                 .focusable(true)
                 .press_on_return()
                 .cursor(Cursor::Pointer)
@@ -1302,9 +1385,9 @@ fn home_game_rail(
                     s.selected_game = Some(selected_path.clone());
                     s.navigate(Page::Game);
                 })
-                .child(cover_element(s, record, tile_width, tile_width * 0.58))
+                .child(hero_element(s, record, tile_width, tile_width * 0.58))
                 .child(
-                    text(game_name(&path))
+                    text(display_game_name(s, &path))
                         .font(type_::BODY)
                         .color(tokens::text_color())
                         .max_lines(1),
@@ -1372,18 +1455,18 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
             .is_some_and(|value| Path::new(value).is_file());
         let matches_filter = library_filter_matches(record, s.library_filter, is_installed);
         let matches_query = query.is_empty()
-            || game_name(&record.exe_path).to_lowercase().contains(&query)
+            || display_game_name(s, &record.exe_path).to_lowercase().contains(&query)
             || record.exe_path.to_lowercase().contains(&query)
             || record.appid.is_some_and(|id| id.to_string().contains(&query));
         matches_filter && matches_query
     }).collect();
 
     games.sort_by(|a, b| match s.library_sort {
-        LibrarySort::Name => game_name(&a.exe_path).to_lowercase()
-            .cmp(&game_name(&b.exe_path).to_lowercase()),
+        LibrarySort::Name => display_game_name(s, &a.exe_path).to_lowercase()
+            .cmp(&display_game_name(s, &b.exe_path).to_lowercase()),
         LibrarySort::LastPlayed => b.last_played.cmp(&a.last_played)
-            .then_with(|| game_name(&a.exe_path).to_lowercase()
-                .cmp(&game_name(&b.exe_path).to_lowercase())),
+            .then_with(|| display_game_name(s, &a.exe_path).to_lowercase()
+                .cmp(&display_game_name(s, &b.exe_path).to_lowercase())),
     });
 
     let collection_title = match s.library_filter {
@@ -1569,7 +1652,7 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
         )
         .child(cover_element(s, &record, cover_width, cover_height))
         .child(
-            text(game_name(&path))
+            text(display_game_name(s, &path))
                 .font(type_::BODY)
                 .color(tokens::text_color())
                 .wrap(),
@@ -1601,6 +1684,22 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
         } else {
             "Not launched yet"
         }));
+    if let Some(metadata) = s.metadata.get(&path) {
+        if let Some(description) = metadata
+            .short_description
+            .as_deref()
+            .or(metadata.description.as_deref())
+        {
+            let summary = description.chars().take(180).collect::<String>();
+            panel = panel.child(body_muted(summary));
+        }
+        if !metadata.developers.is_empty() {
+            panel = panel.child(body_muted(format!(
+                "Developed by {}",
+                metadata.developers.join(", ")
+            )));
+        }
+    }
     if ready {
         let play_path = path.clone();
         panel = panel.child(action_button("library-inspector-play", "Play", true, move |s, _| {
@@ -1684,7 +1783,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
             .w(tile_width)
             .gap(6.0)
             .role("button")
-            .label(format!("Open {}", game_name(&path)))
+            .label(format!("Open {}", display_game_name(s, &path)))
             .focusable(true)
             .press_on_return()
             .cursor(Cursor::Pointer)
@@ -1696,7 +1795,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
             })
             .child(cover)
             .child(
-                text(game_name(&path))
+                text(display_game_name(s, &path))
                     .font(type_::BODY)
                     .color(tokens::text_color())
                     .max_lines(2),
@@ -1759,7 +1858,7 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
                     .grow(1.0)
                     .center_y()
                     .gap(2.0)
-                    .child(text(game_name(&path)).font(type_::BODY).color(tokens::text_color()))
+                    .child(text(display_game_name(s, &path)).font(type_::BODY).color(tokens::text_color()))
                     .child(text(status).font(type_::LABEL).color(if installed { tokens::success() } else { tokens::muted() })),
             )
             .child(if record.favorite {
@@ -1829,6 +1928,17 @@ fn cover_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> 
     }
 }
 
+fn hero_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> El {
+    if let Some(image) = s.hero_images.get(&record.exe_path) {
+        el()
+            .size(width, height)
+            .radius(4.0)
+            .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    } else {
+        cover_element(s, record, width, height)
+    }
+}
+
 fn game_view(s: &SapieApp) -> El {
     let Some(record) = s.selected_record() else {
         return col()
@@ -1859,7 +1969,7 @@ fn game_view(s: &SapieApp) -> El {
         .grow(1.0)
         .gap(9.0)
         .child(
-            text(game_name(&path))
+            text(display_game_name(s, &path))
                 .font(type_::TITLE)
                 .color(tokens::text_color())
                 .wrap(),
@@ -1919,7 +2029,7 @@ fn game_view(s: &SapieApp) -> El {
         .fill(tokens::panel())
         .border(1.0, tokens::border())
         .center_y()
-        .child(cover_element(s, &record, 320.0, 190.0))
+        .child(hero_element(s, &record, 320.0, 190.0))
         .child(hero_info);
 
     let cover_path = path.clone();
@@ -1961,6 +2071,38 @@ fn game_view(s: &SapieApp) -> El {
         .gap(12.0)
         .child(hero)
         .child(cover_tools);
+
+    if let Some(metadata) = s.metadata.get(&path) {
+        let mut fields = Vec::new();
+        if let Some(description) = metadata
+            .description
+            .as_deref()
+            .or(metadata.short_description.as_deref())
+        {
+            fields.push(body_muted(description.to_owned()));
+        }
+        if !metadata.developers.is_empty() {
+            fields.push(key_value("Developers", &metadata.developers.join(", "), false));
+        }
+        if !metadata.publishers.is_empty() {
+            fields.push(key_value("Publishers", &metadata.publishers.join(", "), false));
+        }
+        if let Some(release_date) = metadata.release_date.as_deref() {
+            fields.push(key_value("Release date", release_date, false));
+        }
+        if !metadata.genres.is_empty() {
+            fields.push(key_value("Genres", &metadata.genres.join(", "), false));
+        }
+        if !metadata.platforms.is_empty() {
+            fields.push(key_value("Platforms", &metadata.platforms.join(", "), false));
+        }
+        if let Some(website) = metadata.official_website.as_deref() {
+            fields.push(key_value("Official website", website, false));
+        }
+        if !fields.is_empty() {
+            page = page.child(card("game-store-metadata", "Game metadata", fields));
+        }
+    }
 
     if let Some(cover) = record.cover_path.as_deref() {
         if !Path::new(cover).is_file() {
@@ -3010,6 +3152,16 @@ fn presence_color(label: &str) -> Color {
         "offline" => tokens::muted(),
         _ => tokens::info(),
     }
+}
+
+fn display_game_name(s: &SapieApp, path: &str) -> String {
+    s.metadata
+        .get(path)
+        .and_then(|metadata| metadata.title.as_deref())
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| game_name(path))
 }
 
 fn game_name(path: &str) -> String {

@@ -1,9 +1,11 @@
 use sapie_core::auth;
 use sapie_core::error::ErrorKind;
 use sapie_core::game;
+use sapie_core::metadata::{self, GameMetadata};
 use sapie_core::platform::{Platform, SystemPlatform};
 use sapie_core::state::{self, GameRecord, LauncherState};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
@@ -11,6 +13,53 @@ use std::path::Path;
 pub fn load_state() -> Result<LauncherState, String> {
     let platform = SystemPlatform;
     state::load(&platform).map_err(|error| error.to_string())
+}
+
+/// Load the metadata cache without contacting any provider. This is called while
+/// constructing the launcher so cached content is available before background refresh.
+pub fn cached_game_metadata(state: &LauncherState) -> HashMap<String, GameMetadata> {
+    let platform = SystemPlatform;
+    let Ok(data_dir) = platform.paths().data_dir() else {
+        return HashMap::new();
+    };
+    state
+        .games
+        .values()
+        .filter_map(|record| {
+            let app_id = record.appid.filter(|value| *value > 0)?;
+            metadata::load_cached_metadata(&data_dir, app_id)
+                .map(|metadata| (record.exe_path.clone(), metadata))
+        })
+        .collect()
+}
+
+/// Refresh every explicitly assigned Steam AppID. Network requests are sequential
+/// and are invoked only from the Rune background worker, never from a view callback.
+pub fn refresh_game_metadata(
+    state: &LauncherState,
+) -> Result<HashMap<String, GameMetadata>, String> {
+    let platform = SystemPlatform;
+    let data_dir = platform
+        .paths()
+        .data_dir()
+        .map_err(|error| error.to_string())?;
+    let mut refreshed = HashMap::new();
+    for record in state.games.values() {
+        let Some(app_id) = record.appid.filter(|value| *value > 0) else {
+            continue;
+        };
+        let (metadata, errors) = metadata::refresh_metadata(&data_dir, app_id);
+        for error in errors {
+            append_log(&format!(
+                "Metadata provider {} failed: {}",
+                error.provider_id, error.message
+            ));
+        }
+        if let Some(metadata) = metadata {
+            refreshed.insert(record.exe_path.clone(), metadata);
+        }
+    }
+    Ok(refreshed)
 }
 
 pub fn sign_in(server: &str, username: &str, password: &str) -> Result<LauncherState, String> {

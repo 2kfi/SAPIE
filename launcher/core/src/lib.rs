@@ -6,6 +6,7 @@ pub mod error;
 mod fixtures;
 pub mod game;
 pub mod migration;
+pub mod metadata;
 pub mod platform;
 pub mod state;
 
