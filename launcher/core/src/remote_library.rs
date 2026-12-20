@@ -1578,7 +1578,9 @@ pub fn saved_install_root(game_id: &str, data_dir: &Path) -> Result<Option<PathB
     };
     let path = PathBuf::from(value);
     if !path.is_absolute() {
-        return Err(invalid("Saved remote game installation root is not absolute."));
+        return Err(invalid(
+            "Saved remote game installation root is not absolute.",
+        ));
     }
     let info = match fs::symlink_metadata(&path) {
         Ok(info) => info,
@@ -1591,7 +1593,9 @@ pub fn saved_install_root(game_id: &str, data_dir: &Path) -> Result<Option<PathB
         }
     };
     if info.file_type().is_symlink() || !info.is_dir() {
-        return Err(invalid("Saved remote game installation root is not a regular directory."));
+        return Err(invalid(
+            "Saved remote game installation root is not a regular directory.",
+        ));
     }
     let canonical = path
         .canonicalize()
@@ -1701,7 +1705,11 @@ fn verify_required_artifact_downloads(
             .artifacts
             .iter()
             .find(|artifact| artifact.id == *artifact_id)
-            .ok_or_else(|| invalid(format!("Required artifact {artifact_id} is missing from metadata.")))?;
+            .ok_or_else(|| {
+                invalid(format!(
+                    "Required artifact {artifact_id} is missing from metadata."
+                ))
+            })?;
         let archive_path = downloads_dir(data_dir, &metadata.game_id).join(&archive.file);
         if !is_verified || !archive_path.is_file() {
             return Err(invalid(format!(
@@ -1747,9 +1755,9 @@ pub fn install_game(
     let root_has_files = fs::read_dir(&install_root)
         .map(|mut entries| entries.next().is_some())
         .unwrap_or(false);
-    let installation_root_changed =
-        previous_root.is_some_and(|previous| previous != install_root_text)
-            || (previous_root.is_some() && !root_has_files);
+    let installation_root_changed = previous_root
+        .is_some_and(|previous| previous != install_root_text)
+        || (previous_root.is_some() && !root_has_files);
     if installation_root_changed {
         for artifact in game_state.artifacts.values_mut() {
             artifact.install = InstallState::Blocked;
