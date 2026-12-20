@@ -141,6 +141,13 @@ fn safe_filename(value: &str) -> String {
 /// Contact the same Steam Storefront and Wikidata providers used by the launcher and warm
 /// the normal per-user metadata/artwork cache. This command is intended for disposable CI data.
 pub fn prefetch_live_metadata() -> Result<usize, String> {
+    if std::env::var_os("XDG_DATA_HOME").map_or(true, |value| value.is_empty()) {
+        return Err(
+            "Set XDG_DATA_HOME to a disposable directory before prefetching preview metadata."
+                .to_owned(),
+        );
+    }
+
     let platform = SystemPlatform;
     let data_dir = platform
         .paths()
