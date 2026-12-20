@@ -1182,10 +1182,11 @@ fn download_artifacts(
         .artifacts
         .iter()
         .filter(|artifact| selected.contains(&artifact.id))
-        // download_one rechecks existing bytes before deciding to use them. Including
-        // already-verified artifacts here also recovers missing/corrupt local files.
+        // Existing files are rechecked every time; persisted "verified" state is
+        // not trusted when the archive is missing or has changed on disk.
         .cloned()
         .collect::<VecDeque<_>>();
+
     while !remaining.is_empty() {
         let remaining_ids = remaining
             .iter()
@@ -1213,43 +1214,93 @@ fn download_artifacts(
         });
         candidates.truncate(MAX_DOWNLOAD_WORKERS);
         for artifact in &candidates {
-            artifact_state_mut(state, &metadata.game_id, &artifact.id).download =
-                DownloadState::Queued;
+            let record = artifact_state_mut(state, &metadata.game_id, &artifact.id);
+            record.download = DownloadState::Queued;
+            record.downloaded_bytes = 0;
+            record.total_size_bytes = artifact.archive.size_bytes;
         }
         save_state(data_dir, state)?;
-        let (sender, receiver) = mpsc::channel();
+
+        let (sender, receiver) = mpsc::channel::<DownloadEvent>();
+        let mut first_error: Option<String> = None;
         std::thread::scope(|scope| {
             for artifact in candidates.iter().cloned() {
-                let sender = sender.clone();
+                let events = sender.clone();
                 let data_dir = data_dir.to_path_buf();
                 let server = server.to_owned();
                 let game_id = metadata.game_id.clone();
                 scope.spawn(move || {
-                    let result = download_one(&server, &game_id, &artifact, &data_dir);
-                    let _ = sender.send((artifact.id, result));
+                    let result = download_one(&server, &game_id, &artifact, &data_dir, &events)
+                        .map_err(|error| error.to_string());
+                    let _ = events.send(DownloadEvent::Finished {
+                        artifact_id: artifact.id,
+                        result,
+                    });
                 });
             }
-        });
-        drop(sender);
-        for (artifact_id, result) in receiver {
-            let entry = artifact_state_mut(state, &metadata.game_id, &artifact_id);
-            match result {
-                Ok((size, hash)) => {
-                    entry.download = DownloadState::Verified;
-                    entry.verified_size_bytes = Some(size);
-                    entry.verified_sha256 = Some(hash);
-                }
-                Err(error) => {
-                    entry.download = DownloadState::Failed;
-                    save_state(data_dir, state)?;
-                    return Err(error);
+            drop(sender);
+
+            for event in receiver {
+                match event {
+                    DownloadEvent::Progress {
+                        artifact_id,
+                        state: download_state,
+                        downloaded_bytes,
+                    } => {
+                        let record = artifact_state_mut(state, &metadata.game_id, &artifact_id);
+                        record.download = download_state;
+                        record.downloaded_bytes = downloaded_bytes;
+                        if let Err(error) = save_state(data_dir, state) {
+                            if first_error.is_none() {
+                                first_error = Some(error.to_string());
+                            }
+                        }
+                    }
+                    DownloadEvent::Finished { artifact_id, result } => {
+                        let record = artifact_state_mut(state, &metadata.game_id, &artifact_id);
+                        match result {
+                            Ok((size, hash)) => {
+                                record.download = DownloadState::Verified;
+                                record.downloaded_bytes = size;
+                                record.verified_size_bytes = Some(size);
+                                record.verified_sha256 = Some(hash);
+                            }
+                            Err(error) => {
+                                record.download = DownloadState::Failed;
+                                if first_error.is_none() {
+                                    first_error = Some(error);
+                                }
+                            }
+                        }
+                        remaining.retain(|artifact| artifact.id != artifact_id);
+                        if let Err(error) = save_state(data_dir, state) {
+                            if first_error.is_none() {
+                                first_error = Some(error.to_string());
+                            }
+                        }
+                    }
                 }
             }
-            remaining.retain(|artifact| artifact.id != artifact_id);
-            save_state(data_dir, state)?;
+        });
+
+        if let Some(error) = first_error {
+            return Err(invalid(error));
         }
     }
     Ok(())
+}
+
+fn send_download_progress(
+    events: &mpsc::Sender<DownloadEvent>,
+    artifact_id: &str,
+    state: DownloadState,
+    downloaded_bytes: u64,
+) {
+    let _ = events.send(DownloadEvent::Progress {
+        artifact_id: artifact_id.to_owned(),
+        state,
+        downloaded_bytes,
+    });
 }
 
 fn download_one(
@@ -1257,6 +1308,7 @@ fn download_one(
     game_id: &str,
     artifact: &Artifact,
     data_dir: &Path,
+    events: &mpsc::Sender<DownloadEvent>,
 ) -> Result<(u64, String)> {
     let directory = downloads_dir(data_dir, game_id);
     fs::create_dir_all(&directory)
@@ -1264,13 +1316,16 @@ fn download_one(
     let final_path = directory.join(&artifact.file);
     if final_path.is_file() {
         let (size, hash) = hash_file(&final_path)?;
-        if size == artifact.archive.size_bytes
-            && hash.eq_ignore_ascii_case(&artifact.archive.sha256)
-        {
-            return Ok((size, hash));
+        if size == artifact.archive.size_bytes {
+            send_download_progress(events, &artifact.id, DownloadState::Downloaded, size);
+            send_download_progress(events, &artifact.id, DownloadState::Verifying, size);
+            if hash.eq_ignore_ascii_case(&artifact.archive.sha256) {
+                return Ok((size, hash));
+            }
         }
         let _ = fs::remove_file(&final_path);
     }
+
     let partial = final_path.with_extension("part");
     let validator_path = final_path.with_extension("last-modified");
     let normalized = auth::validate_server(server)?;
@@ -1283,6 +1338,8 @@ fn download_one(
         let _ = fs::remove_file(&partial);
         offset = 0;
     }
+    send_download_progress(events, &artifact.id, DownloadState::Downloading, offset);
+
     let last_modified = fs::read_to_string(&validator_path).ok();
     let mut request = ureq::get(&url).timeout(Duration::from_secs(300));
     if offset > 0 {
@@ -1297,20 +1354,20 @@ fn download_one(
     let response = match request.call() {
         Ok(response) => response,
         Err(ureq::Error::Status(416, _)) if offset == artifact.archive.size_bytes => {
+            send_download_progress(events, &artifact.id, DownloadState::Downloaded, offset);
+            send_download_progress(events, &artifact.id, DownloadState::Verifying, offset);
             let (size, hash) = hash_file(&partial)?;
-            if size == artifact.archive.size_bytes
-                && hash.eq_ignore_ascii_case(&artifact.archive.sha256)
-            {
+            if size == artifact.archive.size_bytes && hash.eq_ignore_ascii_case(&artifact.archive.sha256) {
                 fs::rename(&partial, &final_path)
                     .map_err(|error| io_error("Could not finalize resumed download", error))?;
                 return Ok((size, hash));
             }
             let _ = fs::remove_file(&partial);
-            return download_one(server, game_id, artifact, data_dir);
+            return download_one(server, game_id, artifact, data_dir, events);
         }
         Err(ureq::Error::Status(416, _)) => {
             let _ = fs::remove_file(&partial);
-            return download_one(server, game_id, artifact, data_dir);
+            return download_one(server, game_id, artifact, data_dir, events);
         }
         Err(error) => return Err(io_error("Could not download game artifact", error)),
     };
@@ -1347,29 +1404,46 @@ fn download_one(
             .saturating_sub(if append { offset } else { 0 })
             + 1,
     );
-    let copied = io::copy(&mut reader, &mut output)
-        .map_err(|error| io_error("Artifact download failed", error))?;
+    let mut downloaded = if append { offset } else { 0 };
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = reader
+            .read(&mut buffer)
+            .map_err(|error| io_error("Artifact download failed", error))?;
+        if count == 0 {
+            break;
+        }
+        downloaded = downloaded.saturating_add(count as u64);
+        if downloaded > artifact.archive.size_bytes {
+            drop(output);
+            let _ = fs::remove_file(&partial);
+            return Err(invalid(format!(
+                "Artifact {} exceeded its declared size.",
+                artifact.id
+            )));
+        }
+        output
+            .write_all(&buffer[..count])
+            .map_err(|error| io_error("Could not write downloaded artifact", error))?;
+        send_download_progress(events, &artifact.id, DownloadState::Downloading, downloaded);
+    }
     output
         .sync_all()
         .map_err(|error| io_error("Could not sync downloaded artifact", error))?;
     drop(output);
+
+    if downloaded != artifact.archive.size_bytes {
+        return Err(io_error(
+            "Artifact download is incomplete",
+            format!("received {downloaded} of {} bytes", artifact.archive.size_bytes),
+        ));
+    }
+    send_download_progress(events, &artifact.id, DownloadState::Downloaded, downloaded);
+    send_download_progress(events, &artifact.id, DownloadState::Verifying, downloaded);
     let (size, hash) = hash_file(&partial)?;
     if size != artifact.archive.size_bytes {
-        if size < artifact.archive.size_bytes {
-            return Err(io_error(
-                "Artifact download is incomplete",
-                format!("received {size} of {} bytes", artifact.archive.size_bytes),
-            ));
-        }
-        let _ = fs::remove_file(&partial);
         return Err(invalid(format!(
-            "Artifact {} exceeded its declared size.",
-            artifact.id
-        )));
-    }
-    if copied == 0 && size == 0 {
-        return Err(invalid(format!(
-            "Artifact {} download was empty.",
+            "Artifact {} size does not match its published metadata.",
             artifact.id
         )));
     }
