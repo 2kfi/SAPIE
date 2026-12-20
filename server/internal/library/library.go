@@ -585,7 +585,7 @@ func validatePublishedInstall(item artifact) error {
 		}
 		for index, step := range item.Install.Steps {
 			if step.Method != "extract" || step.Destination.Root != "game" ||
-				!validDestinationPath(step.Source) || step.Source == "." ||
+				!validDestinationPath(step.Source) ||
 				!validDestinationPath(step.Destination.Path) {
 				return fmt.Errorf("step %d has an unsupported or unsafe source/destination", index)
 			}
