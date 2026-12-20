@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sapie.dev/schemas/metadata-v1.schema.json",
+  "title": "SAPIE game metadata v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "game_id", "game", "metadata_art", "installation"],
+  "properties": {
+    "schema_version": {"type": "integer", "enum": [1]},
+    "game_id": {"type": "string", "pattern": "^[0-9]{6}$"},
+    "game": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["friendly_name", "is_steam_game"],
+      "properties": {
+        "friendly_name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "release_date": {"type": "string", "format": "date"},
+        "is_steam_game": {"type": "boolean"},
+        "steam": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["appid"],
+          "properties": {
+            "appid": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+            "store_url": {"type": "string"}
+          }
+        },
+        "developers": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "publishers": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "genres": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "categories": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "platforms": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "game_modes": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "short_description": {"type": "string"},
+        "description": {"type": "string"},
+        "age_rating": {"type": "string"},
+        "official_website": {"type": "string"},
+        "system_requirements": {"type": "object"}
+      }
+    },
+    "metadata_sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provider", "url", "retrieved_at"],
+        "properties": {
+          "provider": {"type": "string", "minLength": 1},
+          "url": {"type": "string", "minLength": 1},
+          "retrieved_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+    "metadata_art": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assets"],
+      "properties": {
+        "assets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "poster": {"$ref": "#/$defs/asset"},
+            "header": {"$ref": "#/$defs/asset"},
+            "logo": {"$ref": "#/$defs/asset"},
+            "icon": {"$ref": "#/$defs/asset"},
+            "description": {"$ref": "#/$defs/asset"},
+            "screenshots": {"type": "array", "items": {"$ref": "#/$defs/asset"}}
+          }
+        }
+      }
+    },
+    "installation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required_artifacts", "artifacts"],
+      "properties": {
+        "required_artifacts": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "artifacts": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/artifact"}}
+      }
+    },
+    "execution_policy": {"type": "object"}
+  },
+  "$defs": {
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "mime_type", "size_bytes", "sha256"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^metadata_art/[A-Za-z0-9._/-]+$"},
+        "mime_type": {"type": "string", "pattern": "^(image/[A-Za-z0-9.+-]+|text/markdown)$"},
+        "size_bytes": {"type": "integer", "minimum": 0},
+        "sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"}
+      }
+    },
+    "destination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root", "path"],
+      "properties": {
+        "root": {"type": "string", "enum": ["game"]},
+        "path": {"type": "string", "minLength": 1}
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "minLength": 1
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "source", "destination"],
+      "properties": {
+        "method": {"type": "string", "enum": ["extract"]},
+        "source": {"type": "string", "minLength": 1},
+        "destination": {"$ref": "#/$defs/destination"}
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "file", "kind", "required_for_game_install", "archive", "download", "install"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"},
+        "file": {"type": "string", "minLength": 1},
+        "kind": {"type": "string", "enum": ["base_package", "addon", "patch"]},
+        "required_for_game_install": {"type": "boolean"},
+        "archive": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["format", "size_bytes", "sha256"],
+          "properties": {
+            "format": {"type": "string", "enum": ["tar.gz"]},
+            "size_bytes": {"type": "integer", "minimum": 1},
+            "sha256": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+            "max_size_bytes": {"type": "integer", "minimum": 1}
+          }
+        },
+        "download": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["priority", "depends_on"],
+          "properties": {
+            "priority": {"type": "integer", "minimum": 0, "maximum": 1000},
+            "depends_on": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "install": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "depends_on", "write_manifest"],
+          "properties": {
+            "method": {"type": "string", "enum": ["extract", "steps"]},
+            "destination": {"$ref": "#/$defs/destination"},
+            "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+            "depends_on": {"type": "object"},
+            "write_manifest": {"type": "string", "minLength": 1},
+            "overwrite": {"type": "boolean"}
+          }
+        }
+      }
+    }
+  }
+}
