@@ -428,6 +428,13 @@ impl SapieApp {
     }
 
     fn inspect_selected_executable(&mut self) {
+        if self.preview_mode {
+            self.notice = Some(
+                "Executable inspection is disabled for placeholder files in the fixture preview."
+                    .to_owned(),
+            );
+            return;
+        }
         let path = self.add_path.text.trim().to_owned();
         if path.is_empty() {
             self.error = Some("Choose a game executable before inspecting it.".into());
@@ -3144,6 +3151,12 @@ fn settings_view(s: &SapieApp) -> El {
                 body_muted("Choose which release channel to check."),
                 update_channel,
                 action_button("settings-check-updates", "Check for updates", true, |s, _| {
+                    if s.preview_mode {
+                        s.notice = Some(
+                            "Update checks are disabled in the isolated UI preview.".to_owned(),
+                        );
+                        return;
+                    }
                     let channel = s.update_channel.clone();
                     s.begin_work("Checking update manifest", move || {
                         let version = service::check_updates(&channel)?;
@@ -3819,7 +3832,7 @@ mod tests {
         for layout in [LibraryLayout::Grid, LibraryLayout::List] {
             let mut state = test_state();
             state.page = Page::Library;
-            state.preview_mode = true;
+            state.preview_mode = false;
             state.library_layout = layout;
             let mut record = GameRecord::new("/preview/quake.exe");
             record.appid = Some(220);
@@ -3842,7 +3855,7 @@ mod tests {
     fn settings_exposes_global_metadata_recache_when_games_have_app_ids() {
         let mut state = test_state();
         state.page = Page::Settings;
-        state.preview_mode = true;
+        state.preview_mode = false;
         let mut record = GameRecord::new("/preview/quake.exe");
         record.appid = Some(220);
         state.state.games.insert(record.exe_path.clone(), record);
@@ -3854,6 +3867,63 @@ mod tests {
         );
         runtime.frame(0.0);
         assert!(runtime.find("settings-recache-metadata").is_some());
+    }
+
+    #[test]
+    fn preview_scenes_hide_real_profile_metadata_recache_actions() {
+        let mut library = test_state();
+        library.page = Page::Library;
+        library.preview_mode = true;
+        let mut record = GameRecord::new("/preview/quake.exe");
+        record.appid = Some(220);
+        library.state.games.insert(record.exe_path.clone(), record.clone());
+        library.metadata_menu_open = Some(record.exe_path.clone());
+        let key = stable_key(&record.exe_path);
+        let mut runtime = Runtime::new(
+            library,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find(&format!("library-game-menu-{key}")).is_some());
+        assert!(runtime.find(&format!("library-game-recache-{key}")).is_none());
+
+        let mut settings = test_state();
+        settings.page = Page::Settings;
+        settings.preview_mode = true;
+        settings.state.games.insert(record.exe_path.clone(), record);
+        let mut runtime = Runtime::new(
+            settings,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("settings-recache-metadata").is_none());
+    }
+
+    #[test]
+    fn preview_profile_actions_never_sign_in_add_games_or_persist_covers() {
+        let mut state = test_state();
+        state.preview_mode = true;
+        state.sign_in();
+        assert!(!state.busy);
+        assert!(state.notice.as_deref().unwrap().contains("disabled"));
+
+        state.add_selected_game();
+        assert!(!state.busy);
+        assert!(state.state.games.is_empty());
+
+        let path = "/tmp/sapie-preview/fixture.exe".to_owned();
+        state.state.games.insert(path.clone(), GameRecord::new(&path));
+        state.set_game_cover(path.clone(), Some("/tmp/cover.webp".to_owned()));
+        assert_eq!(
+            state.state.games[&path].cover_path.as_deref(),
+            Some("/tmp/cover.webp")
+        );
+        assert!(!state.busy);
+        assert!(state.notice.as_deref().unwrap().contains("memory only"));
     }
 
     #[test]
