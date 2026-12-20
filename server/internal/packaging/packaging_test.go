@@ -151,6 +151,26 @@ func TestImportRejectsTraversalSymlinksAndInstallerFormats(t *testing.T) {
 	if err:=importSource(filepath.Join(temp,"setup.exe"),filepath.Join(temp,"exe-out"));err==nil||!strings.Contains(err.Error(),"extract it"){t.Fatalf("installer message = %v",err)}
 }
 
+func TestManifestOutputPathsRejectFileDirectoryCollisions(t *testing.T) {
+	cases := []struct {
+		left  string
+		right string
+	}{
+		{left: "data", right: "data/config.ini"},
+		{left: "DATA", right: "data/config.ini"},
+		{left: "data/config.ini", right: "data"},
+		{left: "data/config.ini", right: "data/config.ini"},
+	}
+	for _, testCase := range cases {
+		if !pathsConflict(testCase.left, testCase.right) {
+			t.Errorf("pathsConflict(%q, %q) = false, want true", testCase.left, testCase.right)
+		}
+	}
+	if pathsConflict("data/maps", "data/config.ini") {
+		t.Fatal("sibling file paths unexpectedly conflict")
+	}
+}
+
 func TestDownloadDependencyValidation(t *testing.T) {
 	if _,err:=parseDownloadRequirements([]string{"artifact:base-001:installed"});err==nil {
 		t.Fatal("install status was accepted as a download prerequisite")
