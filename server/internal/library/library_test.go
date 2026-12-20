@@ -263,6 +263,62 @@ func TestRejectsInvalidDownloadDependencyMetadata(t *testing.T) {
 	}
 }
 
+func TestRejectsInvalidGameRootDescriptionAndExecutionPolicy(t *testing.T) {
+	cases := []struct {
+		name string
+		mutate func(map[string]any)
+	}{
+		{
+			name: "invalid game root",
+			mutate: func(metadata map[string]any) {
+				installation := metadata["installation"].(map[string]any)
+				installation["game_root"] = "./game"
+			},
+		},
+		{
+			name: "disabled execution policy",
+			mutate: func(metadata map[string]any) {
+				policy := metadata["execution_policy"].(map[string]any)
+				policy["reject_dependency_cycles"] = false
+			},
+		},
+		{
+			name: "missing execution policy flag",
+			mutate: func(metadata map[string]any) {
+				policy := metadata["execution_policy"].(map[string]any)
+				delete(policy, "download_dependencies_gate_download_only")
+			},
+		},
+		{
+			name: "description path without asset",
+			mutate: func(metadata map[string]any) {
+				game := metadata["game"].(map[string]any)
+				game["description_path"] = "metadata_art/missing.md"
+			},
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			root := t.TempDir()
+			validFixture(t, root)
+			metadataPath := filepath.Join(root, "123456/metadata.json")
+			data, err := os.ReadFile(metadataPath)
+			if err != nil { t.Fatal(err) }
+			var metadata map[string]any
+			if err := json.Unmarshal(data, &metadata); err != nil { t.Fatal(err) }
+			testCase.mutate(metadata)
+			writeFixture(t, root, "123456/metadata.json", mustJSON(t, metadata))
+
+			handler, err := Handler(root)
+			if err != nil { t.Fatal(err) }
+			response := callLibrary(handler, http.MethodGet, "/api/v1/library/123456/metadata.json")
+			if response.Code != http.StatusServiceUnavailable {
+				t.Fatalf("invalid metadata returned %d, want 503: %s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
 func TestRejectsManifestSizeMismatchAndSymlinks(t *testing.T) {
 	root := t.TempDir()
 	validFixture(t, root)
