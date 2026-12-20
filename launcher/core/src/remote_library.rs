@@ -1862,11 +1862,14 @@ fn verify_required_artifact_downloads(
     state: &PersistedRemoteState,
 ) -> Result<()> {
     for artifact_id in &metadata.installation.required_artifacts {
-        let is_verified = state
+        let record = state
             .games
             .get(&metadata.game_id)
-            .and_then(|game| game.artifacts.get(artifact_id))
-            .is_some_and(|record| record.download == DownloadState::Verified);
+            .and_then(|game| game.artifacts.get(artifact_id));
+        if record.is_some_and(|record| record.install == InstallState::Installed) {
+            continue;
+        }
+        let is_verified = record.is_some_and(|record| record.download == DownloadState::Verified);
         let archive = metadata
             .installation
             .artifacts
@@ -1910,7 +1913,6 @@ pub fn install_game(
     let metadata = fetch_game_metadata(server, game_id, data_dir)?;
     validate_metadata(&metadata, game_id)?;
     let mut state = load_state(data_dir)?;
-    verify_required_artifact_downloads(&metadata, data_dir, &state)?;
     fs::create_dir_all(install_root)
         .map_err(|error| io_error("Could not create game installation directory", error))?;
     let install_root = install_root
@@ -1932,6 +1934,7 @@ pub fn install_game(
     }
     game_state.install_root = Some(install_root_text);
     save_state(data_dir, &state)?;
+    verify_required_artifact_downloads(&metadata, data_dir, &state)?;
     let mut pending = pending_required_artifact_ids(&metadata, &state);
     while !pending.is_empty() {
         let state_now = load_state(data_dir)?;
