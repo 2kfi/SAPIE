@@ -307,6 +307,14 @@ pub struct ReceiptFile {
     pub sha256: String,
 }
 
+#[derive(Clone, Debug)]
+struct InstallPlan {
+    manifest: ArtifactFileManifest,
+    archive_path: PathBuf,
+    size_bytes: u64,
+    sha256: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ArtifactProgress {
     pub artifact_id: String,
@@ -1951,14 +1959,12 @@ pub fn install_optional_artifact(
     })
 }
 
-fn install_artifact(
+fn load_install_plan(
     server: &str,
     metadata: &GameMetadata,
     artifact: &Artifact,
-    install_root: &Path,
     data_dir: &Path,
-    state: &mut PersistedRemoteState,
-) -> Result<()> {
+) -> Result<InstallPlan> {
     let game_id = &metadata.game_id;
     if artifact.archive.format != "tar.gz" {
         return Err(invalid(format!(
@@ -1966,12 +1972,6 @@ fn install_artifact(
             artifact.id
         )));
     }
-    if artifact_state_mut(state, game_id, &artifact.id).install == InstallState::Installed {
-        return Ok(());
-    }
-    artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Ready;
-    save_state(data_dir, state)?;
-
     let manifest_path = format!("{game_id}/{}", artifact.install.write_manifest);
     let manifest_cache = remote_root(data_dir)
         .join("manifests")
@@ -1993,20 +1993,51 @@ fn install_artifact(
             ))
         })?;
     validate_file_manifest(&manifest, artifact)?;
-    let archive = downloads_dir(data_dir, game_id).join(&artifact.file);
-    let (size, hash) = hash_file(&archive)?;
-    if size != artifact.archive.size_bytes || !hash.eq_ignore_ascii_case(&artifact.archive.sha256) {
+    let archive_path = downloads_dir(data_dir, game_id).join(&artifact.file);
+    let (size_bytes, sha256) = hash_file(&archive_path)?;
+    if size_bytes != artifact.archive.size_bytes
+        || !sha256.eq_ignore_ascii_case(&artifact.archive.sha256)
+    {
         return Err(invalid(format!(
             "Artifact {} changed after download verification.",
             artifact.id
         )));
     }
+    Ok(InstallPlan {
+        manifest,
+        archive_path,
+        size_bytes,
+        sha256,
+    })
+}
 
+fn install_artifact(
+    server: &str,
+    metadata: &GameMetadata,
+    artifact: &Artifact,
+    install_root: &Path,
+    data_dir: &Path,
+    state: &mut PersistedRemoteState,
+) -> Result<()> {
+    let game_id = &metadata.game_id;
+    if artifact_state_mut(state, game_id, &artifact.id).install == InstallState::Installed {
+        return Ok(());
+    }
+    artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Ready;
+    save_state(data_dir, state)?;
+
+    let plan = load_install_plan(server, metadata, artifact, data_dir)?;
     artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Installing;
     artifact_state_mut(state, game_id, &artifact.id).download = DownloadState::Verified;
     save_state(data_dir, state)?;
 
-    let staged = match extract_archive(&archive, &manifest, artifact, install_root, data_dir) {
+    let staged = match extract_archive(
+        &plan.archive_path,
+        &plan.manifest,
+        artifact,
+        install_root,
+        data_dir,
+    ) {
         Ok(staged) => staged,
         Err(error) => {
             artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
@@ -2014,10 +2045,30 @@ fn install_artifact(
             return Err(error);
         }
     };
-
-    match commit_staged_files(
+    finalize_install_artifact(
+        &plan,
         &staged,
-        &manifest,
+        metadata,
+        artifact,
+        install_root,
+        data_dir,
+        state,
+    )
+}
+
+fn finalize_install_artifact(
+    plan: &InstallPlan,
+    staged: &Path,
+    metadata: &GameMetadata,
+    artifact: &Artifact,
+    install_root: &Path,
+    data_dir: &Path,
+    state: &mut PersistedRemoteState,
+) -> Result<()> {
+    let game_id = &metadata.game_id;
+    match commit_staged_files(
+        staged,
+        &plan.manifest,
         artifact,
         game_id,
         data_dir,
@@ -2050,8 +2101,8 @@ fn install_artifact(
             let record = artifact_state_mut(state, game_id, &artifact.id);
             record.download = DownloadState::Verified;
             record.install = InstallState::Installed;
-            record.verified_size_bytes = Some(size);
-            record.verified_sha256 = Some(hash);
+            record.verified_size_bytes = Some(plan.size_bytes);
+            record.verified_sha256 = Some(plan.sha256.clone());
             if let Err(error) = save_state(data_dir, state) {
                 // Startup recovery observes the committed journal and receipt, then
                 // repairs the durable state without rolling back installed files.
@@ -2060,13 +2111,13 @@ fn install_artifact(
             fs::remove_file(&journal_path)
                 .map_err(|error| io_error("Could not finalize installation journal", error))?;
             if receipt.retained_backup_dir.is_none() {
-                let _ = fs::remove_dir_all(&staged);
+                let _ = fs::remove_dir_all(staged);
             }
             Ok(())
         }
         Err(error) => {
             let rollback_error = recover_install_journals(data_dir, state).err();
-            let _ = fs::remove_dir_all(&staged);
+            let _ = fs::remove_dir_all(staged);
             artifact_state_mut(state, game_id, &artifact.id).install = InstallState::Failed;
             let _ = save_state(data_dir, state);
             if let Some(rollback_error) = rollback_error {
@@ -2079,6 +2130,69 @@ fn install_artifact(
             }
         }
     }
+}
+
+fn output_paths_conflict(left: &str, right: &str) -> bool {
+    let left = left.to_ascii_lowercase();
+    let right = right.to_ascii_lowercase();
+    left == right || left.starts_with(&format!("{right}/")) || right.starts_with(&format!("{left}/"))
+}
+
+fn select_parallel_install_batch(plans: &[InstallPlan], maximum: usize) -> Vec<usize> {
+    let mut selected = Vec::new();
+    let mut output_paths: Vec<String> = Vec::new();
+    for (index, plan) in plans.iter().enumerate() {
+        if selected.len() >= maximum {
+            break;
+        }
+        let candidate_paths = plan
+            .manifest
+            .files
+            .iter()
+            .map(|file| file.path.as_str())
+            .collect::<Vec<_>>();
+        let conflicts = candidate_paths.iter().any(|candidate| {
+            output_paths
+                .iter()
+                .any(|existing| output_paths_conflict(candidate, existing))
+        });
+        if conflicts {
+            continue;
+        }
+        selected.push(index);
+        output_paths.extend(candidate_paths.into_iter().map(str::to_owned));
+    }
+    selected
+}
+
+fn extract_install_batch(
+    plans: &[(Artifact, InstallPlan)],
+    metadata: &GameMetadata,
+    install_root: &Path,
+    data_dir: &Path,
+) -> Vec<(String, InstallPlan, std::result::Result<PathBuf, String>)> {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::scope(|scope| {
+        for (artifact, plan) in plans.iter().cloned() {
+            let sender = sender.clone();
+            let install_root = install_root.to_path_buf();
+            let data_dir = data_dir.to_path_buf();
+            let game_id = metadata.game_id.clone();
+            scope.spawn(move || {
+                let result = extract_archive(
+                    &plan.archive_path,
+                    &plan.manifest,
+                    &artifact,
+                    &install_root,
+                    &data_dir,
+                )
+                .map_err(|error| error.to_string());
+                let _ = sender.send((artifact.id, plan, result));
+            });
+        }
+        drop(sender);
+        receiver.into_iter().collect()
+    })
 }
 
 fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) -> Result<()> {
