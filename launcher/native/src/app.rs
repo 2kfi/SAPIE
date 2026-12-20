@@ -3282,9 +3282,14 @@ mod tests {
             notice: None,
             log_cache: String::new(),
             worker: Latest::default(),
+            metadata_worker: Latest::default(),
+            metadata_refreshing: false,
+            metadata_refresh_pending: false,
             image_cache: None,
             brand_mark: None,
             cover_images: HashMap::new(),
+            hero_images: HashMap::new(),
+            metadata: HashMap::new(),
         }
     }
 
