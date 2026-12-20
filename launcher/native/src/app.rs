@@ -689,6 +689,7 @@ pub fn spec() -> AppSpec<SapieApp> {
             ("library-empty", scene_library_empty),
             ("library", scene_library),
             ("game-details", scene_game_details),
+            ("game-details-far-cry-6", scene_game_details_far_cry_6),
             ("game-details-bread-fred", scene_game_details_bread_fred),
             ("add-game", scene_add_game),
             ("friends", scene_friends),
@@ -815,6 +816,11 @@ fn scene_library(s: &mut SapieApp) {
 }
 
 fn scene_game_details(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 42680);
+}
+
+fn scene_game_details_far_cry_6(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::Game, true);
     select_preview_game(s, 2_369_390);
 }
@@ -3548,6 +3554,62 @@ mod tests {
     }
 
     #[test]
+    fn preview_social_actions_update_the_visible_server_shaped_state_locally() {
+        let mut state = test_state();
+        state.preview_mode = true;
+        state.page = Page::Friends;
+        state.social = preview_social_page(Page::Friends, &state.preview_social);
+        state.social_page = Some(Page::Friends);
+
+        state.run_social_action(
+            Page::Friends,
+            "POST",
+            "/friends/requests".into(),
+            Some(json!({"username":"Taylor"})),
+            "Friend request sent.",
+        );
+        assert_eq!(
+            state.social.as_ref().unwrap()["friends"].as_array().unwrap().len(),
+            2
+        );
+        assert_eq!(
+            state.preview_social["outgoing"].as_array().unwrap().len(),
+            1
+        );
+        assert!(state.notice.as_deref().unwrap().contains("locally"));
+
+        state.run_social_action(
+            Page::Requests,
+            "POST",
+            "/friends/requests/preview-request-sami/accept".into(),
+            None,
+            "Friend request accepted.",
+        );
+        assert_eq!(
+            state.preview_social["friends"].as_array().unwrap().len(),
+            3
+        );
+        assert!(state.preview_social["incoming"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn preview_play_action_records_activity_without_launching_placeholder_files() {
+        let mut state = test_state();
+        state.preview_mode = true;
+        let path = "/tmp/preview/modern-warfare-3.exe".to_owned();
+        let mut record = GameRecord::new(&path);
+        record.appid = Some(42680);
+        record.last_played = None;
+        state.state.games.insert(path.clone(), record);
+
+        state.game_action(path.clone(), GameCommand::Play, "Launching", Page::Game);
+
+        assert!(state.state.games[&path].last_played.is_some());
+        assert!(state.notice.as_deref().unwrap().contains("never executed"));
+        assert!(!state.busy);
+    }
+
+    #[test]
     fn display_game_name_prefers_cached_provider_title_and_keeps_executable_fallback() {
         let mut state = test_state();
         let path = "/games/quake/quake.exe";
@@ -3741,6 +3803,7 @@ mod tests {
             ("library-empty", scene_library_empty, Page::Library),
             ("library", scene_library, Page::Library),
             ("game-details", scene_game_details, Page::Game),
+            ("game-details-far-cry-6", scene_game_details_far_cry_6, Page::Game),
             ("game-details-bread-fred", scene_game_details_bread_fred, Page::Game),
             ("add-game", scene_add_game, Page::AddGame),
             ("friends", scene_friends, Page::Friends),
