@@ -2262,7 +2262,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
             .child(library_overflow_menu(
                 s,
                 &path,
-                record.appid.is_some_and(|id| id > 0),
+                !record.is_remote() && record.appid.is_some_and(|id| id > 0),
             ));
         let tile = col()
             .key(format!("library-tile-{}", stable_key(&path)))
@@ -2295,7 +2295,7 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
     let mut list = col().key("library-list").w_full().gap(6.0);
     for record in games {
         let path = record.exe_path.clone();
-        let installed = record.library.as_deref().is_some_and(|value| Path::new(value).is_file());
+        let installed = record.is_installed();
         let status = if installed { "Installed" } else if record.configured { "Needs repair" } else { "Not installed" };
         let item = row()
             .key(format!("library-list-{}", stable_key(&path)))
@@ -2460,10 +2460,7 @@ fn game_view(s: &SapieApp) -> El {
     };
     let path = record.exe_path.clone();
     let exists = Path::new(&path).is_file();
-    let installed = record
-        .library
-        .as_deref()
-        .is_some_and(|value| Path::new(value).is_file());
+    let installed = record.is_installed();
     let backup_exists = record
         .original_library
         .as_deref()
@@ -2490,6 +2487,8 @@ fn game_view(s: &SapieApp) -> El {
                     "Ready to play"
                 } else if !exists {
                     "Game executable missing"
+                } else if record.is_remote() {
+                    "Remote game files are missing"
                 } else if record.configured && !installed {
                     "SAPIE library needs repair"
                 } else {
