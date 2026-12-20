@@ -1552,7 +1552,7 @@ pub fn download_required_artifacts(
     }
     let metadata = fetch_game_metadata(server, game_id, data_dir)?;
     validate_metadata(&metadata, game_id)?;
-    let mut state = load_state(data_dir)?;
+    let state = load_state(data_dir)?;
     for artifact_id in &metadata.installation.required_artifacts {
         let downloaded = state.games.get(game_id)
             .and_then(|game| game.artifacts.get(artifact_id))
