@@ -1293,9 +1293,13 @@ fn download_artifacts(
                 let events = sender.clone();
                 let data_dir = data_dir.to_path_buf();
                 let server = server.to_owned();
-                    scope.spawn(move || {
-                    let result = download_one(&server, &game_id, &artifact, &data_dir, &events)
-                        .map_err(|error| error.to_string());
+                let game_id = metadata.game_id.clone();
+                scope.spawn(move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        download_one(&server, &game_id, &artifact, &data_dir, &events)
+                    }))
+                    .map_err(|_| "Artifact download worker panicked.".to_owned())
+                    .and_then(|result| result.map_err(|error| error.to_string()));
                     let _ = events.send(DownloadEvent::Finished {
                         artifact_id: artifact.id,
                         result,
