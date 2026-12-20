@@ -30,9 +30,14 @@ pub fn fetch_remote_game_metadata(game_id: &str) -> Result<Value, String> {
     let artwork = remote_library::cache_game_artwork(server, &metadata, &data_dir).map_err(|error| error.to_string())?;
     let mut value = serde_json::to_value(metadata).map_err(|error| error.to_string())?;
     value["cached_artwork"] = serde_json::to_value(artwork.into_iter().map(|(name, path)| (name, path.display().to_string())).collect::<HashMap<_, _>>()).map_err(|error| error.to_string())?;
-    let install_root = data_dir.join("remote-games").join(game_id);
-    value["remote_install_root"] = json!(install_root.to_string_lossy().into_owned());
-    value["is_installed"] = json!(install_root.is_dir());
+    let install_root = remote_library::saved_install_root(game_id, &data_dir)
+        .map_err(|error| error.to_string())?;
+    value["remote_install_root"] = json!(
+        install_root.as_ref().map(|path| path.to_string_lossy().into_owned())
+    );
+    let is_installed = remote_library::is_game_installed(&metadata, &data_dir)
+        .map_err(|error| error.to_string())?;
+    value["is_installed"] = json!(is_installed);
     Ok(value)
 }
 
@@ -56,12 +61,26 @@ pub fn download_remote_artifact(game_id: &str, artifact_id: &str) -> Result<Valu
     serde_json::to_value(progress).map_err(|error| error.to_string())
 }
 
-pub fn install_remote_game(game_id: &str) -> Result<Value, String> {
+pub fn install_remote_game(game_id: &str, selected_root: &str) -> Result<Value, String> {
+    if game_id.len() != 6 || !game_id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("Remote game ID must be exactly six decimal digits.".to_owned());
+    }
+    let selected_root = Path::new(selected_root);
+    if !selected_root.is_absolute() {
+        return Err("Choose an absolute game installation directory.".to_owned());
+    }
+    let root_info = fs::symlink_metadata(selected_root)
+        .map_err(|error| format!("Could not inspect the selected installation directory: {error}"))?;
+    if root_info.file_type().is_symlink() || !root_info.is_dir() {
+        return Err("Choose a regular directory for the game installation.".to_owned());
+    }
+    let install_root = selected_root
+        .canonicalize()
+        .map_err(|error| format!("Could not resolve the selected installation directory: {error}"))?;
     let platform = SystemPlatform;
     let current = state::load(&platform).map_err(|error| error.to_string())?;
     let server = current.server.as_deref().ok_or_else(|| "Sign in to your SAPIE server before installing a remote game.".to_owned())?;
     let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
-    let install_root = data_dir.join("remote-games").join(game_id);
     let result = remote_library::install_game(server, game_id, &install_root, &data_dir).map_err(|error| error.to_string())?;
     serde_json::to_value(result).map_err(|error| error.to_string())
 }
@@ -76,22 +95,13 @@ pub fn register_remote_game(game_id: &str, executable: &str) -> Result<LauncherS
         "Sign in to your SAPIE server before registering a remote game.".to_owned()
     })?;
     let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
-    let install_root_path = data_dir.join("remote-games").join(game_id);
-    let install_root_metadata = fs::symlink_metadata(&install_root_path)
-        .map_err(|error| format!("Remote game is not installed: {error}"))?;
-    if install_root_metadata.file_type().is_symlink() || !install_root_metadata.is_dir() {
-        return Err("The remote game installation root is not a regular directory.".to_owned());
-    }
-    let canonical_data_dir = data_dir.canonicalize().map_err(|error| error.to_string())?;
-    let install_root = install_root_path.canonicalize()
-        .map_err(|error| format!("Could not resolve the remote game root: {error}"))?;
-    if !install_root.starts_with(&canonical_data_dir) {
-        return Err("Remote game root resolves outside SAPIE's managed data directory.".to_owned());
-    }
+    let install_root = remote_library::saved_install_root(game_id, &data_dir)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Remote game is not installed.".to_owned())?;
     let executable = Path::new(executable).canonicalize()
         .map_err(|error| format!("Could not resolve the selected game executable: {error}"))?;
     if !executable.is_file() || !executable.starts_with(&install_root) {
-        return Err("Choose an executable file inside this game's managed installation directory.".to_owned());
+        return Err("Choose an executable file inside this game's selected installation directory.".to_owned());
     }
 
     let metadata = remote_library::fetch_game_metadata(server, game_id, &data_dir)
@@ -118,7 +128,9 @@ pub fn install_remote_artifact(game_id: &str, artifact_id: &str) -> Result<Value
     let current = state::load(&platform).map_err(|error| error.to_string())?;
     let server = current.server.as_deref().ok_or_else(|| "Sign in to your SAPIE server before installing a package.".to_owned())?;
     let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
-    let install_root = data_dir.join("remote-games").join(game_id);
+    let install_root = remote_library::saved_install_root(game_id, &data_dir)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Install the required game packages before installing an optional package.".to_owned())?;
     let result = remote_library::install_optional_artifact(server, game_id, artifact_id, &install_root, &data_dir).map_err(|error| error.to_string())?;
     serde_json::to_value(result).map_err(|error| error.to_string())
 }
