@@ -1492,6 +1492,43 @@ revision in `launcher/native/Cargo.toml`. Do not reintroduce egui/eframe as a se
   mockups.
 
 
+
+#### 13.4.9 Desktop library visual-direction refinement
+
+This amendment changes the Rune launcher presentation, not the framework, identity or core boundary.
+The user requested a PC game-library experience informed by their Playnite screenshots. Use those
+screenshots as an interaction reference for cover browsing and selected-game details, not as
+permission to copy Playnite branding or assets.
+
+- **Library-first landing:** the authenticated home page is the user's game collection. Artwork and
+  selection dominate the view; account, activity, social, settings and logs remain available but
+  secondary.
+- **Collection controls:** use All, Recently Played, Favorites and Installed filters; search; sort
+  by name or saved last-played time; and a Grid/List switch. Counts and statuses must derive from
+  saved records. Do not add downloads, storefront, import-all-disks or unsupported features.
+- **Cover grid:** default to 2:3 portrait covers, about five columns at a 1280 px window and six on
+  wider desktops, scaling down to three near the minimum width. Tiles show artwork, executable-derived
+  title, install status and favorite state. Selecting a tile opens the game's detail page.
+- **Inline selection:** selecting a cover keeps the collection visible and opens a compact
+  right-side game inspector. Show the selected poster, title, executable path, real install/launch
+  state, App ID, last-launched state and Play only when the executable and configured SAPIE library
+  are present. Include Favorite and a link to full Game details. Closing the inspector returns the
+  grid/list to full width.
+- **Full game page:** lead with a larger poster and title, then show install facts, detected
+  interfaces, launch options, repair/restore and removal controls below.
+- **Local artwork:** allow a user-selected PNG/JPEG/WebP/BMP/GIF cover up to 32 MiB. Persist only the
+  canonical path in the GameRecord cover_path field; never copy, move or edit the user file. A missing custom
+  cover falls back to the exact AppID/SHA-256 monogram recipe. No App ID means no generated monogram.
+- **Data integrity:** use only executable-derived names, persisted favorites/last-played/install
+  state and actual server responses. Do not fabricate genre, rating, playtime, descriptions, players,
+  artwork or activity. Cover metadata must not participate in game install/repair/restore transactions.
+- **Identity:** keep G1-approved candidate A (Nested), Manrope 700, IBM Plex Mono, the canonical
+  design/tokens.css palette, AGENTS-BRANDING.md and design/identity.md. No Playnite colors,
+  logo or other identity assets are copied.
+- **Verification:** keep Rune headless UI tests at narrow and desktop viewport widths, test the grid
+  column breakpoints and local-cover persistence/validation, and continue the Windows/Linux native
+  CI matrix and real Rune PNG capture. No screenshot may contain fabricated production data.
+
 ### 13.5 What to add in 0.5
 
 #### 13.5.1 Must ship
@@ -1499,7 +1536,8 @@ revision in `launcher/native/Cargo.toml`. Do not reintroduce egui/eframe as a se
 - The identity system in 13.2 and the UI direction in 13.3.
 - Two platform builds on the shared Rust core and Rune UI in 13.4. No webview runtime on either OS.
 - Full friend management in both launchers, not only the web UI.
-- Library: covers, monograms, favorites, recent, playtime, search, filters, sort.
+- Library: user covers, deterministic monograms, favorites, recent, search, filters and sort.
+  Playtime is only shown if real launch-duration tracking is implemented.
 - Game page with achievements, repair, restore and per-game settings.
 - Add game flow with detection, review, install, rollback and editable appid.
 - Settings, logs, About, diagnostics and sign out.

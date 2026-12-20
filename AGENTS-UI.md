@@ -482,3 +482,48 @@ Missing game artwork uses the deterministic monogram treatment described in
 `design/identity.md`. Rune semantic roles and keyboard focus, native DPI scaling, window resizing, clear busy/error/offline
 states and reduced-motion behavior are required for every new surface. Use Rune's `--snap` mode to
 capture real UI scenes as PNGs in CI; do not replace a running UI with mockups.
+
+
+## 19. Native desktop library direction
+
+The latest desktop direction is a **game-library-first Rune launcher**, using the user's Playnite
+screenshots as interaction references only. Use the cover-grid browsing, compact filters, view
+switching, selected-game hero and detail hierarchy as inspiration. Do not copy Playnite's logo,
+wordmark, colours, icons, product copy or exact screen composition. SAPIE's identity remains
+governed by \`design/identity.md\` and \`AGENTS-BRANDING.md\`.
+
+### Library landing page
+
+- The library is the first authenticated destination and the main visual focus, not an account
+  dashboard.
+- Default to a responsive 2:3 cover grid. Aim for five columns around a 1280 px window and six at
+  wider desktop sizes; reduce to three at the minimum supported width.
+- Keep the top of the page compact: collection title and count, search and Add Game; a second
+  control row contains All, Recently Played, Favorites and Installed filters, sorting and Grid/List.
+- Cover tiles show artwork first, then the actual executable-derived game name, install state and
+  favorite state. Selecting a tile keeps the collection in view and opens a compact inspector to
+  its right.
+- The inspector shows the selected cover, title, executable path, install/launch state, App ID and
+  last-launched state. Play appears only when the executable and configured SAPIE library are present.
+  Favorite and Game details remain secondary actions.
+- Closing the inspector returns the grid to full width. List mode uses the same selection and
+  inspector behavior while keeping artwork and real facts in denser rows.
+- Game details opens a separate full page with the large 2:3 poster, title, installation facts,
+  detected interfaces, launch options, repair, restore and other management actions.
+
+### Artwork and metadata
+
+- A user may choose a local PNG, JPEG, WebP, BMP or GIF cover image from the native file picker.
+  Persist only its canonical local path in the game record; do not move or modify the user's file.
+- Limit the selected image file to 32 MiB. If the file is removed, unavailable or unsupported, fall
+  back to the exact deterministic AppID monogram when a real App ID exists.
+- If no cover and no App ID exist, show a neutral missing-art surface and an explicit prompt. Never
+  derive a pseudo-AppID from the executable name.
+- No remote cover scraper, game catalog, generated artwork, assumed genres, descriptions, ratings,
+  playtime or player counts. Surface only locally saved values and server data SAPIE actually has.
+- Keep the user's cover path separate from SAPIE's DLL backup/restore paths. Changing artwork must
+  never touch a game installation.
+
+The target is a recognizable PC game library: artwork and game selection dominate; social, settings,
+activity and diagnostics remain available but visually secondary. It must still feel like SAPIE,
+not a Playnite reskin or a generic work dashboard.

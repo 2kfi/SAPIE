@@ -272,10 +272,10 @@ is in `plan.md` section 12. This section is the summary, not the source of truth
 The live 0.5 plan is `plan.md` section 13: M22 to M30, four gates G1 to G4, the full change
 inventory and the release definition. This section is the summary, not the source of truth.
 
-0.5 gives SAPIE an identity and two platform builds. The 0.5 Qt frontend decision is superseded by the Rust-native GUI amendment in plan section 13.4.8.
+0.5 gives SAPIE an identity and two platform builds. The active Rust/Rune launcher is amended by plan sections 13.4.8 and 13.4.9.
 
 - **Identity.** Name, mark, palette, type, voice and motion in `design/identity.md`. Quiet violet
-  accent `#C5A4FF`, dark neutrals from `AGENTS-UI.md`, Manrope for UI, IBM Plex Mono for machine
+  accent `#B18AF0`, dark neutrals from `AGENTS-UI.md`, Manrope for UI, IBM Plex Mono for machine
   values. No glass, no ember brand accent, no fake art. The ember is retired as identity and may
   survive only as a warning status.
 - **Two platform builds, one core.** `launcher/native` is a Rust/Rune desktop app and
@@ -318,3 +318,12 @@ green for docs, CI and UI polish; yellow for transports and UI behavior; red for
 auth, tokens and stats. Red work and anything merged to `main-client` needs the user's approval of
 the current head. Reviews: `code-review-and-quality`, `ponytail-review`, `security-audit` for auth
 and proto, `accessibility` and `webapp-testing` for UI.
+
+
+## Desktop library direction
+
+The Rune desktop UI is library-first. Use the cover-grid and selected-game inspector patterns in
+`AGENTS-UI.md` section 19 and the implementation amendment in `plan.md` section 13.4.9.
+Selecting a cover keeps the user in the collection and opens the compact details pane; the full
+Game page is a separate destination. Keep the approved SAPIE identity and user-provided artwork
+rules. Do not copy Playnite branding or imply metadata SAPIE does not store.

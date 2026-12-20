@@ -47,6 +47,53 @@ pub fn sign_out() -> Result<(LauncherState, String), String> {
     Ok((current, message))
 }
 
+fn cover_extension_supported(path: &Path) -> bool {
+    path.extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|extension| {
+            matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif")
+        })
+}
+
+/// Persist a local image path for a game. Images are loaded by Rune's bounded ImageCache;
+/// this function never downloads or copies artwork into the game directory.
+pub fn set_game_cover(executable: &str, cover_path: Option<&str>) -> Result<LauncherState, String> {
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    let mut record = current
+        .games
+        .get(executable)
+        .cloned()
+        .ok_or_else(|| "This game is no longer in the library.".to_owned())?;
+
+    let normalized = cover_path
+        .map(|value| {
+            let path = Path::new(value);
+            if !path.is_file() {
+                return Err("The selected cover image no longer exists.".to_owned());
+            }
+            if !cover_extension_supported(path) {
+                return Err("Choose a PNG, JPEG, WebP, BMP or GIF image.".to_owned());
+            }
+            let size = fs::metadata(path)
+                .map_err(|error| format!("Could not read the cover image: {error}"))?
+                .len();
+            if size > 32 * 1024 * 1024 {
+                return Err("Cover images must be 32 MiB or smaller.".to_owned());
+            }
+            path.canonicalize()
+                .map(|resolved| resolved.to_string_lossy().into_owned())
+                .map_err(|error| format!("Could not resolve the cover image path: {error}"))
+        })
+        .transpose()?;
+
+    record.cover_path = normalized;
+    current.games.insert(executable.to_owned(), record);
+    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    Ok(current)
+}
+
 pub fn inspect_game(executable: &str) -> Result<Value, String> {
     let result = game::detect(executable, None).map_err(|error| error.to_string())?;
     serde_json::to_value(result).map_err(|error| error.to_string())
@@ -301,6 +348,17 @@ mod tests {
     #[test]
     fn friend_request_body_contains_only_the_username() {
         assert_eq!(request_body_username("alice"), json!({"username":"alice"}));
+    }
+
+    #[test]
+    fn cover_file_extensions_are_limited_to_common_local_image_formats() {
+        assert!(cover_extension_supported(Path::new("/covers/game.png")));
+        assert!(cover_extension_supported(Path::new("/covers/game.JPEG")));
+        assert!(cover_extension_supported(Path::new("/covers/game.webp")));
+        assert!(cover_extension_supported(Path::new("/covers/game.gif")));
+        assert!(cover_extension_supported(Path::new("/covers/game.bmp")));
+        assert!(!cover_extension_supported(Path::new("/covers/game.exe")));
+        assert!(!cover_extension_supported(Path::new("/covers/game.svg")));
     }
 
     #[test]

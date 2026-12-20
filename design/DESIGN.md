@@ -49,6 +49,33 @@ the Rust core and the server. Do not make up covers, players, statistics or acti
 verified art use the deterministic monogram treatment, not generic fake artwork. Navigation entries
 must have real destinations and every actionable control must call a working operation.
 
+## Library-first desktop composition
+
+The desktop library is the launcher's primary destination and the visual center of the product.
+Its interaction reference is the user's Playnite screenshots: dense cover-led collection browsing,
+compact collection filters and sorting, a grid/list switch, and a selected-game poster with a
+prominent Play action and details below. This is an interaction/layout reference only. Do not copy
+Playnite branding, assets, wordmark, icons, palette or exact composition.
+
+The default library grid uses 2:3 cover proportions, with five columns around a 1280 px window and
+six on wider displays, adapting down to three columns at the minimum supported window width. Tiles
+show only real data: the game name from its executable, install state and favorite state. Selecting a
+tile keeps the grid visible and opens a compact inspector on the right with the selected cover, title,
+executable path, install/launch state, App ID, last-launched state and valid Play/Favorite actions.
+Closing the inspector returns the grid to full width. A separate Game details page uses the chosen
+cover, real App ID, detected architecture/interface era, last-launched state, launch options and
+existing management actions. It does not claim genres, descriptions, ratings,
+playtime, player counts or other metadata that SAPIE does not track.
+
+A user can select a local PNG, JPEG, WebP, BMP or GIF cover (up to 32 MiB). The launcher persists
+its canonical file path without moving the image. Missing or unreadable artwork falls back to the
+exact AppID-derived monogram. No App ID and no selected cover produces a neutral missing-art state.
+Cover metadata is independent from the game DLL backup and restore transaction.
+
+Social, settings, activity, diagnostics and account surfaces remain available, but they are secondary
+to the game library. The visual direction keeps SAPIE's approved Nested identity and violet/dark
+token system; it is not a Playnite reskin.
+
 ## Native architecture
 
 - `launcher/native/src/main.rs` owns the native window and per-user single-instance lock.
