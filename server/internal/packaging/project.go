@@ -217,6 +217,9 @@ func AddArtwork(directory, kind, source string) error {
 		project.Assets[key]=Asset{Path:relative,MIMEType:mimeType,Size:size,SHA256:hash}
 	} else {
 		project.Assets[kind]=Asset{Path:relative,MIMEType:mimeType,Size:size,SHA256:hash}
+		if kind == "description" {
+			project.Game.DescriptionPath = relative
+		}
 	}
 	return saveProject(directory,project)
 }
