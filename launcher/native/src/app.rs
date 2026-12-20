@@ -3289,7 +3289,7 @@ fn about_view(s: &SapieApp) -> El {
     let version_action = about_text_action(
         "about-version",
         format!("Version {version}  ⧉"),
-        move |s, tx| {
+        move |_s, tx| {
             tx.copy_then(version_payload.clone(), |s: &mut SapieApp, result, _| {
                 s.about_feedback = Some(if result.is_ok() {
                     "Version copied.".to_owned()
@@ -3306,7 +3306,7 @@ fn about_view(s: &SapieApp) -> El {
     let system_info_action = about_text_action(
         "about-copy-system-info",
         "Copy system info  ⧉",
-        move |s, tx| {
+        move |_s, tx| {
             tx.copy_then(system_info.clone(), |s: &mut SapieApp, result, _| {
                 s.about_feedback = Some(if result.is_ok() {
                     "System information copied.".to_owned()
