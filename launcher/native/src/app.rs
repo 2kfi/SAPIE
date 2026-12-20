@@ -3965,6 +3965,10 @@ mod tests {
             cover_images: HashMap::new(),
             hero_images: HashMap::new(),
             metadata: HashMap::new(),
+            remote_catalog: None,
+            remote_metadata: None,
+            remote_selected_game: None,
+            remote_install_status: None,
             preview_social: preview::social_state(),
         }
     }
@@ -4631,6 +4635,7 @@ mod tests {
             ("home", scene_home, Page::Home),
             ("library-empty", scene_library_empty, Page::Library),
             ("library", scene_library, Page::Library),
+            ("remote-store", scene_remote_store, Page::RemoteStore),
             ("library-selected", scene_library_selected, Page::Library),
             ("library-list", scene_library_list, Page::Library),
             ("game-details", scene_game_details, Page::Game),
