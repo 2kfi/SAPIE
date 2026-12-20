@@ -16,51 +16,75 @@ struct PreviewGame {
     title: &'static str,
     app_id: u32,
     favorite: bool,
+    installed: bool,
     last_played: u64,
 }
 
-const PREVIEW_GAMES: [PreviewGame; 7] = [
+// A deliberately mixed collection: familiar titles, different eras, niche indies and
+// both configured and not-yet-installed records.
+const PREVIEW_GAMES: [PreviewGame; 9] = [
     PreviewGame {
         title: "Call of Duty Modern Warfare 3 (2011)",
         app_id: 42680,
         favorite: true,
+        installed: true,
         last_played: 1_797_700_000,
     },
     PreviewGame {
         title: "Stardew Valley",
         app_id: 413150,
         favorite: true,
+        installed: true,
         last_played: 1_797_200_000,
     },
     PreviewGame {
         title: "Call of Duty (2003)",
         app_id: 2620,
         favorite: false,
+        installed: false,
         last_played: 1_796_000_000,
     },
     PreviewGame {
         title: "Just Cause 2",
         app_id: 8190,
         favorite: false,
+        installed: true,
         last_played: 1_795_000_000,
     },
     PreviewGame {
         title: "Far Cry 6",
         app_id: 2_369_390,
         favorite: false,
+        installed: false,
         last_played: 1_794_500_000,
     },
     PreviewGame {
         title: "Bread & Fred",
         app_id: 1_607_680,
         favorite: false,
+        installed: true,
         last_played: 1_794_000_000,
     },
     PreviewGame {
         title: "Hypnospace Outlaw",
         app_id: 844_590,
         favorite: false,
+        installed: true,
         last_played: 1_793_500_000,
+    },
+    PreviewGame {
+        title: "Jazzpunk: Director's Cut",
+        app_id: 250_260,
+        favorite: false,
+        installed: false,
+        last_played: 1_793_000_000,
+    },
+    PreviewGame {
+        title: "Cruelty Squad",
+        app_id: 1_388_770,
+        favorite: false,
+        installed: true,
+        last_played: 1_792_500_000,
     },
 ];
 
@@ -97,26 +121,30 @@ fn seed_state_at(data_dir: &Path) -> Result<LauncherState, String> {
         let installed_library = directory.join("steam_api64.dll");
         let original_library = directory.join("steam_api64.dll.sapie-original.bak");
 
-        // These files exist only so the normal library/details UI can render installed-state
-        // branches. They are explicitly non-executable placeholders, not game binaries.
-        fs::write(&executable, b"SAPIE preview placeholder; never execute")
-            .map_err(|error| format!("Could not create preview executable placeholder: {error}"))?;
-        fs::write(&installed_library, b"SAPIE preview library placeholder; never load")
-            .map_err(|error| format!("Could not create preview library placeholder: {error}"))?;
-        fs::write(&original_library, b"SAPIE preview backup placeholder")
-            .map_err(|error| format!("Could not create preview backup placeholder: {error}"))?;
-
         let executable = executable.to_string_lossy().into_owned();
         let mut record = GameRecord::new(&executable);
-        record.arch = "x64".to_owned();
-        record.era = "modern".to_owned();
-        record.interfaces = vec!["SteamUser019".to_owned(), "SteamClient017".to_owned()];
-        record.original_library = Some(original_library.to_string_lossy().into_owned());
-        record.library = Some(installed_library.to_string_lossy().into_owned());
         record.appid = Some(game.app_id);
-        record.configured = true;
         record.favorite = game.favorite;
         record.last_played = Some(game.last_played);
+
+        if game.installed {
+            // These files exist only so the normal library/details UI can render installed-state
+            // branches. They are explicitly non-executable placeholders, not game binaries.
+            fs::write(&executable, b"SAPIE preview placeholder; never execute")
+                .map_err(|error| format!("Could not create preview executable placeholder: {error}"))?;
+            fs::write(&installed_library, b"SAPIE preview library placeholder; never load")
+                .map_err(|error| format!("Could not create preview library placeholder: {error}"))?;
+            fs::write(&original_library, b"SAPIE preview backup placeholder")
+                .map_err(|error| format!("Could not create preview backup placeholder: {error}"))?;
+
+            record.arch = "x64".to_owned();
+            record.era = "modern".to_owned();
+            record.interfaces = vec!["SteamUser019".to_owned(), "SteamClient017".to_owned()];
+            record.original_library = Some(original_library.to_string_lossy().into_owned());
+            record.library = Some(installed_library.to_string_lossy().into_owned());
+            record.configured = true;
+        }
+
         state.games.insert(executable, record);
     }
 
@@ -157,33 +185,89 @@ pub fn prefetch_live_metadata() -> Result<usize, String> {
     state::save(&platform, &state).map_err(|error| error.to_string())?;
 
     let mut with_titles = 0usize;
-    for record in state.games.values() {
-        let app_id = record.appid.expect("preview records always have an AppID");
+    let mut results = Vec::with_capacity(PREVIEW_GAMES.len());
+    for game in PREVIEW_GAMES {
+        let app_id = game.app_id;
         let (metadata, errors) = metadata::refresh_metadata(&data_dir, app_id);
         let title = metadata
             .as_ref()
             .and_then(|value| value.title.as_deref())
-            .filter(|value| !value.trim().is_empty());
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned);
+        let sources = metadata
+            .as_ref()
+            .map(|value| {
+                value
+                    .sources
+                    .iter()
+                    .map(|source| source.provider_id.clone())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let artwork_count = metadata
+            .as_ref()
+            .map_or(0, |value| value.artwork.len());
+        let provider_errors = errors
+            .iter()
+            .map(|error| {
+                json!({
+                    "provider": error.provider_id,
+                    "message": error.message
+                })
+            })
+            .collect::<Vec<_>>();
 
-        if let Some(title) = title {
+        if let Some(title) = title.as_deref() {
             with_titles += 1;
-            println!("Live metadata: {app_id} -> {title}");
+            println!("Live metadata: {} ({app_id}) -> {title}", game.title);
         } else {
-            println!("Live metadata: {app_id} -> no title returned; filename fallback remains visible");
+            println!(
+                "Live metadata: {} ({app_id}) -> no title returned; executable fallback remains visible",
+                game.title
+            );
         }
-        for error in errors {
+        for error in &errors {
             println!("Provider {} for {app_id}: {}", error.provider_id, error.message);
         }
+
+        results.push(json!({
+            "seeded_title": game.title,
+            "steam_app_id": app_id,
+            "provider_title": title,
+            "provider_sources": sources,
+            "artwork_assets": artwork_count,
+            "provider_errors": provider_errors
+        }));
     }
+
+    let minimum_titles = (PREVIEW_GAMES.len() * 2 + 2) / 3;
+    let report_path = PathBuf::from(
+        std::env::var_os("XDG_DATA_HOME")
+            .expect("the disposable XDG_DATA_HOME was checked above"),
+    )
+    .join("sapie-preview-metadata-report.json");
+    let report = json!({
+        "schema_version": 1,
+        "metadata_providers": ["steam-storefront", "wikidata"],
+        "requested_games": PREVIEW_GAMES.len(),
+        "games_with_provider_titles": with_titles,
+        "minimum_expected_titles": minimum_titles,
+        "games": results
+    });
+    let report_bytes = serde_json::to_vec_pretty(&report)
+        .map_err(|error| format!("Could not serialize preview metadata report: {error}"))?;
+    fs::write(&report_path, report_bytes)
+        .map_err(|error| format!("Could not write preview metadata report: {error}"))?;
 
     println!(
         "Live preview metadata: {with_titles}/{} games returned a title from the public providers.",
-        state.games.len()
+        PREVIEW_GAMES.len()
     );
-    if with_titles < 5 {
+    println!("Live preview metadata report: {}", report_path.display());
+    if with_titles < minimum_titles {
         return Err(format!(
-            "Only {with_titles}/{} preview games returned metadata; expected at least 5 live provider results.",
-            state.games.len()
+            "Only {with_titles}/{} preview games returned metadata; expected at least {minimum_titles} live provider results.",
+            PREVIEW_GAMES.len()
         ));
     }
     Ok(with_titles)
@@ -405,16 +489,21 @@ mod tests {
             .values()
             .filter_map(|record| record.appid)
             .collect();
-        for app_id in [42680, 413150, 2620, 8190, 2_369_390, 1_607_680, 844_590] {
+        for app_id in [
+            42680, 413150, 2620, 8190, 2_369_390, 1_607_680, 844_590, 250_260, 1_388_770,
+        ] {
             assert!(app_ids.contains(&app_id), "missing AppID {app_id}");
         }
-        assert_eq!(state.games.len(), 7);
+        assert_eq!(state.games.len(), PREVIEW_GAMES.len());
         assert_eq!(state.username.as_deref(), Some("2kfi"));
         assert_eq!(state.persona_name.as_deref(), Some("2kfi"));
-        assert!(state.games.values().all(|record| {
-            Path::new(&record.exe_path).is_file()
+        assert!(state.games.values().any(|record| Path::new(&record.exe_path).is_file()));
+        assert!(state.games.values().any(|record| !Path::new(&record.exe_path).is_file()));
+        assert!(state.games.values().any(|record| {
+            record.configured
                 && record.library.as_deref().is_some_and(|path| Path::new(path).is_file())
         }));
+        assert!(state.games.values().any(|record| !record.configured && record.library.is_none()));
         let _ = fs::remove_dir_all(root);
     }
 
