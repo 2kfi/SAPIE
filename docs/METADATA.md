@@ -19,7 +19,7 @@ The parser reads available fields only: name, short and detailed descriptions, d
 
 Artwork candidates include the Storefront `header_image`, background image URLs and screenshot URLs, together with legacy Steam CDN paths for `library_600x900.jpg`, `library_hero.jpg` and `library_logo.png`. These CDN paths are candidates, not guarantees. A candidate is only cached after a successful HTTPS response with an allowed Steam host, a bounded response size and a recognized image file signature. Missing legacy variants are ignored. Video URLs are retained as metadata; video files are not downloaded.
 
-The endpoint has no documented public rate guarantee. SAPIE therefore refreshes records sequentially, caches successful responses for 30 days, limits artwork downloads per game, uses request timeouts and backs off after temporary failures or HTTP 429 responses. The endpoint is not a contractual API and may omit games, delisted entries or region-specific data.
+The endpoint has no documented public rate guarantee. SAPIE therefore refreshes records sequentially, keeps successful metadata cached indefinitely, limits artwork downloads per game, uses request timeouts and backs off after temporary failures or HTTP 429 responses. Existing records are revalidated only when the user explicitly requests a recache. The endpoint is not a contractual API and may omit games, delisted entries or region-specific data.
 
 ### Wikidata
 
@@ -27,7 +27,7 @@ SAPIE uses the public v2 SPARQL endpoint with the exact Steam application identi
 
 Wikidata is used only when the identifier resolves to exactly one distinct entity. Ambiguous results are discarded rather than merged. Available English labels/descriptions, release date, official website, developer, publisher, genre and platform statements supplement the Steam record; an existing Steam value is not overwritten by supplemental values.
 
-The endpoint is public and does not require an API key. SAPIE sends one query at a time, includes a descriptive User-Agent and uses a 15-second query timeout. The WDQS operator publishes service limits and asks clients to avoid expensive queries; SAPIE's exact-identifier query and local 30-day cache are designed to keep traffic low. The current published anonymous-client limit is about 4 queries per second, no more than 240 requests per minute, with about 18 concurrent queries. SAPIE currently makes only one provider request at a time.
+The endpoint is public and does not require an API key. SAPIE sends one query at a time, includes a descriptive User-Agent and uses a 15-second query timeout. The WDQS operator publishes service limits and asks clients to avoid expensive queries; SAPIE's exact-identifier query, indefinite local cache and explicit-only revalidation are designed to keep traffic low. The current published anonymous-client limit is about 4 queries per second, no more than 240 requests per minute, with about 18 concurrent queries. SAPIE currently makes only one provider request at a time.
 
 References:
 - [Wikidata Query Service API and current v2 endpoint](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service/API)
@@ -85,17 +85,19 @@ com.sapie.launcher/
         └── screenshots/
 ```
 
-Metadata records contain the normalized values, provider identifier and source URL, attribution/licensing fields, last successful fetch, last validation, expiry, ETag and Last-Modified validators when supplied, retry/backoff state and cached artwork file paths.
+Metadata records contain the normalized values, provider identifier and source URL, attribution/licensing fields, last successful fetch and validation timestamps, ETag and Last-Modified validators when supplied, retry/backoff state and cached artwork file paths. Legacy `expires_at` values in existing cache files are ignored; the metadata cache does not expire automatically.
 
 The cache policy is:
 
-- Successful metadata and artwork metadata expire after 30 days.
+- Successfully cached metadata and artwork metadata are retained indefinitely; there is no time-based expiry.
 - A cache-first local read happens during launcher initialization; it does not wait for a provider.
-- Expired records are refreshed on the launcher's background service worker. The Rune render path and input callbacks do not perform HTTP.
-- Stale cached values remain usable during refresh and after offline/provider failures.
-- ETag and Last-Modified validators are sent when stored; HTTP 304 refreshes the validation/expiry timestamps without replacing metadata.
-- Provider failures are isolated and logged. HTTP 429 Retry-After values are respected when supplied; other temporary failures use bounded exponential backoff.
-- Image files are retained until the same stable source/kind is refreshed and replaced or the user removes the cache. They are not embedded in JSON or SQLite.
+- Automatic background fetches are limited to AppIDs that have no successful provider cache yet. Established records are not refreshed on a schedule.
+- Users can force a recache for all games from Settings or for an individual game from its Library three-dots menu. These actions run on the metadata worker, never in the Rune render path or input callback.
+- Explicit recache requests send stored ETag and Last-Modified validators. HTTP 304 updates the validation timestamp without replacing metadata or re-downloading existing artwork.
+- A changed provider response refreshes normalized metadata. Existing artwork files are reused when the artwork kind and source URL are unchanged; screenshot URLs remain metadata and are not downloaded until a UI feature needs them.
+- Cached values remain usable during refresh and after offline/provider failures.
+- Provider failures are isolated and logged. HTTP 429 Retry-After values are respected when supplied; other temporary failures use bounded exponential backoff, including for explicit recache requests.
+- Image files are retained until their associated cache is removed or a changed source produces a new asset. They are not embedded in JSON or SQLite.
 
 All provider and artwork requests are sequential in the current launcher worker. Timeouts and bounded payload sizes prevent one remote endpoint from blocking the Rune UI thread or consuming unbounded memory.
 
