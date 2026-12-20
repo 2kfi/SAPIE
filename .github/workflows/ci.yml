@@ -238,6 +238,7 @@ jobs:
             home \
             library-empty \
             library \
+            remote-store \
             library-selected \
             library-list \
             game-details \
