@@ -440,6 +440,60 @@ mod tests {
     }
 
     #[test]
+    fn preview_invites_and_lobby_join_update_real_action_state() {
+        let mut social = social_state();
+        apply_social_action(
+            &mut social,
+            "POST",
+            "/friends/preview-loqman/invite",
+            Some(json!({"connect_str":"preview://lobby/bread-and-fred"})),
+        )
+        .unwrap();
+        assert_eq!(social["invites"].as_array().unwrap().len(), 1);
+        assert_eq!(social["invites"][0]["sent_by"], "2kfi");
+
+        apply_social_action(
+            &mut social,
+            "POST",
+            "/lobbies/preview-lobby-bread-and-fred/join",
+            None,
+        )
+        .unwrap();
+        assert_eq!(social["lobbies"][0]["joinable"], false);
+        assert_eq!(social["lobbies"][0]["members"].as_array().unwrap().len(), 2);
+        assert_eq!(social["lobbies"][0]["members"][1]["persona_name"], "2kfi");
+    }
+
+    #[test]
+    fn preview_friend_removal_and_outgoing_cancellation_are_applied() {
+        let mut social = social_state();
+        apply_social_action(
+            &mut social,
+            "POST",
+            "/friends/requests",
+            Some(json!({"username":"James"})),
+        )
+        .unwrap();
+        apply_social_action(
+            &mut social,
+            "DELETE",
+            "/friends/requests/preview-request-james",
+            None,
+        )
+        .unwrap();
+        assert!(social["outgoing"].as_array().unwrap().is_empty());
+
+        apply_social_action(
+            &mut social,
+            "DELETE",
+            "/friends/preview-james",
+            None,
+        )
+        .unwrap();
+        assert_eq!(social["friends"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
     fn preview_block_and_unblock_move_accounts_between_collections() {
         let mut social = social_state();
         apply_social_action(&mut social, "POST", "/friends/preview-loqman/block", None).unwrap();
