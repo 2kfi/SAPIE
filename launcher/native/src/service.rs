@@ -33,22 +33,56 @@ pub fn cached_game_metadata(state: &LauncherState) -> HashMap<String, GameMetada
         .collect()
 }
 
-/// Refresh every explicitly assigned Steam AppID. Network requests are sequential
-/// and are invoked only from the Rune background worker, never from a view callback.
+/// Fill only metadata records that have never been successfully cached. This is safe
+/// on startup and after library changes because established cache entries never expire.
 pub fn refresh_game_metadata(
     state: &LauncherState,
+) -> Result<HashMap<String, GameMetadata>, String> {
+    refresh_metadata_records(state, None, false)
+}
+
+/// Force a provider revalidation for one game, or every game when no path is supplied.
+/// Existing cache values are returned even when a provider is temporarily unavailable.
+pub fn force_recache_game_metadata(
+    state: &LauncherState,
+    executable: Option<&str>,
+) -> Result<HashMap<String, GameMetadata>, String> {
+    if let Some(path) = executable {
+        let record = state
+            .games
+            .get(path)
+            .ok_or_else(|| "This game is no longer in the library.".to_owned())?;
+        if !record.appid.is_some_and(|value| value > 0) {
+            return Err("Set a valid Steam App ID for this game before refreshing its metadata.".to_owned());
+        }
+    }
+    refresh_metadata_records(state, executable, true)
+}
+
+fn refresh_metadata_records(
+    state: &LauncherState,
+    executable: Option<&str>,
+    force: bool,
 ) -> Result<HashMap<String, GameMetadata>, String> {
     let platform = SystemPlatform;
     let data_dir = platform
         .paths()
         .data_dir()
         .map_err(|error| error.to_string())?;
-    let mut refreshed = HashMap::new();
+    // Start with the local cache so a game-specific refresh cannot clear other titles.
+    let mut refreshed = cached_game_metadata(state);
     for record in state.games.values() {
+        if executable.is_some_and(|path| path != record.exe_path) {
+            continue;
+        }
         let Some(app_id) = record.appid.filter(|value| *value > 0) else {
             continue;
         };
-        let (metadata, errors) = metadata::refresh_metadata(&data_dir, app_id);
+        let (metadata, errors) = if force {
+            metadata::force_refresh_metadata(&data_dir, app_id)
+        } else {
+            metadata::refresh_metadata(&data_dir, app_id)
+        };
         for error in errors {
             append_log(&format!(
                 "Metadata provider {} failed: {}",
