@@ -1568,15 +1568,14 @@ pub fn download_required_artifacts(
     }
     let metadata = fetch_game_metadata(server, game_id, data_dir)?;
     validate_metadata(&metadata, game_id)?;
-    let state = load_state(data_dir)?;
-    for artifact_id in &metadata.installation.required_artifacts {
-        let downloaded = state.games.get(game_id)
-            .and_then(|game| game.artifacts.get(artifact_id))
-            .is_some_and(|record| record.download == DownloadState::Verified);
-        if !downloaded {
-            return Err(invalid(format!("Required artifact {artifact_id} is not downloaded and verified yet.")));
-        }
-    }
+    let mut state = load_state(data_dir)?;
+    download_artifacts(
+        server,
+        &metadata,
+        data_dir,
+        &mut state,
+        &metadata.installation.required_artifacts,
+    )?;
     artifact_progress(data_dir, game_id)
 }
 
