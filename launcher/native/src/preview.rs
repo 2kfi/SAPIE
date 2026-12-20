@@ -243,7 +243,7 @@ pub fn prefetch_live_metadata() -> Result<usize, String> {
         }));
     }
 
-    let minimum_titles = (PREVIEW_GAMES.len() * 2 + 2) / 3;
+    let minimum_titles = (PREVIEW_GAMES.len() * 2).div_ceil(3);
     let report_path = data_dir.join("sapie-preview-metadata-report.json");
     let report = json!({
         "schema_version": 1,
