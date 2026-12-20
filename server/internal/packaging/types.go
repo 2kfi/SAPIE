@@ -1,8 +1,10 @@
 package packaging
 
-import "time"
+import (
 	"sort"
 	"strings"
+	"time"
+)
 
 type Game struct {
 	FriendlyName      string   `json:"friendly_name"`
