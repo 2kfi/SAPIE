@@ -414,9 +414,9 @@ fn safe_game_id(value: &str) -> bool {
 fn windows_reserved_segment(value: &str) -> bool {
     if value.is_empty()
         || value.ends_with(['.', ' '])
-        || value
-            .chars()
-            .any(|character| character.is_control() || matches!(character, '<' | '>' | '"' | '|' | '?' | '*'))
+        || value.chars().any(|character| {
+            character.is_control() || matches!(character, '<' | '>' | '"' | '|' | '?' | '*')
+        })
     {
         return true;
     }
@@ -428,12 +428,23 @@ fn windows_reserved_segment(value: &str) -> bool {
         .to_ascii_uppercase();
     matches!(
         basename.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "CLOCK$"
-            | "COM¹" | "COM²" | "COM³" | "LPT¹" | "LPT²" | "LPT³"
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "CONIN$"
+            | "CONOUT$"
+            | "CLOCK$"
+            | "COM¹"
+            | "COM²"
+            | "COM³"
+            | "LPT¹"
+            | "LPT²"
+            | "LPT³"
     ) || ["COM", "LPT"].iter().any(|prefix| {
-        basename
-            .strip_prefix(prefix)
-            .is_some_and(|suffix| matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"))
+        basename.strip_prefix(prefix).is_some_and(|suffix| {
+            matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
+        })
     })
 }
 
@@ -457,7 +468,7 @@ fn safe_relative(value: &str) -> Result<PathBuf> {
                     )));
                 }
                 result.push(part);
-            },
+            }
             _ => return Err(invalid(format!("Unsafe relative package path: {value}"))),
         }
     }
@@ -1613,7 +1624,9 @@ fn copy_file_atomic(source: &Path, destination: &Path) -> Result<()> {
     fs::create_dir_all(parent)
         .map_err(|error| io_error("Could not create installation destination directory", error))?;
     if fs::symlink_metadata(destination).is_ok() {
-        return Err(invalid("Atomic installation copy destination already exists."));
+        return Err(invalid(
+            "Atomic installation copy destination already exists.",
+        ));
     }
     let name = destination
         .file_name()
@@ -1646,7 +1659,10 @@ fn copy_file_atomic(source: &Path, destination: &Path) -> Result<()> {
     drop(output);
     if let Err(error) = fs::rename(&temporary, destination) {
         let _ = fs::remove_file(&temporary);
-        return Err(io_error("Could not atomically activate installed game file", error));
+        return Err(io_error(
+            "Could not atomically activate installed game file",
+            error,
+        ));
     }
     #[cfg(unix)]
     {
@@ -1987,17 +2003,25 @@ pub fn install_game(
             match load_install_plan(server, &metadata, &artifact, data_dir) {
                 Ok(plan) => candidate_plans.push((artifact, plan)),
                 Err(error) => {
-                    artifact_state_mut(&mut state, game_id, &artifact.id).install = InstallState::Failed;
+                    artifact_state_mut(&mut state, game_id, &artifact.id).install =
+                        InstallState::Failed;
                     let _ = save_state(data_dir, &state);
                     return Err(error);
                 }
             }
         }
 
-        let selected_indices =
-            select_parallel_install_batch(&candidate_plans.iter().map(|(_, plan)| plan.clone()).collect::<Vec<_>>(), MAX_INSTALL_WORKERS);
+        let selected_indices = select_parallel_install_batch(
+            &candidate_plans
+                .iter()
+                .map(|(_, plan)| plan.clone())
+                .collect::<Vec<_>>(),
+            MAX_INSTALL_WORKERS,
+        );
         if selected_indices.is_empty() {
-            return Err(invalid("No required artifact could be scheduled for installation."));
+            return Err(invalid(
+                "No required artifact could be scheduled for installation.",
+            ));
         }
         let selected = selected_indices
             .into_iter()
@@ -2016,7 +2040,9 @@ pub fn install_game(
             .enumerate()
             .map(|(index, (artifact, _))| (artifact.id.clone(), index))
             .collect::<HashMap<_, _>>();
-        extracted.sort_by_key(|(artifact_id, _, _)| order.get(artifact_id).copied().unwrap_or(usize::MAX));
+        extracted.sort_by_key(|(artifact_id, _, _)| {
+            order.get(artifact_id).copied().unwrap_or(usize::MAX)
+        });
 
         let mut installed_ids = Vec::new();
         let mut first_error: Option<String> = None;
@@ -2025,9 +2051,11 @@ pub fn install_game(
                 .iter()
                 .find(|(artifact, _)| artifact.id == artifact_id)
                 .map(|(artifact, _)| artifact.clone())
-                .ok_or_else(|| invalid(format!(
-                    "Extracted artifact {artifact_id} disappeared from the selected batch."
-                )))?;
+                .ok_or_else(|| {
+                    invalid(format!(
+                        "Extracted artifact {artifact_id} disappeared from the selected batch."
+                    ))
+                })?;
             match result {
                 Ok(stage_root) => {
                     if let Err(error) = finalize_install_artifact(
@@ -2047,7 +2075,8 @@ pub fn install_game(
                     }
                 }
                 Err(error) => {
-                    artifact_state_mut(&mut state, game_id, &artifact_id).install = InstallState::Failed;
+                    artifact_state_mut(&mut state, game_id, &artifact_id).install =
+                        InstallState::Failed;
                     let _ = save_state(data_dir, &state);
                     if first_error.is_none() {
                         first_error = Some(error);
@@ -2103,7 +2132,9 @@ pub fn install_optional_artifact(
     let root_info = fs::symlink_metadata(install_root)
         .map_err(|error| io_error("Could not inspect saved game installation root", error))?;
     if root_info.file_type().is_symlink() || !root_info.is_dir() {
-        return Err(invalid("Optional packages require a regular game installation directory."));
+        return Err(invalid(
+            "Optional packages require a regular game installation directory.",
+        ));
     }
     let install_root = install_root
         .canonicalize()
@@ -2115,9 +2146,9 @@ pub fn install_optional_artifact(
         .and_then(|game| game.install_root.as_deref());
     match saved_root {
         Some(saved_root) => {
-            let saved_root = Path::new(saved_root)
-                .canonicalize()
-                .map_err(|error| io_error("Could not resolve previously selected game root", error))?;
+            let saved_root = Path::new(saved_root).canonicalize().map_err(|error| {
+                io_error("Could not resolve previously selected game root", error)
+            })?;
             if saved_root != install_root {
                 return Err(invalid(
                     "Optional artifact installation must use the game's previously selected installation directory.",
@@ -2181,8 +2212,12 @@ fn manifest_from_verified_archive(
     archive_path: &Path,
     artifact: &Artifact,
 ) -> Result<ArtifactFileManifest> {
-    let file = File::open(archive_path)
-        .map_err(|error| io_error("Could not open verified archive to inspect its contents", error))?;
+    let file = File::open(archive_path).map_err(|error| {
+        io_error(
+            "Could not open verified archive to inspect its contents",
+            error,
+        )
+    })?;
     let decoder = GzDecoder::new(file);
     let mut archive = Archive::new(decoder);
     let entries = archive
@@ -2331,7 +2366,10 @@ fn load_install_plan(
             validate_file_manifest(&manifest, artifact)?;
             (manifest, true)
         }
-        None => (manifest_from_verified_archive(&archive_path, artifact)?, false),
+        None => (
+            manifest_from_verified_archive(&archive_path, artifact)?,
+            false,
+        ),
     };
     Ok(InstallPlan {
         manifest,
@@ -2561,7 +2599,9 @@ fn normalize_output_path(value: &str) -> String {
 fn paths_conflict(left: &str, right: &str) -> bool {
     let left = normalize_output_path(left);
     let right = normalize_output_path(right);
-    left == right || left.starts_with(&format!("{right}/")) || right.starts_with(&format!("{left}/"))
+    left == right
+        || left.starts_with(&format!("{right}/"))
+        || right.starts_with(&format!("{left}/"))
 }
 
 fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) -> Result<()> {
@@ -2578,7 +2618,10 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
     let mut archive_paths = Vec::new();
     for file in &manifest.files {
         let output = safe_relative(&file.path)?;
-        let output_key = output.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+        let output_key = output
+            .to_string_lossy()
+            .replace('\\', "/")
+            .to_ascii_lowercase();
         if file.file_type != "file" || !valid_sha256(&file.sha256) {
             return Err(invalid(format!(
                 "Artifact {} has an unsafe output file.",
@@ -2904,8 +2947,12 @@ fn commit_staged_files(
                     .map_err(|error| io_error("Could not create rollback directory", error))?;
             }
             copy_file_atomic(&target, &backup)?;
-            fs::remove_file(&target)
-                .map_err(|error| io_error("Could not move existing game file into rollback storage", error))?;
+            fs::remove_file(&target).map_err(|error| {
+                io_error(
+                    "Could not move existing game file into rollback storage",
+                    error,
+                )
+            })?;
         }
         copy_file_atomic(&staged, &target)?;
         receipt_files.push(ReceiptFile {
