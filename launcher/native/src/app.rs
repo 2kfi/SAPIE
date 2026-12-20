@@ -1193,7 +1193,8 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
                 .center_y()
                 .child(
                     col()
-                        .size(74.0, 74.0)
+                        .w(74.0)
+                        .h(74.0)
                         .center()
                         .radius(12.0)
                         .fill(tokens::accent_soft())
