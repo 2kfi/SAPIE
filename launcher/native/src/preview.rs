@@ -67,7 +67,11 @@ fn app_data_dir() -> Result<PathBuf, String> {
 
 /// Build the same repeatable account and game records for native snapshots and CI prefetch.
 pub fn seed_state() -> Result<LauncherState, String> {
-    seed_state_at(&app_data_dir()?)
+    let fixtures = std::env::temp_dir().join(format!(
+        "sapie-preview-fixtures-{}",
+        std::process::id()
+    ));
+    seed_state_at(&fixtures)
 }
 
 fn seed_state_at(data_dir: &Path) -> Result<LauncherState, String> {
@@ -117,7 +121,9 @@ fn safe_filename(value: &str) -> String {
     value
         .chars()
         .map(|character| {
-            if character.is_ascii_alphanumeric() {
+            if character.is_ascii_alphanumeric()
+                || matches!(character, ' ' | '&' | '(' | ')' | '-' | '_' | '.')
+            {
                 character
             } else {
                 '_'
