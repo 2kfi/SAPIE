@@ -49,9 +49,17 @@ the Rust core and the server. Do not make up covers, players, statistics or acti
 verified art use the deterministic monogram treatment, not generic fake artwork. Navigation entries
 must have real destinations and every actionable control must call a working operation.
 
+## Home / gaming hub composition
+
+The authenticated landing page is Home, not the full collection grid. It should read as a gaming environment: one large featured-game presentation followed by compact shelves for Jump Back In, Favorites and Your Games. The featured game is selected from actual saved state, preferring the latest saved launch; the fallback is deterministic and drawn from the user's real collection. The empty-library state is an intentional welcome surface with Add Game and Library actions, never demo games.
+
+The featured presentation uses a wide crop of the game's selected or verified cached artwork, the actual game title and real installation/readiness state. Play appears only when the executable exists and the configured SAPIE library is present. The shelves show actual records only: Jump Back In requires a saved last-played timestamp, Favorites requires the persisted favorite flag, and Your Games reflects the local library. Each shelf has a path to the full Library view.
+
+The Game page uses a larger landscape artwork presentation as its visual anchor, with real game state and the existing management controls retained below. The Home and Game surfaces must never invent metadata, activity, ratings, player counts or compatibility claims. When verified provider metadata becomes available, show it only from the normalized metadata source and keep offline cached values usable.
+
 ## Library-first desktop composition
 
-The desktop library is the launcher's primary destination and the visual center of the product.
+Home is the launcher's first authenticated destination and the visual entry point to the product. The dedicated Library remains the collection-browsing and management destination.
 Its interaction reference is the user's Playnite screenshots: dense cover-led collection browsing,
 compact collection filters and sorting, a grid/list switch, and a selected-game poster with a
 prominent Play action and details below. This is an interaction/layout reference only. Do not copy
