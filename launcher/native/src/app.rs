@@ -179,6 +179,7 @@ pub struct SapieApp {
     remote_install_status: Option<String>,
     remote_install_root: Option<String>,
     remote_install_game_id: Option<String>,
+    remote_progress: Option<Value>,
     preview_social: Value,
 }
 
@@ -268,6 +269,7 @@ impl SapieApp {
             remote_install_status: None,
             remote_install_root: None,
             remote_install_game_id: None,
+            remote_progress: None,
             preview_social: preview::social_state(),
         }
     }
@@ -767,6 +769,17 @@ fn setup(s: &mut SapieApp, waker: Waker) {
 
 fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
     let mut metadata_changed = false;
+    let mut progress_changed = false;
+    if s.busy && s.page == Page::RemoteStore && !s.preview_mode {
+        if let Some(game_id) = s.remote_install_game_id.as_deref() {
+            if let Ok(progress) = service::remote_install_progress(game_id) {
+                if s.remote_progress.as_ref() != Some(&progress) {
+                    s.remote_progress = Some(progress);
+                    progress_changed = true;
+                }
+            }
+        }
+    }
     if let Some(result) = s.metadata_worker.take() {
         s.metadata_refreshing = false;
         match result {
@@ -784,11 +797,13 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
     }
 
     let Some(result) = s.worker.take() else {
-        if metadata_changed {
-            s.refresh_cover_images();
+        if metadata_changed || progress_changed {
+            if metadata_changed {
+                s.refresh_cover_images();
+            }
             tx.instant();
         }
-        return metadata_changed;
+        return metadata_changed || progress_changed;
     };
     s.busy = false;
     let refresh_metadata_after_state = matches!(&result, Ok(WorkResult::State { .. }));
@@ -840,6 +855,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.remote_install_root = value["is_installed"].as_bool().unwrap_or(false)
                 .then(|| value["remote_install_root"].as_str().unwrap_or_default().to_owned());
             s.remote_selected_game = Some(game_id);
+            s.remote_progress = service::remote_install_progress(&game_id).ok();
             s.remote_metadata = Some(value);
             s.offline = false;
         }
@@ -850,6 +866,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.remote_install_status = Some(format!("{game_id}: {status} at {install_root}"));
             s.remote_install_root = value["install_root"].as_str().map(str::to_owned);
             s.remote_install_game_id = Some(game_id.to_owned());
+            s.remote_progress = service::remote_install_progress(game_id).ok();
             s.notice = s.remote_install_status.clone();
             s.offline = false;
         }
@@ -2903,6 +2920,25 @@ fn remote_store_view(s: &SapieApp) -> El {
         if let Some(status) = &s.remote_install_status {
             details.push(body_muted(status.clone()));
         }
+        if let Some(progress) = s.remote_progress.as_ref().and_then(Value::as_array) {
+            for item in progress {
+                let id = item["artifact_id"].as_str().unwrap_or("artifact");
+                let download = item["download_state"].as_str().unwrap_or("pending");
+                let install = item["install_state"].as_str().unwrap_or("blocked");
+                let downloaded = item["downloaded_bytes"].as_u64().unwrap_or_default();
+                let total = item["total_size_bytes"].as_u64().unwrap_or_default();
+                let amount = if total > 0 {
+                    format!("{:.1} / {:.1} MiB", downloaded as f64 / 1_048_576.0, total as f64 / 1_048_576.0)
+                } else {
+                    "Not downloaded".to_owned()
+                };
+                details.push(key_value(
+                    &format!("Package {id}"),
+                    &format!("{download} · {install} · {amount}"),
+                    false,
+                ));
+            }
+        }
         let already_registered = s.state.games.values().any(|record| record.remote_game_id.as_deref() == Some(game_id));
         if s.remote_install_game_id.as_deref() == Some(game_id)
             && s.remote_install_root.as_deref().is_some_and(|root| Path::new(root).is_dir())
@@ -4042,6 +4078,7 @@ mod tests {
             remote_install_status: None,
             remote_install_root: None,
             remote_install_game_id: None,
+            remote_progress: None,
             preview_social: preview::social_state(),
         }
     }
