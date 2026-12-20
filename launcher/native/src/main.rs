@@ -27,6 +27,13 @@ fn acquire_instance_lock() -> Result<File, String> {
 }
 
 fn main() {
+    if std::env::args().any(|argument| argument == "--list-scenes") {
+        for scene in app::scene_names() {
+            println!("{scene}");
+        }
+        return;
+    }
+
     if std::env::args().any(|argument| argument == "--prefetch-preview-metadata") {
         match preview::prefetch_live_metadata() {
             Ok(count) => {

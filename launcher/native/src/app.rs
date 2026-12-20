@@ -739,6 +739,49 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
     true
 }
 
+
+const PREVIEW_SCENES: &[(&str, fn(&mut SapieApp))] = &[
+    ("signed-out", scene_signed_out),
+    ("home-empty", scene_home_empty),
+    ("home", scene_home),
+    ("library-empty", scene_library_empty),
+    ("library", scene_library),
+    ("library-selected", scene_library_selected),
+    ("library-list", scene_library_list),
+    ("library-favorites", scene_library_favorites),
+    ("library-installed", scene_library_installed),
+    ("library-recently-played", scene_library_recently_played),
+    ("library-name-sort", scene_library_name_sort),
+    ("library-overflow-menu", scene_library_overflow_menu),
+    ("library-search", scene_library_search),
+    ("library-search-empty", scene_library_search_empty),
+    ("game-details", scene_game_details),
+    ("game-details-stardew-valley", scene_game_details_stardew_valley),
+    ("game-details-call-of-duty-1", scene_game_details_call_of_duty_1),
+    ("game-details-just-cause-2", scene_game_details_just_cause_2),
+    ("game-details-far-cry-6", scene_game_details_far_cry_6),
+    ("game-details-bread-fred", scene_game_details_bread_fred),
+    ("game-details-hypnospace", scene_game_details_hypnospace),
+    ("game-details-jazzpunk", scene_game_details_jazzpunk),
+    ("game-details-cruelty-squad", scene_game_details_cruelty_squad),
+    ("game-details-uninstalled", scene_game_details_uninstalled),
+    ("game-details-remove-confirmation", scene_game_details_remove_confirmation),
+    ("add-game", scene_add_game),
+    ("friends", scene_friends),
+    ("requests", scene_requests),
+    ("requests-outgoing", scene_requests_outgoing),
+    ("blocked", scene_blocked),
+    ("lobbies", scene_lobbies),
+    ("activity", scene_activity),
+    ("settings", scene_settings),
+    ("about", scene_about),
+    ("logs", scene_logs),
+];
+
+pub fn scene_names() -> impl Iterator<Item = &'static str> {
+    PREVIEW_SCENES.iter().map(|(name, _)| *name)
+}
+
 pub fn spec() -> AppSpec<SapieApp> {
     AppSpec {
         min_size: Some((860.0, 560.0)),
@@ -749,33 +792,7 @@ pub fn spec() -> AppSpec<SapieApp> {
         families: ("Manrope", "IBM Plex Mono"),
         setup: Some(setup),
         poll: Some(poll),
-        scenes: &[
-            ("signed-out", scene_signed_out),
-            ("home-empty", scene_home_empty),
-            ("home", scene_home),
-            ("library-empty", scene_library_empty),
-            ("library", scene_library),
-            ("library-selected", scene_library_selected),
-            ("library-list", scene_library_list),
-            ("game-details", scene_game_details),
-            ("game-details-stardew-valley", scene_game_details_stardew_valley),
-            ("game-details-call-of-duty-1", scene_game_details_call_of_duty_1),
-            ("game-details-just-cause-2", scene_game_details_just_cause_2),
-            ("game-details-far-cry-6", scene_game_details_far_cry_6),
-            ("game-details-bread-fred", scene_game_details_bread_fred),
-            ("game-details-hypnospace", scene_game_details_hypnospace),
-            ("game-details-jazzpunk", scene_game_details_jazzpunk),
-            ("game-details-cruelty-squad", scene_game_details_cruelty_squad),
-            ("add-game", scene_add_game),
-            ("friends", scene_friends),
-            ("requests", scene_requests),
-            ("blocked", scene_blocked),
-            ("lobbies", scene_lobbies),
-            ("activity", scene_activity),
-            ("settings", scene_settings),
-            ("about", scene_about),
-            ("logs", scene_logs),
-        ],
+        scenes: PREVIEW_SCENES,
         ..AppSpec::new("SAPIE", (1240.0, 780.0), SapieApp::new, view)
     }
 }
@@ -948,6 +965,67 @@ fn scene_game_details_jazzpunk(s: &mut SapieApp) {
 fn scene_game_details_cruelty_squad(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::Game, true);
     select_preview_game(s, 1_388_770);
+}
+
+
+fn scene_library_favorites(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
+    s.library_filter = LibraryFilter::Favorites;
+}
+
+fn scene_library_installed(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
+    s.library_filter = LibraryFilter::Installed;
+}
+
+fn scene_library_recently_played(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
+    s.library_filter = LibraryFilter::RecentlyPlayed;
+}
+
+fn scene_library_name_sort(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
+    s.library_sort = LibrarySort::Name;
+}
+
+fn scene_library_overflow_menu(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
+    select_preview_game(s, 42680);
+    s.metadata_menu_open = s.selected_game.clone();
+}
+
+fn scene_library_search(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
+    s.search.replace_text("Call of Duty");
+}
+
+fn scene_library_search_empty(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
+    s.search.replace_text("No matching game");
+}
+
+fn scene_game_details_uninstalled(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 2620);
+}
+
+fn scene_game_details_remove_confirmation(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 42680);
+    s.pending_remove = s.selected_game.clone();
+}
+
+fn scene_requests_outgoing(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Requests, true);
+    if let Err(error) = preview::apply_social_action(
+        &mut s.preview_social,
+        "POST",
+        "/friends/requests",
+        Some(json!({"username": "Taylor"})),
+    ) {
+        s.error = Some(format!("Could not seed outgoing preview request: {error}"));
+    }
+    s.social = preview_social_page(Page::Requests, &s.preview_social);
 }
 
 fn scene_add_game(s: &mut SapieApp) {
@@ -3665,6 +3743,18 @@ fn open_path(path: &Path) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn snapshot_scene_registry_is_unique_and_includes_expanded_states() {
+        let names: Vec<_> = super::scene_names().collect();
+        let unique: std::collections::HashSet<_> = names.iter().copied().collect();
+        assert_eq!(names.len(), 35);
+        assert_eq!(unique.len(), names.len());
+        assert!(names.contains(&"library-favorites"));
+        assert!(names.contains(&"library-overflow-menu"));
+        assert!(names.contains(&"game-details-remove-confirmation"));
+        assert!(names.contains(&"requests-outgoing"));
+    }
+
     use super::*;
     use rune::{Env, Runtime};
 

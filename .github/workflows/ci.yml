@@ -219,46 +219,68 @@ jobs:
           name: sapie-live-game-metadata
           path: .sapie-preview-data/com.sapie.launcher/sapie-preview-metadata-report.json
           if-no-files-found: warn
-      - name: Capture real Rune UI states as PNG
+      - name: Capture every registered Rune UI scene as PNG
         if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
         run: |
           set -euo pipefail
           snapshots="launcher/native/target/ui-snapshots"
           mkdir -p "$snapshots"
           app="launcher/native/target/release/sapie-launcher"
-          for scene in \
-            signed-out \
-            home-empty \
-            home \
-            library-empty \
-            library \
-            library-selected \
-            library-list \
-            game-details \
-            game-details-stardew-valley \
-            game-details-call-of-duty-1 \
-            game-details-just-cause-2 \
-            game-details-far-cry-6 \
-            game-details-bread-fred \
-            game-details-hypnospace \
-            game-details-jazzpunk \
-            game-details-cruelty-squad \
-            add-game \
-            friends \
-            requests \
-            blocked \
-            lobbies \
-            activity \
-            settings \
-            about \
-            logs; do
-            "$app" --snap "$snapshots/$scene.png" --scene "$scene"
+          scene_list="$snapshots/registered-scenes.txt"
+          manifest="$snapshots/capture-manifest.txt"
+
+          if ! "$app" --list-scenes > "$scene_list"; then
+            echo "::error::Could not enumerate registered Rune UI scenes"
+            exit 1
+          fi
+
+          mapfile -t scenes < <(grep -E '^[a-z0-9][a-z0-9-]*$' "$scene_list")
+          if (( ${#scenes[@]} == 0 )); then
+            echo "::error::The launcher registered no snapshot scenes"
+            exit 1
+          fi
+
+          captured=0
+          failed=()
+          {
+            echo "registered_scenes=${#scenes[@]}"
+            echo "capture_size=1240x780"
+            echo "results:"
+          } > "$manifest"
+
+          for scene in "${scenes[@]}"; do
+            output="$snapshots/$scene.png"
+            echo "::group::Capture Rune scene: $scene"
+            if "$app" --snap "$output" --scene "$scene" && [[ -s "$output" ]]; then
+              captured=$((captured + 1))
+              printf 'OK %s\n' "$scene" >> "$manifest"
+              echo "Captured $output"
+            else
+              failed+=("$scene")
+              printf 'FAILED %s\n' "$scene" >> "$manifest"
+              echo "::error::Failed to capture Rune scene: $scene"
+            fi
+            echo "::endgroup::"
           done
+
+          {
+            echo "captured_scenes=$captured"
+            echo "failed_scenes=${#failed[@]}"
+          } >> "$manifest"
+
+          echo "Captured $captured of ${#scenes[@]} registered Rune UI scenes."
+          if (( ${#failed[@]} > 0 )); then
+            printf 'Failed scenes: %s\n' "${failed[*]}" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && runner.os == 'Linux'
         with:
           name: sapie-rune-ui-pngs
-          path: launcher/native/target/ui-snapshots/*.png
+          path: |
+            launcher/native/target/ui-snapshots/*.png
+            launcher/native/target/ui-snapshots/capture-manifest.txt
+            launcher/native/target/ui-snapshots/registered-scenes.txt
           if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
