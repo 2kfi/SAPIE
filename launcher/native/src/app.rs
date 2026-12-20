@@ -3935,6 +3935,91 @@ mod tests {
     }
 
     #[test]
+    fn preview_blocked_and_outgoing_request_controls_apply_real_state_changes() {
+        let mut blocked = test_state();
+        scene_blocked(&mut blocked);
+        let blocked_id = stable_key("preview-blocked");
+        let mut runtime = Runtime::new(
+            blocked,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        click_preview_control(&mut runtime, &format!("blocked-unblock-{blocked_id}"));
+        runtime.update(|state, _| {
+            assert!(state.preview_social["blocked"].as_array().unwrap().is_empty());
+        });
+
+        let mut requests = test_state();
+        scene_requests(&mut requests);
+        preview::apply_social_action(
+            &mut requests.preview_social,
+            "POST",
+            "/friends/requests",
+            Some(json!({"username":"Taylor"})),
+        )
+        .unwrap();
+        requests.social = preview_social_page(Page::Requests, &requests.preview_social);
+        requests.social_page = Some(Page::Requests);
+        let request_id = stable_key("preview-request-taylor");
+        let mut runtime = Runtime::new(
+            requests,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        click_preview_control(&mut runtime, &format!("request-cancel-{request_id}"));
+        runtime.update(|state, _| {
+            assert!(state.preview_social["outgoing"].as_array().unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn preview_game_detail_play_is_interactive_but_uninstalled_games_cannot_launch() {
+        let mut installed = test_state();
+        scene_game_details(&mut installed);
+        let installed_path = installed.selected_game.clone().unwrap();
+        let mut runtime = Runtime::new(
+            installed,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("game-play-hero").is_some());
+        click_preview_control(&mut runtime, "game-play-hero");
+        runtime.update(|state, _| {
+            assert!(state.state.games[&installed_path].last_played.is_some());
+            assert!(state.notice.as_deref().unwrap().contains("never executed"));
+        });
+
+        let mut uninstalled = test_state();
+        scene_game_details_call_of_duty_1(&mut uninstalled);
+        let mut runtime = Runtime::new(
+            uninstalled,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("game-play-hero").is_none());
+    }
+
+    #[test]
     fn preview_play_action_records_activity_without_launching_placeholder_files() {
         let mut state = test_state();
         state.preview_mode = true;
