@@ -67,7 +67,19 @@ func copyTree(source, destination string) error {
 	if err != nil { return err }
 	if !info.IsDir() { return fmt.Errorf("source %s is not a directory", source) }
 	if info.Mode()&os.ModeSymlink != 0 { return fmt.Errorf("source directory must not be a symlink") }
-	if err := os.MkdirAll(destination, 0o750); err != nil { return err }
+	destinationAbs, err := filepath.Abs(destination)
+	if err != nil { return err }
+	relative, err := filepath.Rel(root, destinationAbs)
+	if err != nil { return err }
+	if relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))) {
+		return fmt.Errorf("destination must not be inside the imported source tree")
+	}
+	sourceRelative, err := filepath.Rel(destinationAbs, root)
+	if err != nil { return err }
+	if sourceRelative == "." || (sourceRelative != ".." && !strings.HasPrefix(sourceRelative, ".."+string(filepath.Separator))) {
+		return fmt.Errorf("source must not be inside the destination tree")
+	}
+	if err := os.MkdirAll(destinationAbs, 0o750); err != nil { return err }
 	count := 0
 	return filepath.WalkDir(root, func(current string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil { return walkErr }
@@ -85,15 +97,7 @@ func copyTree(source, destination string) error {
 		if entry.IsDir() { return os.MkdirAll(target, 0o750) }
 		if !info.Mode().IsRegular() { return fmt.Errorf("unsupported source file type: %s", current) }
 		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil { return err }
-		in, err := os.Open(current)
-		if err != nil { return err }
-		defer in.Close()
-		out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
-		if err != nil { return err }
-		_, copyErr := io.Copy(out, in)
-		closeErr := out.Close()
-		if copyErr != nil { return copyErr }
-		if closeErr != nil { return closeErr }
+		if err := copyFile(current, target); err != nil { return err }
 		return os.Chmod(target, info.Mode().Perm())
 	})
 }
