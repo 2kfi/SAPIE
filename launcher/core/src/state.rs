@@ -36,9 +36,28 @@ pub struct GameRecord {
     pub last_played: Option<u64>,
     #[serde(default)]
     pub favorite: bool,
+    /// Remote catalog identity for games installed through SAPIE's Remote Store.
+    #[serde(default)]
+    pub remote_game_id: Option<String>,
+    #[serde(default)]
+    pub remote_name: Option<String>,
+    #[serde(default)]
+    pub remote_install_root: Option<String>,
 }
 
 impl GameRecord {
+    pub fn is_remote(&self) -> bool {
+        self.remote_game_id.is_some() && self.remote_install_root.is_some()
+    }
+
+    pub fn is_installed(&self) -> bool {
+        if let Some(root) = self.remote_install_root.as_deref() {
+            Path::new(root).is_dir()
+        } else {
+            self.library.as_deref().is_some_and(|value| Path::new(value).is_file())
+        }
+    }
+
     pub fn new(exe_path: &str) -> Self {
         Self {
             exe_path: exe_path.to_string(),
