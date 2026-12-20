@@ -204,6 +204,7 @@ jobs:
       - name: Cargo clippy
         run: cargo clippy --manifest-path launcher/native/Cargo.toml --all-targets -- -D warnings
       - name: Release build
+        id: release-build
         run: cargo build --manifest-path launcher/native/Cargo.toml --release
       - name: Fetch live public metadata for preview games
         if: runner.os == 'Linux'
@@ -219,7 +220,7 @@ jobs:
           path: .sapie-preview-data/sapie-preview-metadata-report.json
           if-no-files-found: warn
       - name: Capture real Rune UI states as PNG
-        if: runner.os == 'Linux'
+        if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
         run: |
           set -euo pipefail
           snapshots="launcher/native/target/ui-snapshots"
@@ -254,13 +255,13 @@ jobs:
             "$app" --snap "$snapshots/$scene.png" --scene "$scene"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: runner.os == 'Linux'
+        if: always() && runner.os == 'Linux'
         with:
           name: sapie-rune-ui-pngs
           path: launcher/native/target/ui-snapshots/*.png
-          if-no-files-found: error
+          if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: runner.os == 'Linux'
+        if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
         with:
           name: sapie-native-launcher-linux-x64
           path: launcher/native/target/release/sapie-launcher
