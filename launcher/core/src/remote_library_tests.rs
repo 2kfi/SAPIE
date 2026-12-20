@@ -465,6 +465,30 @@ fn manifests_reject_file_directory_collisions_before_extraction() {
 }
 
 #[test]
+fn resume_install_skips_required_artifacts_already_installed() {
+    let metadata = metadata_with_required(
+        vec![
+            base_artifact("base-001", true, empty_dependency()),
+            base_artifact("base-002", true, empty_dependency()),
+        ],
+        vec!["base-001".into(), "base-002".into()],
+    );
+    let mut state = PersistedRemoteState {
+        schema_version: SCHEMA_VERSION,
+        games: BTreeMap::new(),
+    };
+    artifact_state_mut(&mut state, "123456", "base-001").install = InstallState::Installed;
+
+    assert_eq!(
+        pending_required_artifact_ids(&metadata, &state),
+        vec!["base-002".to_owned()]
+    );
+
+    artifact_state_mut(&mut state, "123456", "base-002").install = InstallState::Installed;
+    assert!(pending_required_artifact_ids(&metadata, &state).is_empty());
+}
+
+#[test]
 fn required_install_order_uses_dependency_readiness_not_metadata_order() {
     let first = base_artifact("base-001", true, empty_dependency());
     let mut second = base_artifact("base-002", true, empty_dependency());
