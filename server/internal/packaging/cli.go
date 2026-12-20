@@ -141,8 +141,12 @@ func runArt(args []string,out io.Writer)error{
 func parseSize(value string)(int64,error){
 	trimmed:=strings.TrimSpace(strings.ToLower(value))
 	multiplier:=int64(1)
-	for suffix,factor:=range map[string]int64{"kib":1<<10,"mib":1<<20,"gib":1<<30,"kb":1000,"mb":1000*1000,"gb":1000*1000*1000,"b":1}{
-		if strings.HasSuffix(trimmed,suffix){multiplier=factor;trimmed=strings.TrimSpace(strings.TrimSuffix(trimmed,suffix));break}
+	suffixes:=[]struct{name string; factor int64}{
+		{"gib",1<<30},{"mib",1<<20},{"kib",1<<10},
+		{"gb",1000*1000*1000},{"mb",1000*1000},{"kb",1000},{"b",1},
+	}
+	for _,suffix:=range suffixes{
+		if strings.HasSuffix(trimmed,suffix.name){multiplier=suffix.factor;trimmed=strings.TrimSpace(strings.TrimSuffix(trimmed,suffix.name));break}
 	}
 	number,err:=strconv.ParseInt(trimmed,10,64);if err!=nil{return 0,fmt.Errorf("invalid size %q",value)}
 	if number<=0||number>maxCompressedArchive/multiplier{return 0,fmt.Errorf("size must be positive and at most 2 GiB")}
