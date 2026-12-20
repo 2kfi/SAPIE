@@ -693,6 +693,7 @@ pub fn spec() -> AppSpec<SapieApp> {
             ("game-details", scene_game_details),
             ("game-details-far-cry-6", scene_game_details_far_cry_6),
             ("game-details-bread-fred", scene_game_details_bread_fred),
+            ("game-details-hypnospace", scene_game_details_hypnospace),
             ("add-game", scene_add_game),
             ("friends", scene_friends),
             ("requests", scene_requests),
@@ -840,6 +841,11 @@ fn scene_game_details_far_cry_6(s: &mut SapieApp) {
 fn scene_game_details_bread_fred(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::Game, true);
     select_preview_game(s, 1_607_680);
+}
+
+fn scene_game_details_hypnospace(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 844_590);
 }
 
 fn scene_add_game(s: &mut SapieApp) {
@@ -3819,6 +3825,7 @@ mod tests {
             ("game-details", scene_game_details, Page::Game),
             ("game-details-far-cry-6", scene_game_details_far_cry_6, Page::Game),
             ("game-details-bread-fred", scene_game_details_bread_fred, Page::Game),
+            ("game-details-hypnospace", scene_game_details_hypnospace, Page::Game),
             ("add-game", scene_add_game, Page::AddGame),
             ("friends", scene_friends, Page::Friends),
             ("requests", scene_requests, Page::Requests),
@@ -3839,7 +3846,7 @@ mod tests {
                 assert!(state.state.username.is_some());
             }
             if matches!(name, "home" | "library" | "game-details" | "game-details-bread-fred" | "friends" | "requests" | "blocked" | "lobbies") {
-                assert_eq!(state.state.games.len(), 6, "{name} scene contains the preview game library");
+                assert_eq!(state.state.games.len(), 7, "{name} scene contains the preview game library");
             }
             if expected_page == Page::Friends {
                 assert!(state.social.is_some(), "friends scene contains server-shaped friend data");
