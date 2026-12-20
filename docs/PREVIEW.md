@@ -46,4 +46,4 @@ These are API-shaped test responses, not records inserted into a real SAPIE acco
 
 ## CI scenes
 
-The `sapie-rune-ui-pngs` artifact includes populated Home, Grid/selected/List Library, Friends, Requests, Blocked, Lobbies and individual game-detail scenes for all nine games, alongside signed-out and empty Home/Library regression scenes. Runtime tests cover all seeded AppIDs, mixed installed/uninstalled state, live metadata coverage, numeric online/offline presence, pointer-driven friend/lobby actions and the preview Play guard.
+The `sapie-rune-ui-pngs` artifact includes populated Home, Grid/selected/List Library, Friends, Requests, Blocked, Lobbies and individual game-detail scenes for all nine games, alongside signed-out and empty Home/Library regression scenes. Runtime tests cover all seeded AppIDs, mixed installed/uninstalled state, live metadata coverage, numeric online/offline presence, pointer-driven library selection/favorites/filters/sorting/Grid-List switching, game Play/readiness, friend/request/block/invite actions and lobby joining.
