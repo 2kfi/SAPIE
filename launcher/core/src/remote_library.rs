@@ -142,11 +142,17 @@ pub struct ArchiveDescriptor {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct DownloadDependency {
+    pub artifact_id: String,
+    pub status: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct DownloadDefinition {
     #[serde(default)]
     pub priority: i32,
     #[serde(default)]
-    pub depends_on: Vec<String>,
+    pub depends_on: Vec<DownloadDependency>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -730,16 +736,16 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
             )));
         }
         for dependency in &artifact.download.depends_on {
-            if !artifacts.contains_key(dependency.as_str())
-                && !metadata
-                    .installation
-                    .artifacts
-                    .iter()
-                    .any(|candidate| candidate.id == *dependency)
-            {
+            if dependency.status != "verified" {
                 return Err(invalid(format!(
-                    "Artifact {} depends on missing download artifact {dependency}.",
-                    artifact.id
+                    "Artifact {} download dependency {} has unsupported status {:?}; only verified is supported.",
+                    artifact.id, dependency.artifact_id, dependency.status
+                )));
+            }
+            if !artifacts.contains_key(dependency.artifact_id.as_str()) {
+                return Err(invalid(format!(
+                    "Artifact {} depends on missing download artifact {}.",
+                    artifact.id, dependency.artifact_id
                 )));
             }
         }
@@ -820,7 +826,15 @@ fn validate_dependency_graphs(metadata: &GameMetadata, required: &HashSet<&str>)
     let mut download_edges = HashMap::<String, Vec<String>>::new();
     let mut install_edges = HashMap::<String, Vec<String>>::new();
     for artifact in &metadata.installation.artifacts {
-        download_edges.insert(artifact.id.clone(), artifact.download.depends_on.clone());
+        download_edges.insert(
+            artifact.id.clone(),
+            artifact
+                .download
+                .depends_on
+                .iter()
+                .map(|dependency| dependency.artifact_id.clone())
+                .collect(),
+        );
         let mut references = Vec::new();
         collect_install_references(&artifact.install.depends_on, &mut references);
         for reference in references {
@@ -1164,13 +1178,13 @@ fn download_dependency_closure(
             ))
         })?;
         for dependency in &artifact.download.depends_on {
-            if !artifacts.contains_key(dependency.as_str()) {
+            if !artifacts.contains_key(dependency.artifact_id.as_str()) {
                 return Err(invalid(format!(
-                    "Artifact {} depends on missing download artifact {dependency}.",
-                    artifact.id
+                    "Artifact {} depends on missing download artifact {}.",
+                    artifact.id, dependency.artifact_id
                 )));
             }
-            pending.push_back(dependency.clone());
+            pending.push_back(dependency.artifact_id.clone());
         }
     }
     Ok(selected)
@@ -1206,7 +1220,9 @@ fn download_artifacts(
                     .download
                     .depends_on
                     .iter()
-                    .all(|dependency| !remaining_ids.contains(dependency.as_str()))
+                    .all(|dependency| {
+                        !remaining_ids.contains(dependency.artifact_id.as_str())
+                    })
             })
             .cloned()
             .collect::<Vec<_>>();
