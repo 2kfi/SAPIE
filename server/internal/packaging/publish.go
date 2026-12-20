@@ -32,6 +32,8 @@ func PublishGame(libraryRoot, gameDirectory, id string, update bool) error {
 	indexPath:=filepath.Join(root,"library.json")
 	var catalog Catalog
 	indexBytes,readErr:=os.ReadFile(indexPath)
+	previousIndex := append([]byte(nil), indexBytes...)
+	indexExisted := readErr == nil
 	switch {
 	case readErr==nil:
 		if err:=schema.Validate("library-v1",indexBytes);err!=nil{return fmt.Errorf("existing library.json is invalid: %w",err)}
@@ -67,6 +69,7 @@ func PublishGame(libraryRoot, gameDirectory, id string, update bool) error {
 	if err:=atomicWrite(indexPath,nextIndex,0o640);err!=nil{
 		_ = os.RemoveAll(destination)
 		if hadPrevious{_ = os.Rename(backup,destination)}
+		if indexExisted { _ = atomicWrite(indexPath, previousIndex, 0o640) } else { _ = os.Remove(indexPath) }
 		return fmt.Errorf("publish catalog index: %w",err)
 	}
 	if hadPrevious{_ = os.RemoveAll(backup)}
