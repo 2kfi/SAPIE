@@ -151,6 +151,24 @@ func TestImportRejectsTraversalSymlinksAndInstallerFormats(t *testing.T) {
 	if err:=importSource(filepath.Join(temp,"setup.exe"),filepath.Join(temp,"exe-out"));err==nil||!strings.Contains(err.Error(),"extract it"){t.Fatalf("installer message = %v",err)}
 }
 
+func TestCleanRelativeRejectsWindowsPathAliases(t *testing.T) {
+	for _, value := range []string{
+		"CON", "con.txt", "NUL", "aux.log", "COM1", "LPT9", "CONIN$",
+		"name.", "name ", "bad<name", "folder/aux.log", "folder/bad|name",
+	} {
+		if _, err := cleanRelative(value); err == nil {
+			t.Errorf("cleanRelative(%q) accepted a Windows-specific path alias", value)
+		}
+	}
+	for _, value := range []string{
+		"data/bin/game.exe", "COM0", "COM10", "concussion.txt", "my-con.txt",
+	} {
+		if _, err := cleanRelative(value); err != nil {
+			t.Errorf("cleanRelative(%q) rejected a portable filename: %v", value, err)
+		}
+	}
+}
+
 func TestManifestOutputPathsRejectFileDirectoryCollisions(t *testing.T) {
 	cases := []struct {
 		left  string
