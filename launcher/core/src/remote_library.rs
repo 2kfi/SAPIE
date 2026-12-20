@@ -411,6 +411,32 @@ fn safe_game_id(value: &str) -> bool {
     value.len() == 6 && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+fn windows_reserved_segment(value: &str) -> bool {
+    if value.is_empty()
+        || value.ends_with(['.', ' '])
+        || value
+            .chars()
+            .any(|character| character.is_control() || matches!(character, '<' | '>' | '"' | '|' | '?' | '*'))
+    {
+        return true;
+    }
+    let basename = value
+        .split('.')
+        .next()
+        .unwrap_or(value)
+        .trim_end_matches(['.', ' '])
+        .to_ascii_uppercase();
+    matches!(
+        basename.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "CLOCK$"
+            | "COM¹" | "COM²" | "COM³" | "LPT¹" | "LPT²" | "LPT³"
+    ) || ["COM", "LPT"].iter().any(|prefix| {
+        basename
+            .strip_prefix(prefix)
+            .is_some_and(|suffix| matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"))
+    })
+}
+
 fn safe_relative(value: &str) -> Result<PathBuf> {
     if value.is_empty()
         || value
@@ -423,7 +449,15 @@ fn safe_relative(value: &str) -> Result<PathBuf> {
     let mut result = PathBuf::new();
     for component in Path::new(value).components() {
         match component {
-            Component::Normal(part) => result.push(part),
+            Component::Normal(part) => {
+                let segment = part.to_string_lossy();
+                if windows_reserved_segment(&segment) {
+                    return Err(invalid(format!(
+                        "Unsafe platform-specific package path segment: {segment}"
+                    )));
+                }
+                result.push(part);
+            },
             _ => return Err(invalid(format!("Unsafe relative package path: {value}"))),
         }
     }
