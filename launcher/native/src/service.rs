@@ -3,12 +3,52 @@ use sapie_core::error::ErrorKind;
 use sapie_core::game;
 use sapie_core::metadata::{self, GameMetadata};
 use sapie_core::platform::{Platform, SystemPlatform};
+use sapie_core::remote_library;
 use sapie_core::state::{self, GameRecord, LauncherState};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
+
+
+pub fn fetch_remote_catalog() -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let current = state::load(&platform).map_err(|error| error.to_string())?;
+    let server = current.server.as_deref().ok_or_else(|| "Sign in to your SAPIE server before opening the remote store.".to_owned())?;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let catalog = remote_library::fetch_catalog(server, &data_dir).map_err(|error| error.to_string())?;
+    serde_json::to_value(catalog).map_err(|error| error.to_string())
+}
+
+pub fn fetch_remote_game_metadata(game_id: &str) -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let current = state::load(&platform).map_err(|error| error.to_string())?;
+    let server = current.server.as_deref().ok_or_else(|| "Sign in to your SAPIE server before opening the remote store.".to_owned())?;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let metadata = remote_library::fetch_game_metadata(server, game_id, &data_dir).map_err(|error| error.to_string())?;
+    serde_json::to_value(metadata).map_err(|error| error.to_string())
+}
+
+pub fn install_remote_game(game_id: &str) -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let current = state::load(&platform).map_err(|error| error.to_string())?;
+    let server = current.server.as_deref().ok_or_else(|| "Sign in to your SAPIE server before installing a remote game.".to_owned())?;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let install_root = data_dir.join("remote-games").join(game_id);
+    let result = remote_library::install_game(server, game_id, &install_root, &data_dir).map_err(|error| error.to_string())?;
+    serde_json::to_value(result).map_err(|error| error.to_string())
+}
+
+pub fn install_remote_artifact(game_id: &str, artifact_id: &str) -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let current = state::load(&platform).map_err(|error| error.to_string())?;
+    let server = current.server.as_deref().ok_or_else(|| "Sign in to your SAPIE server before installing a package.".to_owned())?;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let install_root = data_dir.join("remote-games").join(game_id);
+    let result = remote_library::install_optional_artifact(server, game_id, artifact_id, &install_root, &data_dir).map_err(|error| error.to_string())?;
+    serde_json::to_value(result).map_err(|error| error.to_string())
+}
 
 pub fn load_state() -> Result<LauncherState, String> {
     let platform = SystemPlatform;
