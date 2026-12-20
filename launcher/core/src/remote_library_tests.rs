@@ -488,15 +488,15 @@ fn required_install_order_uses_dependency_readiness_not_metadata_order() {
     };
 
     assert_eq!(
-        next_installable_required_artifact(&pending, &metadata, &state),
-        Some(1),
+        eligible_required_artifact_ids(&pending, &metadata, &state),
+        vec!["base-001".to_owned()],
         "base-001 must be selected before base-002 despite metadata list order"
     );
 
     artifact_state_mut(&mut state, "123456", "base-001").install = InstallState::Installed;
     assert_eq!(
-        next_installable_required_artifact(&pending[..1], &metadata, &state),
-        Some(0),
+        eligible_required_artifact_ids(&pending, &metadata, &state),
+        vec!["base-002".to_owned()],
         "base-002 must become eligible once base-001 is installed"
     );
 }
