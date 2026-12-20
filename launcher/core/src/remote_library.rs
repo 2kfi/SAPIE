@@ -768,7 +768,8 @@ pub fn cache_artwork(
         }
         let _ = fs::remove_file(&destination);
     }
-    let remote_path = if asset.path.starts_with(&format!("{game_id}/")) { asset.path.clone() } else { format!("{game_id}/{}", asset.path) };\n    let bytes = fetch_bytes(server, &remote_path, asset.size_bytes)?;
+    let remote_path = if asset.path.starts_with(&format!("{game_id}/")) { asset.path.clone() } else { format!("{game_id}/{}", asset.path) };
+    let bytes = fetch_bytes(server, &remote_path, asset.size_bytes)?;
     let hash = hex_sha256(&bytes);
     if bytes.len() as u64 != asset.size_bytes || !hash.eq_ignore_ascii_case(&asset.sha256) {
         return Err(invalid("Artwork content does not match its published size and SHA-256."));
