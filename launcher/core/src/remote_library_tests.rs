@@ -1,7 +1,4 @@
-
-#[cfg(test)]
-mod tests {
-    use super::*;
+use super::*;
 
     fn empty_dependency() -> DependencyExpression {
         DependencyExpression { all: Some(Vec::new()), ..DependencyExpression::default() }
@@ -284,4 +281,3 @@ mod tests {
         acyclic.insert("base".into(), Vec::new());
         assert!(detect_cycles(&acyclic).is_ok());
     }
-}
