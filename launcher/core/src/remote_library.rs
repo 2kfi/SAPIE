@@ -1356,3 +1356,7 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
 fn unique_stamp() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()
 }
+
+#[cfg(test)]
+#[path = "remote_library_tests.rs"]
+mod tests;
