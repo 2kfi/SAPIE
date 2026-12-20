@@ -761,6 +761,19 @@ fn parallel_install_batches_only_disjoint_write_manifests() {
 }
 
 #[test]
+fn parallel_install_scheduler_normalizes_equivalent_manifest_paths() {
+    let plans = vec![
+        test_install_plan("base-a", &["data//maps/map.bin"]),
+        test_install_plan("base-b", &["data/maps/map.bin"]),
+    ];
+    assert_eq!(
+        select_parallel_install_batch(&plans, 4),
+        vec![0],
+        "equivalent normalized paths must never share a parallel batch"
+    );
+}
+
+#[test]
 fn output_path_conflicts_include_duplicates_and_parent_child_collisions() {
     assert!(paths_conflict("bin/game.exe", "bin/game.exe"));
     assert!(paths_conflict("data", "data/maps/map01.iwd"));
