@@ -19,6 +19,7 @@ type Game struct {
 	GameModes         []string `json:"game_modes,omitempty"`
 	ShortDescription  string   `json:"short_description,omitempty"`
 	Description       string   `json:"description,omitempty"`
+	DescriptionPath   string   `json:"description_path,omitempty"`
 	AgeRating         string   `json:"age_rating,omitempty"`
 	OfficialWebsite   string         `json:"official_website,omitempty"`
 	SystemRequirements map[string]any `json:"system_requirements,omitempty"`
@@ -136,10 +137,11 @@ type GameMetadata struct {
 		Assets map[string]any `json:"assets"`
 	} `json:"metadata_art"`
 	Installation struct {
+		GameRoot          string     `json:"game_root"`
 		RequiredArtifacts []string   `json:"required_artifacts"`
 		Artifacts         []Artifact `json:"artifacts"`
 	} `json:"installation"`
-	ExecutionPolicy map[string]any `json:"execution_policy,omitempty"`
+	ExecutionPolicy map[string]any `json:"execution_policy"`
 }
 
 type ReceiptArtifact struct {
@@ -160,6 +162,7 @@ type PackageReceipt struct {
 
 func newGameMetadata(project Project) GameMetadata {
 	result := GameMetadata{SchemaVersion: 1, GameID: project.GameID, Game: project.Game, MetadataSources: project.MetadataSources}
+	result.Installation.GameRoot = "${GAME_ROOT}"
 	result.MetadataArt.Assets = make(map[string]any, len(project.Assets))
 	var screenshots []Asset
 	keys := make([]string, 0, len(project.Assets))
@@ -182,11 +185,14 @@ func newGameMetadata(project Project) GameMetadata {
 	}
 	result.ExecutionPolicy = map[string]any{
 		"max_base_artifact_size_bytes": int64(2_147_483_648),
+		"download_dependencies_gate_download_only": true,
+		"download_artifacts_without_dependencies_concurrently": true,
 		"verify_sha256_before_install": true,
 		"parallel_install_requires_disjoint_write_manifests": true,
 		"unknown_write_manifests_must_install_serially": true,
 		"reject_absolute_archive_paths": true,
 		"reject_parent_directory_traversal": true,
+		"reject_paths_resolving_outside_install_root": true,
 		"reject_dependency_cycles": true,
 	}
 	return result
