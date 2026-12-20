@@ -43,6 +43,43 @@ pub fn install_remote_game(game_id: &str) -> Result<Value, String> {
     serde_json::to_value(result).map_err(|error| error.to_string())
 }
 
+pub fn register_remote_game(game_id: &str, executable: &str) -> Result<LauncherState, String> {
+    if game_id.len() != 6 || !game_id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("Remote game ID must be exactly six decimal digits.".to_owned());
+    }
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    let server = current.server.as_deref().ok_or_else(|| {
+        "Sign in to your SAPIE server before registering a remote game.".to_owned()
+    })?;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let install_root = data_dir.join("remote-games").join(game_id)
+        .canonicalize().map_err(|error| format!("Remote game is not installed: {error}"))?;
+    let executable = Path::new(executable).canonicalize()
+        .map_err(|error| format!("Could not resolve the selected game executable: {error}"))?;
+    if !executable.is_file() || !executable.starts_with(&install_root) {
+        return Err("Choose an executable file inside this game's managed installation directory.".to_owned());
+    }
+
+    let metadata = remote_library::fetch_game_metadata(server, game_id, &data_dir)
+        .map_err(|error| error.to_string())?;
+    let artwork = remote_library::cache_game_artwork(server, &metadata, &data_dir)
+        .map_err(|error| error.to_string())?;
+    let path = executable.to_string_lossy().into_owned();
+    let mut record = GameRecord::new(&path);
+    record.remote_game_id = Some(game_id.to_owned());
+    record.remote_name = Some(metadata.game.friendly_name.clone());
+    record.remote_install_root = Some(install_root.to_string_lossy().into_owned());
+    record.cover_path = artwork.get("poster").map(|path| path.to_string_lossy().into_owned());
+    record.appid = metadata.game.steam.as_ref().map(|steam| steam.appid);
+    record.arch = "remote".to_owned();
+    record.era = "package".to_owned();
+    record.configured = true;
+    current.games.insert(path, record);
+    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    Ok(current)
+}
+
 pub fn install_remote_artifact(game_id: &str, artifact_id: &str) -> Result<Value, String> {
     let platform = SystemPlatform;
     let current = state::load(&platform).map_err(|error| error.to_string())?;
@@ -302,18 +339,26 @@ pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherS
 
     let message = match command {
         GameCommand::Play => {
-            let token = platform
-                .keychain()
-                .get()
-                .map_err(|error| error.to_string())?
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| "Sign in before launching this game.".to_owned())?;
-            let pid = game::launch(executable, &record, &token, &platform)
-                .map_err(|error| error.to_string())?;
+            let pid = if record.is_remote() {
+                game::launch_remote(executable, &record, &platform)
+                    .map_err(|error| error.to_string())?
+            } else {
+                let token = platform
+                    .keychain()
+                    .get()
+                    .map_err(|error| error.to_string())?
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(|| "Sign in before launching this game.".to_owned())?;
+                game::launch(executable, &record, &token, &platform)
+                    .map_err(|error| error.to_string())?
+            };
             record.last_played = Some(auth::now_secs());
             format!("Game process started (PID {pid}).")
         }
         GameCommand::Repair => {
+            if record.is_remote() {
+                return Err("Remote packages are repaired from Remote Store by reinstalling the affected artifact.".to_owned());
+            }
             if !record.configured {
                 return Err("Add and configure this game before repairing it.".to_owned());
             }
@@ -340,6 +385,9 @@ pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherS
             "SAPIE library repaired and game configuration refreshed.".to_owned()
         }
         GameCommand::Restore => {
+            if record.is_remote() {
+                return Err("Remote games do not replace an existing Steam library. Remove the launcher entry instead.".to_owned());
+            }
             game::restore(executable, Some(&record), None)
                 .map_err(|error| error.to_string())?;
             record.library = None;
@@ -347,6 +395,11 @@ pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherS
             "Original Steam library restored.".to_owned()
         }
         GameCommand::Remove => {
+            if record.is_remote() {
+                current.games.remove(executable);
+                state::save(&platform, &current).map_err(|error| error.to_string())?;
+                return Ok((current, "Removed the game from the launcher library. Its installed files were kept on disk.".to_owned()));
+            }
             match game::restore(executable, Some(&record), None) {
                 Ok(_) => {}
                 Err(error) if error.kind == ErrorKind::NotFound => {
