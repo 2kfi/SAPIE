@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
-use tar::{Archive, EntryType};
+use tar::Archive;
 
 const SCHEMA_VERSION: u32 = 1;
 const MAX_BASE_ARCHIVE_BYTES: u64 = 2_147_483_648;
