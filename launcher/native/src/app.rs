@@ -1,4 +1,5 @@
 use crate::service::{self, GameCommand};
+use crate::preview;
 use crate::tokens;
 use rune::tok::type_;
 use rune::{
@@ -166,6 +167,7 @@ pub struct SapieApp {
     cover_images: HashMap<String, Image>,
     hero_images: HashMap<String, Image>,
     metadata: HashMap<String, GameMetadata>,
+    preview_social: Value,
 }
 
 impl SapieApp {
@@ -233,6 +235,7 @@ impl SapieApp {
             cover_images: HashMap::new(),
             hero_images: HashMap::new(),
             metadata,
+            preview_social: preview::social_state(),
         }
     }
 
@@ -255,7 +258,10 @@ impl SapieApp {
         self.error = None;
         self.notice = None;
         self.page = page;
-        if let Some(steam_id) = self.state.steam_id {
+        if self.preview_mode {
+            self.social = preview_social_page(page, &self.preview_social);
+            self.social_page = self.social.as_ref().map(|_| page);
+        } else if let Some(steam_id) = self.state.steam_id {
             if let Some(path) = page.api_path(steam_id) {
                 self.social = None;
                 self.social_page = Some(page);
@@ -290,6 +296,22 @@ impl SapieApp {
         body: Option<Value>,
         success: &'static str,
     ) {
+        if self.preview_mode {
+            match preview::apply_social_action(&mut self.preview_social, method, &path, body) {
+                Ok(()) => {
+                    self.social = preview_social_page(page, &self.preview_social);
+                    self.social_page = self.social.as_ref().map(|_| page);
+                    self.error = None;
+                    self.notice = Some(
+                        "Preview action applied locally. No request was sent to a server."
+                            .to_owned(),
+                    );
+                }
+                Err(error) => self.error = Some(error),
+            }
+            return;
+        }
+
         let refresh_path = match (page, self.state.steam_id) {
             (Page::Friends, _) => "/friends".to_owned(),
             (Page::Requests, _) => "/friends/requests".to_owned(),
@@ -310,6 +332,50 @@ impl SapieApp {
     }
 
     fn game_action(&mut self, path: String, command: GameCommand, label: &'static str, page: Page) {
+        if self.preview_mode {
+            match command {
+                GameCommand::Favorite(value) => {
+                    if let Some(record) = self.state.games.get_mut(&path) {
+                        record.favorite = value;
+                    }
+                    self.notice = Some(if value {
+                        "Preview favorite updated locally.".to_owned()
+                    } else {
+                        "Preview favorite removed locally.".to_owned()
+                    });
+                }
+                GameCommand::Play => {
+                    if let Some(record) = self.state.games.get_mut(&path) {
+                        record.last_played = Some(
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_secs(),
+                        );
+                    }
+                    self.notice = Some(
+                        "Preview launch recorded locally. Placeholder files are never executed."
+                            .to_owned(),
+                    );
+                }
+                GameCommand::SaveOptions { arguments, preload } => {
+                    if let Some(record) = self.state.games.get_mut(&path) {
+                        record.launch_args = arguments;
+                        record.ld_preload = preload;
+                    }
+                    self.notice = Some("Preview launch options saved locally.".to_owned());
+                }
+                _ => {
+                    self.notice = Some(
+                        "Install, repair, restore and remove are disabled for preview records."
+                            .to_owned(),
+                    );
+                }
+            }
+            self.error = None;
+            return;
+        }
+
         self.begin_work(label, move || {
             let (state, message) = service::game_command(&path, command)?;
             Ok(WorkResult::State {
@@ -619,8 +685,11 @@ pub fn spec() -> AppSpec<SapieApp> {
         scenes: &[
             ("signed-out", scene_signed_out),
             ("home-empty", scene_home_empty),
+            ("home", scene_home),
             ("library-empty", scene_library_empty),
+            ("library", scene_library),
             ("game-details", scene_game_details),
+            ("game-details-bread-fred", scene_game_details_bread_fred),
             ("add-game", scene_add_game),
             ("friends", scene_friends),
             ("requests", scene_requests),
@@ -636,16 +705,34 @@ pub fn spec() -> AppSpec<SapieApp> {
 }
 
 const PREVIEW_NOTICE: &str =
-    "Snapshot preview only. No live account, game records, or server data are included.";
+    "Preview data only. Friend actions are simulated locally; public game metadata is fetched separately.";
 
-fn prepare_preview_scene(s: &mut SapieApp, page: Page) {
-    s.state = LauncherState::default();
-    s.metadata.clear();
+fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
+    s.state = if populated {
+        match preview::seed_state() {
+            Ok(state) => state,
+            Err(error) => {
+                s.error = Some(format!("Could not prepare preview library: {error}"));
+                LauncherState::default()
+            }
+        }
+    } else {
+        LauncherState::default()
+    };
+    if !populated {
+        s.metadata.clear();
+    }
+    s.preview_social = preview::social_state();
     s.metadata_refresh_pending.clear();
     s.metadata_menu_open = None;
     if page != Page::SignIn {
-        s.state.username = Some("preview".to_owned());
-        s.state.persona_name = Some("Preview account".to_owned());
+        if populated {
+            s.state.username = Some("2kfi".to_owned());
+            s.state.persona_name = Some("2kfi".to_owned());
+        } else {
+            s.state.username = Some("preview".to_owned());
+            s.state.persona_name = Some("Preview account".to_owned());
+        }
     }
     s.page = page;
     s.selected_game = None;
@@ -655,8 +742,12 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page) {
     s.library_sort = LibrarySort::LastPlayed;
     s.library_layout = LibraryLayout::Grid;
     s.detection = None;
-    s.social = None;
-    s.social_page = None;
+    s.social = if populated {
+        preview_social_page(page, &s.preview_social)
+    } else {
+        None
+    };
+    s.social_page = s.social.as_ref().map(|_| page);
     s.friend_name.clear();
     s.game_arguments.clear();
     s.game_preload.clear();
@@ -665,63 +756,104 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page) {
     s.offline = false;
     s.preview_mode = true;
     s.error = None;
-    s.notice = Some(PREVIEW_NOTICE.to_owned());
-    s.log_cache.clear();
+    s.notice = Some(if populated {
+        PREVIEW_NOTICE.to_owned()
+    } else {
+        "Empty-state snapshot. No live account or server records are used.".to_owned()
+    });
+    s.log_cache = String::new();
+}
+
+fn preview_social_page(page: Page, social: &Value) -> Option<Value> {
+    match page {
+        Page::Friends => Some(json!({"friends": social["friends"].clone()})),
+        Page::Requests => Some(json!({
+            "incoming": social["incoming"].clone(),
+            "outgoing": social["outgoing"].clone()
+        })),
+        Page::Blocked => Some(json!({"blocked": social["blocked"].clone()})),
+        Page::Lobbies => Some(json!({"lobbies": social["lobbies"].clone()})),
+        Page::Activity => Some(json!({"events": []})),
+        _ => None,
+    }
+}
+
+fn select_preview_game(s: &mut SapieApp, app_id: u32) {
+    s.selected_game = s
+        .state
+        .games
+        .values()
+        .find(|record| record.appid == Some(app_id))
+        .map(|record| record.exe_path.clone());
 }
 
 fn scene_signed_out(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::SignIn);
+    prepare_preview_scene(s, Page::SignIn, false);
     s.server.clear();
     s.username.clear();
     s.password.clear();
 }
 
 fn scene_home_empty(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Home);
+    prepare_preview_scene(s, Page::Home, false);
+}
+
+fn scene_home(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Home, true);
 }
 
 fn scene_library_empty(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Library);
+    prepare_preview_scene(s, Page::Library, false);
+}
+
+fn scene_library(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Library, true);
 }
 
 fn scene_game_details(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Game);
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 2_369_390);
+}
+
+fn scene_game_details_bread_fred(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Game, true);
+    select_preview_game(s, 1_607_680);
 }
 
 fn scene_add_game(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::AddGame);
+    prepare_preview_scene(s, Page::AddGame, true);
 }
 
 fn scene_friends(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Friends);
+    prepare_preview_scene(s, Page::Friends, true);
 }
 
 fn scene_requests(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Requests);
+    prepare_preview_scene(s, Page::Requests, true);
 }
 
 fn scene_blocked(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Blocked);
+    prepare_preview_scene(s, Page::Blocked, true);
 }
 
 fn scene_lobbies(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Lobbies);
+    prepare_preview_scene(s, Page::Lobbies, true);
 }
 
 fn scene_activity(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Activity);
+    prepare_preview_scene(s, Page::Activity, true);
 }
 
 fn scene_settings(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Settings);
+    prepare_preview_scene(s, Page::Settings, true);
 }
 
 fn scene_about(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::About);
+    prepare_preview_scene(s, Page::About, true);
 }
 
 fn scene_logs(s: &mut SapieApp) {
-    prepare_preview_scene(s, Page::Logs);
+    prepare_preview_scene(s, Page::Logs, true);
 }
 
 fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
@@ -3407,6 +3539,7 @@ mod tests {
             cover_images: HashMap::new(),
             hero_images: HashMap::new(),
             metadata: HashMap::new(),
+            preview_social: preview::social_state(),
         }
     }
 
@@ -3600,8 +3733,11 @@ mod tests {
         let scenes = [
             ("signed-out", scene_signed_out as fn(&mut SapieApp), Page::SignIn),
             ("home-empty", scene_home_empty, Page::Home),
+            ("home", scene_home, Page::Home),
             ("library-empty", scene_library_empty, Page::Library),
+            ("library", scene_library, Page::Library),
             ("game-details", scene_game_details, Page::Game),
+            ("game-details-bread-fred", scene_game_details_bread_fred, Page::Game),
             ("add-game", scene_add_game, Page::AddGame),
             ("friends", scene_friends, Page::Friends),
             ("requests", scene_requests, Page::Requests),
@@ -3619,7 +3755,13 @@ mod tests {
             assert_eq!(state.page, expected_page, "{name} scene selects the right page");
             assert!(state.preview_mode, "{name} scene is clearly marked as preview-only");
             if expected_page != Page::SignIn {
-                assert_eq!(state.state.username.as_deref(), Some("preview"));
+                assert!(state.state.username.is_some());
+            }
+            if matches!(name, "home" | "library" | "game-details" | "game-details-bread-fred" | "friends" | "requests" | "blocked" | "lobbies") {
+                assert_eq!(state.state.games.len(), 6, "{name} scene contains the preview game library");
+            }
+            if expected_page == Page::Friends {
+                assert!(state.social.is_some(), "friends scene contains server-shaped friend data");
             }
 
             let mut runtime = Runtime::new(
