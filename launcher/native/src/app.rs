@@ -289,7 +289,11 @@ impl SapieApp {
             self.load_selected_game_options();
         }
         if page == Page::Logs {
-            self.log_cache = service::read_log();
+            self.log_cache = if self.preview_mode {
+                String::new()
+            } else {
+                service::read_log()
+            };
         }
     }
 
@@ -787,8 +791,9 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     } else {
         LauncherState::default()
     };
-    if populated {
+    if populated && std::env::var_os("XDG_DATA_HOME").is_some_and(|value| !value.is_empty()) {
         // Re-key cached provider results against the preview fixture paths for this process.
+        // Never fall back to the user's normal application-data directory for a scene preview.
         s.metadata = service::cached_game_metadata(&s.state);
     } else {
         s.metadata.clear();
