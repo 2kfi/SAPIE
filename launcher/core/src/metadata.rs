@@ -11,7 +11,6 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const TTL_SECONDS: u64 = 30 * 24 * 60 * 60;
 const USER_AGENT: &str = "SAPIE-Launcher/0.5 (https://github.com/2kfi/SAPIE; public game metadata)";
 const STEAM_ENDPOINT: &str = "https://store.steampowered.com/api/appdetails";
 const WIKIDATA_ENDPOINT: &str = "https://query-next.wikidata.org/sparql";
@@ -184,7 +183,6 @@ struct CacheEntry {
     last_modified: Option<String>,
     last_successful_fetch: Option<u64>,
     last_validation: Option<u64>,
-    expires_at: u64,
     retry_after: Option<u64>,
     failures: u32,
     last_error: Option<String>,
@@ -586,15 +584,33 @@ pub fn refresh_metadata(
     data_dir: &Path,
     app_id: u32,
 ) -> (Option<GameMetadata>, Vec<ProviderError>) {
-    let steam = SteamStorefrontProvider;
-    let wikidata = WikidataProvider;
-    refresh_with_providers(data_dir, app_id, &[&steam, &wikidata])
+    refresh_with_providers(data_dir, app_id, false)
+}
+
+/// Explicitly revalidate a cached AppID. Existing metadata remains available while providers
+/// are checked; provider Retry-After/backoff is still honored.
+pub fn force_refresh_metadata(
+    data_dir: &Path,
+    app_id: u32,
+) -> (Option<GameMetadata>, Vec<ProviderError>) {
+    refresh_with_providers(data_dir, app_id, true)
 }
 
 fn refresh_with_providers(
     data_dir: &Path,
     app_id: u32,
+    force: bool,
+) -> (Option<GameMetadata>, Vec<ProviderError>) {
+    let steam = SteamStorefrontProvider;
+    let wikidata = WikidataProvider;
+    refresh_with_providers_from(data_dir, app_id, &[&steam, &wikidata], force)
+}
+
+fn refresh_with_providers_from(
+    data_dir: &Path,
+    app_id: u32,
     providers: &[&dyn MetadataProvider],
+    force: bool,
 ) -> (Option<GameMetadata>, Vec<ProviderError>) {
     let store = CacheStore::new(data_dir);
     let now = now_secs();
@@ -604,7 +620,10 @@ fn refresh_with_providers(
         let provider_id = provider.provider_id();
         let mut entry = store.load(provider_id, app_id);
         if entry.as_ref().is_some_and(|cached| {
-            now < cached.expires_at || cached.retry_after.is_some_and(|until| now < until)
+            cached.retry_after.is_some_and(|until| now < until)
+                || (!force
+                    && (cached.last_successful_fetch.is_some()
+                        || cached.last_validation.is_some()))
         }) {
             continue;
         }
@@ -624,7 +643,6 @@ fn refresh_with_providers(
             }) => {
                 if let Some(mut cached) = entry.take() {
                     cached.last_validation = Some(now);
-                    cached.expires_at = now.saturating_add(TTL_SECONDS);
                     cached.retry_after = None;
                     cached.failures = 0;
                     cached.last_error = None;
@@ -652,6 +670,9 @@ fn refresh_with_providers(
                     continue;
                 }
                 if provider_id == "steam" {
+                    if let Some(cached) = entry.as_ref() {
+                        reuse_cached_artwork_paths(&mut metadata, &cached.metadata);
+                    }
                     download_artwork(data_dir, app_id, &mut metadata);
                 }
                 let mut source = provider.source(app_id);
@@ -665,7 +686,6 @@ fn refresh_with_providers(
                     last_modified,
                     last_successful_fetch: Some(now),
                     last_validation: Some(now),
-                    expires_at: now.saturating_add(TTL_SECONDS),
                     retry_after: None,
                     failures: 0,
                     last_error: None,
@@ -1037,10 +1057,29 @@ fn image_extension(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+fn reuse_cached_artwork_paths(metadata: &mut GameMetadata, cached: &GameMetadata) {
+    for asset in &mut metadata.artwork {
+        if asset.cached_path.as_deref().is_some_and(|path| Path::new(path).is_file()) {
+            continue;
+        }
+        if let Some(previous) = cached.artwork.iter().find(|previous| {
+            previous.kind == asset.kind
+                && previous.source_url == asset.source_url
+                && previous.cached_path.as_deref().is_some_and(|path| Path::new(path).is_file())
+        }) {
+            asset.cached_path = previous.cached_path.clone();
+        }
+    }
+}
+
 fn download_artwork(data_dir: &Path, app_id: u32, metadata: &mut GameMetadata) {
     let root = data_dir.join("cache").join("artwork");
     let mut downloaded = 0usize;
     for asset in &mut metadata.artwork {
+        // Screenshot URLs stay in metadata; download only assets used by launcher surfaces.
+        if asset.kind == ArtworkKind::Screenshot {
+            continue;
+        }
         if downloaded >= MAX_ARTWORK_DOWNLOADS {
             break;
         }
@@ -1263,43 +1302,29 @@ mod tests {
                 ..Default::default()
             },
             source: SteamStorefrontProvider.source(220),
-            expires_at: now_secs() + TTL_SECONDS,
             last_successful_fetch: Some(now_secs()),
             ..Default::default()
         };
         store.save("steam", 220, &entry).unwrap();
         let loaded = store.load("steam", 220).unwrap();
         assert_eq!(loaded.metadata.title.as_deref(), Some("Half-Life 2"));
-        assert_eq!(loaded.expires_at, entry.expires_at);
+        let serialized = serde_json::to_value(&loaded).unwrap();
+        assert!(serialized.get("expires_at").is_none());
         let _ = fs::remove_dir_all(root);
     }
 
     #[test]
-    fn expired_records_are_detected_and_keep_conditional_validators() {
-        let root = temp_dir("expiry");
-        let store = CacheStore::new(&root);
-        let mut entry = CacheEntry {
-            app_id: 220,
-            metadata: GameMetadata {
-                app_id: 220,
-                title: Some("Cached".to_owned()),
-                ..Default::default()
-            },
-            source: SteamStorefrontProvider.source(220),
-            etag: Some("\"fixture-etag\"".to_owned()),
-            last_modified: Some("Sun, 20 Dec 2026 10:00:00 GMT".to_owned()),
-            expires_at: 1,
-            ..Default::default()
-        };
-        assert!(now_secs() >= entry.expires_at);
-        assert_eq!(entry.etag.as_deref(), Some("\"fixture-etag\""));
-        entry.last_validation = Some(now_secs());
-        store.save("steam", 220, &entry).unwrap();
-        assert_eq!(
-            store.load("steam", 220).unwrap().last_modified,
-            entry.last_modified
-        );
-        let _ = fs::remove_dir_all(root);
+    fn legacy_expiry_field_is_ignored_when_loading_existing_cache_files() {
+        let legacy = serde_json::json!({
+            "app_id": 220,
+            "metadata": {"app_id": 220, "title": "Cached forever"},
+            "source": {"provider_id": "steam"},
+            "expires_at": 1,
+            "last_successful_fetch": 1
+        });
+        let entry: CacheEntry = serde_json::from_value(legacy).unwrap();
+        assert_eq!(entry.metadata.title.as_deref(), Some("Cached forever"));
+        assert_eq!(entry.last_successful_fetch, Some(1));
     }
 
     struct FixtureProvider {
@@ -1348,7 +1373,6 @@ mod tests {
                 ..Default::default()
             },
             etag: Some("stale-tag".to_owned()),
-            expires_at: 1,
             ..Default::default()
         };
         store.save("steam", 42, &stale).unwrap();
@@ -1361,7 +1385,7 @@ mod tests {
             }),
             seen: Mutex::new(None),
         };
-        let (metadata, errors) = refresh_with_providers(&root, 42, &[&failure]);
+        let (metadata, errors) = refresh_with_providers_from(&root, 42, &[&failure], true);
         assert_eq!(metadata.unwrap().title.as_deref(), Some("Cached game"));
         assert_eq!(errors.len(), 1);
         assert_eq!(
@@ -1431,7 +1455,7 @@ mod tests {
     }
 
     #[test]
-    fn conditional_not_modified_refreshes_expiry_without_replacing_metadata() {
+    fn conditional_not_modified_keeps_cached_metadata_and_updates_validators() {
         let root = temp_dir("not-modified");
         let store = CacheStore::new(&root);
         let old = CacheEntry {
@@ -1446,7 +1470,6 @@ mod tests {
                 ..Default::default()
             },
             etag: Some("old-tag".to_owned()),
-            expires_at: 1,
             ..Default::default()
         };
         store.save("steam", 77, &old).unwrap();
@@ -1458,12 +1481,12 @@ mod tests {
             }),
             seen: Mutex::new(None),
         };
-        let (metadata, errors) = refresh_with_providers(&root, 77, &[&provider]);
+        let (metadata, errors) = refresh_with_providers_from(&root, 77, &[&provider], true);
         assert!(errors.is_empty());
         assert_eq!(metadata.unwrap().title.as_deref(), Some("Persisted"));
         let refreshed = store.load("steam", 77).unwrap();
-        assert!(refreshed.expires_at > now_secs());
         assert_eq!(refreshed.etag.as_deref(), Some("new-tag"));
+        assert!(refreshed.last_validation.is_some());
         let _ = fs::remove_dir_all(root);
     }
 
@@ -1501,7 +1524,7 @@ mod tests {
     }
 
     #[test]
-    fn expired_entries_refresh_with_saved_validators_and_fresh_entries_are_skipped() {
+    fn explicit_refresh_revalidates_cached_records_and_normal_refresh_skips_them() {
         let root = temp_dir("refresh-expired");
         let store = CacheStore::new(&root);
         let expired = CacheEntry {
@@ -1517,7 +1540,7 @@ mod tests {
             },
             etag: Some("\"old-etag\"".to_owned()),
             last_modified: Some("Sat, 19 Dec 2026 10:00:00 GMT".to_owned()),
-            expires_at: 1,
+            last_successful_fetch: Some(1),
             ..Default::default()
         };
         store.save("steam", 88, &expired).unwrap();
@@ -1535,7 +1558,7 @@ mod tests {
             seen: Mutex::new(None),
         };
 
-        let (metadata, errors) = refresh_with_providers(&root, 88, &[&provider]);
+        let (metadata, errors) = refresh_with_providers_from(&root, 88, &[&provider], true);
         assert!(errors.is_empty());
         assert_eq!(metadata.unwrap().title.as_deref(), Some("Refreshed title"));
         let validators = provider.seen.lock().unwrap().clone().unwrap();
@@ -1546,15 +1569,60 @@ mod tests {
         );
 
         *provider.seen.lock().unwrap() = None;
-        let (_, errors) = refresh_with_providers(&root, 88, &[&provider]);
+        let (_, errors) = refresh_with_providers_from(&root, 88, &[&provider], false);
         assert!(errors.is_empty());
         assert!(
             provider.seen.lock().unwrap().is_none(),
-            "a fresh cache record must not trigger a provider request"
+            "a successful cache record must not trigger another automatic provider request"
         );
         let updated = store.load("steam", 88).unwrap();
-        assert!(updated.expires_at > now_secs());
         assert_eq!(updated.etag.as_deref(), Some("\"new-etag\""));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn existing_artwork_is_reused_and_screenshots_are_not_downloaded() {
+        let root = temp_dir("reuse-artwork");
+        let cached_path = root.join("cache/artwork/heroes/existing.png");
+        atomic_write(&cached_path, b"\x89PNG\r\n\x1a\nfixture").unwrap();
+        let source_url = "https://cdn.akamai.steamstatic.com/steam/apps/220/background.jpg";
+        let mut metadata = GameMetadata {
+            app_id: 220,
+            artwork: vec![
+                ArtworkAsset {
+                    kind: ArtworkKind::Hero,
+                    source_url: source_url.to_owned(),
+                    cached_path: None,
+                    attribution: None,
+                },
+                ArtworkAsset {
+                    kind: ArtworkKind::Screenshot,
+                    source_url: "https://cdn.akamai.steamstatic.com/steam/apps/220/ss_1.jpg".to_owned(),
+                    cached_path: None,
+                    attribution: None,
+                },
+            ],
+            ..Default::default()
+        };
+        let cached = GameMetadata {
+            app_id: 220,
+            artwork: vec![ArtworkAsset {
+                kind: ArtworkKind::Hero,
+                source_url: source_url.to_owned(),
+                cached_path: Some(cached_path.to_string_lossy().into_owned()),
+                attribution: None,
+            }],
+            ..Default::default()
+        };
+
+        reuse_cached_artwork_paths(&mut metadata, &cached);
+        download_artwork(&root, 220, &mut metadata);
+
+        assert_eq!(
+            metadata.artwork[0].cached_path.as_deref(),
+            Some(cached_path.to_string_lossy().as_ref())
+        );
+        assert!(metadata.artwork[1].cached_path.is_none());
         let _ = fs::remove_dir_all(root);
     }
 
@@ -1583,7 +1651,7 @@ mod tests {
             }),
             seen: Mutex::new(None),
         };
-        let (metadata, errors) = refresh_with_providers(&root, 91, &[&failure, &supplemental]);
+        let (metadata, errors) = refresh_with_providers_from(&root, 91, &[&failure, &supplemental], false);
         let metadata = metadata.unwrap();
         assert_eq!(errors.len(), 1);
         assert_eq!(
