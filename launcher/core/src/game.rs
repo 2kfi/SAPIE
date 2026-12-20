@@ -509,8 +509,15 @@ pub fn launch_remote(
     let root_value = record.remote_install_root.as_deref().ok_or_else(|| {
         CommandError::new(ErrorKind::InvalidPath, "This record has no remote installation root.")
     })?;
-    let root = Path::new(root_value).canonicalize().map_err(|error| {
-        CommandError::path(ErrorKind::NotFound, Path::new(root_value), format!("Remote game directory unavailable: {error}"))
+    let root_path = Path::new(root_value);
+    let root_metadata = fs::symlink_metadata(root_path).map_err(|error| {
+        CommandError::path(ErrorKind::NotFound, root_path, format!("Remote game directory unavailable: {error}"))
+    })?;
+    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+        return Err(CommandError::path(ErrorKind::InvalidPath, root_path, "Remote game root must be a regular directory."));
+    }
+    let root = root_path.canonicalize().map_err(|error| {
+        CommandError::path(ErrorKind::NotFound, root_path, format!("Remote game directory unavailable: {error}"))
     })?;
     if !root.is_dir() {
         return Err(CommandError::path(ErrorKind::InvalidPath, &root, "Remote game root is not a directory."));
