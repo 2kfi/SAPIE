@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sapie/sapie/server/internal/schema"
 )
 
 const (
@@ -85,7 +87,17 @@ type artifact struct {
 			Root string `json:"root"`
 			Path string `json:"path"`
 		} `json:"destination"`
+		Steps []struct {
+			Method string `json:"method"`
+			Source string `json:"source"`
+			Destination struct {
+				Root string `json:"root"`
+				Path string `json:"path"`
+			} `json:"destination"`
+		} `json:"steps"`
 		WriteManifest string `json:"write_manifest"`
+		DependsOn json.RawMessage `json:"depends_on"`
+		Overwrite bool `json:"overwrite"`
 	} `json:"install"`
 }
 
@@ -190,6 +202,9 @@ func (l *Library) readCatalog() (*catalog, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := schema.Validate("library-v1", data); err != nil {
+		return nil, fmt.Errorf("validate catalog schema: %w", err)
+	}
 	var index catalog
 	if err := decodeOneJSON(data, &index); err != nil {
 		return nil, fmt.Errorf("decode catalog: %w", err)
@@ -231,6 +246,9 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 	data, _, err := l.readSmall(game.Metadata, maxManifestBytes)
 	if err != nil {
 		return nil, err
+	}
+	if err := schema.Validate("metadata-v1", data); err != nil {
+		return nil, fmt.Errorf("validate game %s metadata schema: %w", game.ID, err)
 	}
 	var metadata manifest
 	if err := decodeOneJSON(data, &metadata); err != nil {
@@ -309,10 +327,11 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 		if strings.TrimSpace(item.ID) == "" || strings.TrimSpace(item.File) == "" ||
 			item.RequiredForGameInstall == nil || item.Archive.Format != "tar.gz" ||
 			item.Archive.SizeBytes == nil || *item.Archive.SizeBytes <= 0 ||
-			!validSHA256(item.Archive.SHA256) || item.Install.Method != "extract" ||
-			strings.TrimSpace(item.Install.WriteManifest) == "" ||
-			item.Install.Destination.Root != "game" || !validDestinationPath(item.Install.Destination.Path) {
+			!validSHA256(item.Archive.SHA256) || strings.TrimSpace(item.Install.WriteManifest) == "" {
 			return nil, fmt.Errorf("artifact %q is incomplete or unsupported", item.ID)
+		}
+		if err := validatePublishedInstall(item); err != nil {
+			return nil, fmt.Errorf("artifact %s: %w", item.ID, err)
 		}
 		if _, exists := artifactIDs[item.ID]; exists {
 			return nil, fmt.Errorf("duplicate artifact id %s", item.ID)
@@ -337,8 +356,46 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 				return nil, fmt.Errorf("base artifact %s exceeds the 2 GiB limit", item.ID)
 			}
 		}
+		manifestPath := game.ID + "/" + item.Install.WriteManifest
+		manifestBytes, _, err := l.readSmall(manifestPath, maxManifestBytes)
+		if err != nil {
+			return nil, fmt.Errorf("artifact %s write manifest: %w", item.ID, err)
+		}
+		if err := schema.Validate("artifact-files-v1", manifestBytes); err != nil {
+			return nil, fmt.Errorf("artifact %s write manifest schema: %w", item.ID, err)
+		}
+		var writeManifest struct {
+			ArtifactID string `json:"artifact_id"`
+			Files []struct {
+				Path string `json:"path"`
+				ArchivePath string `json:"archive_path"`
+				Type string `json:"type"`
+				SizeBytes int64 `json:"size_bytes"`
+				SHA256 string `json:"sha256"`
+			} `json:"files"`
+		}
+		if err := decodeOneJSON(manifestBytes, &writeManifest); err != nil || writeManifest.ArtifactID != item.ID || len(writeManifest.Files) == 0 {
+			return nil, fmt.Errorf("artifact %s write manifest identity or files are invalid", item.ID)
+		}
+		seenOutput := map[string]struct{}{}
+		seenArchive := map[string]struct{}{}
+		for _, entry := range writeManifest.Files {
+			if err := validateRelativePath(entry.Path); err != nil || (entry.ArchivePath != "" && validateRelativePath(entry.ArchivePath) != nil) || entry.Type != "file" || entry.SizeBytes < 0 || !validSHA256(entry.SHA256) {
+				return nil, fmt.Errorf("artifact %s has an unsafe write manifest entry", item.ID)
+			}
+			if _, exists := seenOutput[entry.Path]; exists {
+				return nil, fmt.Errorf("artifact %s has duplicate output path %s", item.ID, entry.Path)
+			}
+			seenOutput[entry.Path] = struct{}{}
+			archiveName := entry.ArchivePath
+			if archiveName == "" { archiveName = entry.Path }
+			if _, exists := seenArchive[archiveName]; exists {
+				return nil, fmt.Errorf("artifact %s has duplicate archive path %s", item.ID, archiveName)
+			}
+			seenArchive[archiveName] = struct{}{}
+		}
 		fullArchive := game.ID + "/" + item.File
-		fullManifest := game.ID + "/" + item.Install.WriteManifest
+		fullManifest := manifestPath
 		if _, exists := files[fullArchive]; exists {
 			return nil, fmt.Errorf("artifact %s collides with another published file", item.ID)
 		}
@@ -514,4 +571,34 @@ func decodeOneJSON(data []byte, target any) error {
 		return err
 	}
 	return nil
+}
+
+func validatePublishedInstall(item artifact) error {
+	switch item.Install.Method {
+	case "extract":
+		if len(item.Install.Steps) != 0 || item.Install.Destination.Root != "game" || !validDestinationPath(item.Install.Destination.Path) {
+			return errors.New("extract requires one safe game destination and no steps")
+		}
+	case "steps":
+		if len(item.Install.Steps) == 0 {
+			return errors.New("steps requires at least one extraction step")
+		}
+		for index, step := range item.Install.Steps {
+			if step.Method != "extract" || step.Destination.Root != "game" ||
+				!validDestinationPath(step.Source) || step.Source == "." ||
+				!validDestinationPath(step.Destination.Path) {
+				return fmt.Errorf("step %d has an unsupported or unsafe source/destination", index)
+			}
+		}
+	default:
+		return fmt.Errorf("unsupported install method %q", item.Install.Method)
+	}
+	if len(item.Install.DependsOn) == 0 || !json.Valid(item.Install.DependsOn) {
+		return errors.New("install.depends_on must be a valid dependency expression")
+	}
+	var expression any
+	if err := json.Unmarshal(item.Install.DependsOn, &expression); err != nil {
+		return err
+	}
+	return schema.CheckConditionShape(expression, "install.depends_on")
 }
