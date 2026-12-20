@@ -197,6 +197,41 @@ func TestMissingOrInvalidLibraryIsUnavailable(t *testing.T) {
 	}
 }
 
+func TestRejectsInvalidDownloadDependencyMetadata(t *testing.T) {
+	cases := []struct {
+		name string
+		dependency map[string]any
+	}{
+		{name: "unsupported status", dependency: map[string]any{"artifact_id": "base", "status": "installed"}},
+		{name: "missing artifact", dependency: map[string]any{"artifact_id": "missing", "status": "verified"}},
+		{name: "self cycle", dependency: map[string]any{"artifact_id": "base", "status": "verified"}},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			root := t.TempDir()
+			validFixture(t, root)
+			metadataPath := filepath.Join(root, "123456/metadata.json")
+			data, err := os.ReadFile(metadataPath)
+			if err != nil { t.Fatal(err) }
+			var metadata map[string]any
+			if err := json.Unmarshal(data, &metadata); err != nil { t.Fatal(err) }
+			installation := metadata["installation"].(map[string]any)
+			artifacts := installation["artifacts"].([]any)
+			artifact := artifacts[0].(map[string]any)
+			download := artifact["download"].(map[string]any)
+			download["depends_on"] = []any{testCase.dependency}
+			writeFixture(t, root, "123456/metadata.json", mustJSON(t, metadata))
+
+			handler, err := Handler(root)
+			if err != nil { t.Fatal(err) }
+			response := callLibrary(handler, http.MethodGet, "/api/v1/library/123456/metadata.json")
+			if response.Code != http.StatusServiceUnavailable {
+				t.Fatalf("invalid download metadata returned %d, want 503: %s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
 func TestRejectsManifestSizeMismatchAndSymlinks(t *testing.T) {
 	root := t.TempDir()
 	validFixture(t, root)
