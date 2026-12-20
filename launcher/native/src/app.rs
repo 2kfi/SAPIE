@@ -3611,6 +3611,61 @@ mod tests {
     }
 
     #[test]
+    fn populated_preview_renders_friend_request_invite_and_lobby_controls() {
+        let mut friends = test_state();
+        scene_friends(&mut friends);
+        let loqman = stable_key("preview-loqman");
+        let james = stable_key("preview-james");
+        let mut runtime = Runtime::new(
+            friends,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("friend-request-form").is_some());
+        assert!(runtime.find(&format!("friend-invite-{loqman}")).is_some());
+        assert!(runtime.find(&format!("friend-block-{loqman}")).is_some());
+        assert!(runtime.find(&format!("friend-remove-{loqman}")).is_some());
+        assert!(runtime.find(&format!("friend-block-{james}")).is_some());
+        assert!(runtime.find(&format!("friend-invite-{james}")).is_none());
+
+        let mut requests = test_state();
+        scene_requests(&mut requests);
+        let request_id = stable_key("preview-request-sami");
+        let mut runtime = Runtime::new(
+            requests,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find(&format!("request-accept-{request_id}")).is_some());
+        assert!(runtime.find(&format!("request-decline-{request_id}")).is_some());
+
+        let mut lobbies = test_state();
+        scene_lobbies(&mut lobbies);
+        let lobby_id = stable_key("preview-lobby-bread-and-fred");
+        let mut runtime = Runtime::new(
+            lobbies,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find(&format!("lobby-join-{lobby_id}")).is_some());
+    }
+
+    #[test]
     fn preview_play_action_records_activity_without_launching_placeholder_files() {
         let mut state = test_state();
         state.preview_mode = true;
