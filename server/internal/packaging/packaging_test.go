@@ -6,11 +6,14 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/sapie/sapie/server/internal/library"
 	"github.com/sapie/sapie/server/internal/schema"
 )
 
@@ -150,6 +153,66 @@ func TestDependencyCyclesAndMultiStepDestinationMapping(t *testing.T) {
 	if _,err:=destinationPaths("unmapped/file.bin",item);err==nil{t.Fatal("unmapped archive path unexpectedly accepted")}
 }
 
+func TestPublishedPackageIsServedByRemoteLibraryHTTPHandler(t *testing.T) {
+	temp := t.TempDir()
+	source := filepath.Join(temp, "source")
+	writeBytes(t, filepath.Join(source, "bin", "game.exe"), []byte("complete game payload"))
+	project, err := InitProject(filepath.Join(temp, "work"), "000042", "Leading Zero Game", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := BuildBase(project, 2<<20); err != nil {
+		t.Fatal(err)
+	}
+	built, err := BuildProject(project, filepath.Join(temp, "dist", "000042"), 2<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryRoot := filepath.Join(temp, "game-lib")
+	if err := PublishGame(libraryRoot, built, "000042", false); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := library.Handler(libraryRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+
+	for _, route := range []string{
+		"/api/v1/library",
+		"/api/v1/library/000042/metadata.json",
+		"/api/v1/library/000042/game-package-001.tar.gz",
+		"/api/v1/library/000042/manifests/base-001.files.json",
+	} {
+		response, err := http.Get(server.URL + route)
+		if err != nil {
+			t.Fatalf("GET %s: %v", route, err)
+		}
+		if response.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(response.Body)
+			response.Body.Close()
+			t.Fatalf("GET %s = %d: %s", route, response.StatusCode, body)
+		}
+		_, readErr := io.Copy(io.Discard, response.Body)
+		response.Body.Close()
+		if readErr != nil {
+			t.Fatalf("read %s: %v", route, readErr)
+		}
+	}
+	headRequest, err := http.NewRequest(http.MethodHead, server.URL+"/api/v1/library/000042/game-package-001.tar.gz", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headResponse, err := http.DefaultClient.Do(headRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headResponse.Body.Close()
+	if headResponse.StatusCode != http.StatusOK {
+		t.Fatalf("HEAD artifact = %d, want 200", headResponse.StatusCode)
+	}
+}
 func TestNonSteamGamesDoNotRequireSteamAppIDs(t *testing.T) {
 	temp:=t.TempDir()
 	source:=filepath.Join(temp,"source")
