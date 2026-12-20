@@ -52,7 +52,9 @@ impl GameRecord {
 
     pub fn is_installed(&self) -> bool {
         if let Some(root) = self.remote_install_root.as_deref() {
-            Path::new(root).is_dir()
+            std::fs::symlink_metadata(root)
+                .ok()
+                .is_some_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
         } else {
             self.library.as_deref().is_some_and(|value| Path::new(value).is_file())
         }
