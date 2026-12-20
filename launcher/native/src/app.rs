@@ -4318,6 +4318,7 @@ mod tests {
             about_glow: None,
             nav_caret: None,
             nav_bell: None,
+            hero_fade: None,
             about_feedback: None,
             licenses_open: false,
             cover_images: HashMap::new(),
