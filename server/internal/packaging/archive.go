@@ -177,7 +177,7 @@ func writeArtifact(sourceRoot, packageRoot, id, file, kind string, required bool
 	item := Artifact{
 		ID: id, File: archivePath, Kind: kind, RequiredForGameInstall: required,
 		Archive: Archive{Format: "tar.gz", SizeBytes: archiveSize, SHA256: archiveHash, MaxSizeBytes: maxSize},
-		Download: Download{Priority: priority, DependsOn: []string{}},
+		Download: Download{Priority: priority, DependsOn: []DownloadDependency{}},
 		Install: install,
 	}
 	if item.Install.DependsOn == nil { item.Install.DependsOn = map[string]any{"all":[]any{}} }
