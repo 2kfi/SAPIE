@@ -52,6 +52,7 @@ enum Page {
     SignIn,
     Home,
     Library,
+    RemoteStore,
     Game,
     AddGame,
     Friends,
@@ -70,6 +71,7 @@ impl Page {
             Self::SignIn => "Sign in",
             Self::Home => "Home",
             Self::Library => "Library",
+            Self::RemoteStore => "Remote store",
             Self::Game => "Game details",
             Self::AddGame => "Add a game",
             Self::Friends => "Friends",
@@ -88,6 +90,7 @@ impl Page {
             Self::SignIn => "sign-in",
             Self::Home => "home",
             Self::Library => "library",
+            Self::RemoteStore => "remote-store",
             Self::Game => "game",
             Self::AddGame => "add-game",
             Self::Friends => "friends",
@@ -125,6 +128,9 @@ enum WorkResult {
         message: String,
     },
     Detection(Value),
+    RemoteCatalog(Value),
+    RemoteMetadata { game_id: String, value: Value },
+    RemoteInstall { value: Value },
     Update(Option<String>),
 }
 
@@ -167,6 +173,10 @@ pub struct SapieApp {
     cover_images: HashMap<String, Image>,
     hero_images: HashMap<String, Image>,
     metadata: HashMap<String, GameMetadata>,
+    remote_catalog: Option<Value>,
+    remote_metadata: Option<Value>,
+    remote_selected_game: Option<String>,
+    remote_install_status: Option<String>,
     preview_social: Value,
 }
 
@@ -250,6 +260,10 @@ impl SapieApp {
             cover_images: HashMap::new(),
             hero_images: HashMap::new(),
             metadata,
+            remote_catalog: None,
+            remote_metadata: None,
+            remote_selected_game: None,
+            remote_install_status: None,
             preview_social: preview::social_state(),
         }
     }
