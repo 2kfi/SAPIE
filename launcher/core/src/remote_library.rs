@@ -1374,25 +1374,48 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
         let journal: InstallJournal = read_json(&path, MAX_METADATA_BYTES)?;
         let install_root = PathBuf::from(&journal.install_root);
         let staging_root = PathBuf::from(&journal.staging_root);
-        let backup_root = staging_root.join("backup");
+        let receipt_path = receipts_dir(data_dir, &journal.game_id).join(format!("{}.json", journal.artifact_id));
+        let committed = journal.committed && receipt_path.is_file();
+
+        if committed {
+            // A durable receipt plus committed journal means file placement completed.
+            // Finish the state transition rather than undoing a completed install.
+            let _receipt: InstallReceipt = read_json(&receipt_path, MAX_METADATA_BYTES)?;
+            if let Some(record) = state.games.get_mut(&journal.game_id).and_then(|game| game.artifacts.get_mut(&journal.artifact_id)) {
+                record.download = DownloadState::Verified;
+                record.install = InstallState::Installed;
+            }
+            let retained = staging_root.join("backup");
+            if !retained.is_dir() || fs::read_dir(&retained).map(|mut entries| entries.next().is_none()).unwrap_or(true) {
+                let _ = fs::remove_dir_all(&staging_root);
+            }
+            let _ = fs::remove_file(&path);
+            continue;
+        }
+
+        // Prepared but uncommitted journals are rolled back in reverse file order.
         for file in journal.files.iter().rev() {
             let relative = safe_relative(&file.path)?;
             let target = install_root.join(&relative);
             let backup = PathBuf::from(&file.backup);
             if backup.exists() {
-                if target.exists() { fs::remove_file(&target).map_err(|error| io_error("Could not roll back incomplete installation", error))?; }
-                if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|error| io_error("Could not restore previous game directory", error))?; }
+                if fs::symlink_metadata(&target).is_ok() {
+                    fs::remove_file(&target).map_err(|error| io_error("Could not roll back incomplete installation", error))?;
+                }
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent).map_err(|error| io_error("Could not restore previous game directory", error))?;
+                }
                 fs::rename(&backup, &target).map_err(|error| io_error("Could not restore previous game file", error))?;
-            } else if !file.had_existing && target.exists() {
+            } else if !file.had_existing && fs::symlink_metadata(&target).is_ok() {
                 fs::remove_file(&target).map_err(|error| io_error("Could not remove incomplete installed file", error))?;
             }
         }
         if let Some(record) = state.games.get_mut(&journal.game_id).and_then(|game| game.artifacts.get_mut(&journal.artifact_id)) {
-            if record.install == InstallState::Installing { record.install = InstallState::Failed; }
+            record.install = InstallState::Failed;
         }
         let _ = fs::remove_dir_all(&staging_root);
         let _ = fs::remove_file(&path);
-        let _ = backup_root;
+        let _ = fs::remove_file(receipt_path);
     }
     Ok(())
 }
