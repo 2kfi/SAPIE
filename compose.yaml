@@ -7,7 +7,7 @@ services:
     ports:
       - "47584:47584"
       - "8081:8081"
-    command: ["--admin-listen=127.0.0.1:8080", "--ui-listen=0.0.0.0:8081", "--ui-dir=/app/web/dist"]
+    command: ["--admin-listen=127.0.0.1:8080", "--ui-listen=0.0.0.0:8081", "--ui-dir=/app/web/dist", "--library-dir=/data/game-lib"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/"]
       interval: 30s
