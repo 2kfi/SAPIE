@@ -385,6 +385,43 @@ fn download_selection_includes_only_requested_artifacts_and_prerequisites() {
 }
 
 #[test]
+fn required_install_order_uses_dependency_readiness_not_metadata_order() {
+    let first = base_artifact("base-001", true, empty_dependency());
+    let mut second = base_artifact("base-002", true, empty_dependency());
+    second.install.depends_on = DependencyExpression {
+        all: Some(vec![DependencyExpression {
+            predicate_type: Some("artifact".into()),
+            artifact_id: Some("base-001".into()),
+            status: Some("installed".into()),
+            ..DependencyExpression::default()
+        }]),
+        ..DependencyExpression::default()
+    };
+    let metadata = metadata_with_required(
+        vec![first, second],
+        vec!["base-002".into(), "base-001".into()],
+    );
+    let pending = metadata.installation.required_artifacts.clone();
+    let mut state = PersistedRemoteState {
+        schema_version: SCHEMA_VERSION,
+        games: BTreeMap::new(),
+    };
+
+    assert_eq!(
+        next_installable_required_artifact(&pending, &metadata, &state),
+        Some(1),
+        "base-001 must be selected before base-002 despite metadata list order"
+    );
+
+    artifact_state_mut(&mut state, "123456", "base-001").install = InstallState::Installed;
+    assert_eq!(
+        next_installable_required_artifact(&pending[..1], &metadata, &state),
+        Some(0),
+        "base-002 must become eligible once base-001 is installed"
+    );
+}
+
+#[test]
 fn metadata_rejects_invalid_download_dependency_statuses_and_cycles() {
     let base = base_artifact("base", true, empty_dependency());
     let mut invalid_status = base_artifact("addon", false, empty_dependency());
