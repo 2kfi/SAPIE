@@ -2023,6 +2023,7 @@ pub fn install_optional_artifact(
     data_dir: &Path,
 ) -> Result<InstallResult> {
     let metadata = fetch_game_metadata(server, game_id, data_dir)?;
+    validate_metadata(&metadata, game_id)?;
     let artifact = metadata
         .installation
         .artifacts
@@ -2085,7 +2086,7 @@ pub fn install_optional_artifact(
         server,
         &metadata,
         artifact,
-        install_root,
+        &install_root,
         data_dir,
         &mut state,
     )?;
