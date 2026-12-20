@@ -1,7 +1,10 @@
 use super::*;
 
 fn empty_dependency() -> DependencyExpression {
-    DependencyExpression { all: Some(Vec::new()), ..DependencyExpression::default() }
+    DependencyExpression {
+        all: Some(Vec::new()),
+        ..DependencyExpression::default()
+    }
 }
 
 fn base_artifact(id: &str, required: bool, dependency: DependencyExpression) -> Artifact {
@@ -16,10 +19,16 @@ fn base_artifact(id: &str, required: bool, dependency: DependencyExpression) -> 
             sha256: "a".repeat(64),
             max_size_bytes: Some(MAX_BASE_ARCHIVE_BYTES),
         },
-        download: DownloadDefinition { priority: 100, depends_on: Vec::new() },
+        download: DownloadDefinition {
+            priority: 100,
+            depends_on: Vec::new(),
+        },
         install: InstallDefinition {
             method: "extract".into(),
-            destination: Some(Destination { root: "game".into(), path: ".".into() }),
+            destination: Some(Destination {
+                root: "game".into(),
+                path: ".".into(),
+            }),
             steps: Vec::new(),
             depends_on: dependency,
             write_manifest: format!("manifests/{id}.files.json"),
@@ -32,10 +41,17 @@ fn metadata_with_required(artifacts: Vec<Artifact>, required: Vec<String>) -> Ga
     GameMetadata {
         schema_version: SCHEMA_VERSION,
         game_id: "123456".into(),
-        game: GameIdentity { friendly_name: "Example".into(), is_steam_game: false, ..GameIdentity::default() },
+        game: GameIdentity {
+            friendly_name: "Example".into(),
+            is_steam_game: false,
+            ..GameIdentity::default()
+        },
         metadata_sources: Vec::new(),
         metadata_art: MetadataArt::default(),
-        installation: Installation { required_artifacts: required, artifacts },
+        installation: Installation {
+            required_artifacts: required,
+            artifacts,
+        },
         execution_policy: serde_json::Value::Null,
     }
 }
@@ -62,8 +78,18 @@ fn catalog_preserves_game_ids_as_strings_and_rejects_duplicates() {
 
 #[test]
 fn safe_relative_paths_reject_traversal_and_platform_path_tricks() {
-    for value in ["../outside", "/absolute", "C:\\outside", "folder\\file", "a/../../b", ""] {
-        assert!(safe_relative(value).is_err(), "{value:?} should be rejected");
+    for value in [
+        "../outside",
+        "/absolute",
+        "C:\\outside",
+        "folder\\file",
+        "a/../../b",
+        "",
+    ] {
+        assert!(
+            safe_relative(value).is_err(),
+            "{value:?} should be rejected"
+        );
     }
     assert!(safe_relative("data/bin/game.exe").is_ok());
     assert!(clean_destination(".").unwrap().as_os_str().is_empty());
@@ -78,10 +104,16 @@ fn optional_artifact_failure_does_not_change_required_game_status() {
         ],
         vec!["base".into()],
     );
-    let mut state = PersistedRemoteState { schema_version: 1, games: BTreeMap::new() };
+    let mut state = PersistedRemoteState {
+        schema_version: 1,
+        games: BTreeMap::new(),
+    };
     let game = state.games.entry("123456".into()).or_default();
     game.artifacts.entry("base".into()).or_default().install = InstallState::Installed;
-    game.artifacts.entry("optional-addon".into()).or_default().install = InstallState::Failed;
+    game.artifacts
+        .entry("optional-addon".into())
+        .or_default()
+        .install = InstallState::Failed;
     assert_eq!(game_status(&metadata, &state), "installed");
 }
 
@@ -95,7 +127,10 @@ fn game_status_tracks_required_artifacts_only() {
         ],
         vec!["base-001".into(), "base-002".into()],
     );
-    let mut state = PersistedRemoteState { schema_version: 1, games: BTreeMap::new() };
+    let mut state = PersistedRemoteState {
+        schema_version: 1,
+        games: BTreeMap::new(),
+    };
     {
         let game = state.games.entry("123456".into()).or_default();
         game.artifacts.entry("base-001".into()).or_default().install = InstallState::Installed;
@@ -149,18 +184,31 @@ fn all_any_dependency_evaluation_uses_persisted_artifact_and_game_states() {
         ]),
         ..DependencyExpression::default()
     };
-    let mut state = PersistedRemoteState { schema_version: 1, games: BTreeMap::new() };
+    let mut state = PersistedRemoteState {
+        schema_version: 1,
+        games: BTreeMap::new(),
+    };
     {
         let game = state.games.entry("123456".into()).or_default();
         game.artifacts.entry("base".into()).or_default().install = InstallState::Installed;
         game.artifacts.entry("addon-b".into()).or_default().install = InstallState::Installed;
     }
-    assert!(evaluate_dependency(&expression, "123456", &metadata, &state));
+    assert!(evaluate_dependency(
+        &expression,
+        "123456",
+        &metadata,
+        &state
+    ));
     {
         let game = state.games.entry("123456".into()).or_default();
         game.artifacts.entry("addon-b".into()).or_default().install = InstallState::Failed;
     }
-    assert!(!evaluate_dependency(&expression, "123456", &metadata, &state));
+    assert!(!evaluate_dependency(
+        &expression,
+        "123456",
+        &metadata,
+        &state
+    ));
 }
 
 #[test]
@@ -172,12 +220,18 @@ fn multi_step_manifest_paths_map_to_the_declared_destinations() {
             InstallStep {
                 method: "extract".into(),
                 source: "payload/root".into(),
-                destination: Destination { root: "game".into(), path: ".".into() },
+                destination: Destination {
+                    root: "game".into(),
+                    path: ".".into(),
+                },
             },
             InstallStep {
                 method: "extract".into(),
                 source: "payload/maps".into(),
-                destination: Destination { root: "game".into(), path: "zone/maps".into() },
+                destination: Destination {
+                    root: "game".into(),
+                    path: "zone/maps".into(),
+                },
             },
         ],
         depends_on: empty_dependency(),
@@ -193,7 +247,11 @@ fn multi_step_manifest_paths_map_to_the_declared_destinations() {
         vec![PathBuf::from("zone/maps/map.bin")]
     );
     assert!(installation_output_paths(Path::new("../escape.bin"), &install).is_err());
-    assert!(installation_output_paths(Path::new("unmapped/file.bin"), &install).unwrap().is_empty());
+    assert!(
+        installation_output_paths(Path::new("unmapped/file.bin"), &install)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -223,11 +281,17 @@ fn interrupted_uncommitted_install_rolls_back_files_and_marks_failed() {
     };
     let journal_path = transactions_dir(&data_dir).join("123456-base.json");
     atomic_write(&journal_path, &serde_json::to_vec(&journal).unwrap()).unwrap();
-    let mut state = PersistedRemoteState { schema_version: 1, games: BTreeMap::new() };
+    let mut state = PersistedRemoteState {
+        schema_version: 1,
+        games: BTreeMap::new(),
+    };
     artifact_state_mut(&mut state, "123456", "base").install = InstallState::Installing;
     recover_install_journals(&data_dir, &mut state).unwrap();
     assert_eq!(fs::read(&target).unwrap(), b"old");
-    assert_eq!(state.games["123456"].artifacts["base"].install, InstallState::Failed);
+    assert_eq!(
+        state.games["123456"].artifacts["base"].install,
+        InstallState::Failed
+    );
     assert!(!journal_path.exists());
     let _ = fs::remove_dir_all(temp);
 }
@@ -265,16 +329,25 @@ fn committed_install_recovery_keeps_files_and_finishes_state() {
         files: vec![JournalFile {
             path: "bin/game.exe".into(),
             had_existing: false,
-            backup: stage.join("backup/bin/game.exe").to_string_lossy().into_owned(),
+            backup: stage
+                .join("backup/bin/game.exe")
+                .to_string_lossy()
+                .into_owned(),
         }],
     };
     let journal_path = transactions_dir(&data_dir).join("123456-base.json");
     atomic_write(&journal_path, &serde_json::to_vec(&journal).unwrap()).unwrap();
-    let mut state = PersistedRemoteState { schema_version: 1, games: BTreeMap::new() };
+    let mut state = PersistedRemoteState {
+        schema_version: 1,
+        games: BTreeMap::new(),
+    };
     artifact_state_mut(&mut state, "123456", "base").install = InstallState::Installing;
     recover_install_journals(&data_dir, &mut state).unwrap();
     assert_eq!(fs::read(&target).unwrap(), b"verified");
-    assert_eq!(state.games["123456"].artifacts["base"].install, InstallState::Installed);
+    assert_eq!(
+        state.games["123456"].artifacts["base"].install,
+        InstallState::Installed
+    );
     assert!(!journal_path.exists());
     let _ = fs::remove_dir_all(temp);
 }
