@@ -150,8 +150,8 @@ jobs:
 
   launcher-native:
     env:
-      # The live preview cache is isolated from any real user profile.
-      XDG_DATA_HOME: ${{ github.workspace }}/.sapie-preview-data
+      # Preview metadata never uses the platform's normal user-data directory.
+      SAPIE_PREVIEW_DATA_DIR: ${{ github.workspace }}/.sapie-preview-data/com.sapie.launcher
     strategy:
       fail-fast: false
       matrix:
@@ -210,14 +210,14 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          mkdir -p "$XDG_DATA_HOME"
+          mkdir -p "$SAPIE_PREVIEW_DATA_DIR"
           launcher/native/target/release/sapie-launcher --prefetch-preview-metadata
       - name: Upload live preview metadata evidence
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sapie-live-game-metadata
-          path: .sapie-preview-data/sapie-preview-metadata-report.json
+          path: .sapie-preview-data/com.sapie.launcher/sapie-preview-metadata-report.json
           if-no-files-found: warn
       - name: Capture real Rune UI states as PNG
         if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
