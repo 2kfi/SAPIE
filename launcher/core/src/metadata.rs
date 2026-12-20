@@ -1452,7 +1452,9 @@ mod tests {
             metadata.short_description.as_deref(),
             Some("Verified supplemental description")
         );
-        assert_eq!(metadata.sources.len(), 1);
+        assert_eq!(metadata.sources.len(), 2);
+        assert!(metadata.sources.iter().any(|source| source.provider_id == "steam"));
+        assert!(metadata.sources.iter().any(|source| source.provider_id == "wikidata"));
         let _ = fs::remove_dir_all(root);
     }
 
