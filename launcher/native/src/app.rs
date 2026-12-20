@@ -3294,6 +3294,23 @@ mod tests {
     }
 
     #[test]
+    fn display_game_name_prefers_cached_provider_title_and_keeps_executable_fallback() {
+        let mut state = test_state();
+        let path = "/games/quake/quake.exe";
+        state.metadata.insert(
+            path.to_owned(),
+            GameMetadata {
+                title: Some("Quake".to_owned()),
+                ..GameMetadata::default()
+            },
+        );
+        assert_eq!(display_game_name(&state, path), "Quake");
+
+        state.metadata.clear();
+        assert_eq!(display_game_name(&state, path), "quake");
+    }
+
+    #[test]
     fn library_grid_breakpoints_and_tile_widths_match_desktop_layouts() {
         assert_eq!(library_columns(643.0), 3);
         assert_eq!(library_columns(1023.0), 5);
