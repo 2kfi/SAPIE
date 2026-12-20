@@ -781,7 +781,7 @@ pub fn spec() -> AppSpec<SapieApp> {
 }
 
 const PREVIEW_NOTICE: &str =
-    "Isolated test profile. Game metadata is fetched live; friend and lobby actions update a local API-shaped test backend.";
+    "Isolated test profile. Game metadata comes from the dedicated live-provider cache; friend and lobby actions update a local API-shaped test backend.";
 
 fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     s.error = None;
@@ -796,10 +796,14 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     } else {
         LauncherState::default()
     };
-    if populated && std::env::var_os("XDG_DATA_HOME").is_some_and(|value| !value.is_empty()) {
-        // Re-key cached provider results against the preview fixture paths for this process.
-        // Never fall back to the user's normal application-data directory for a scene preview.
-        s.metadata = service::cached_game_metadata(&s.state);
+    if populated {
+        // Only read metadata from an explicitly configured preview cache. Never infer a path
+        // from platform defaults or inspect the user's normal launcher profile.
+        if let Some(data_dir) = preview::metadata_cache_dir() {
+            s.metadata = service::cached_game_metadata_at(&s.state, &data_dir);
+        } else {
+            s.metadata.clear();
+        }
     } else {
         s.metadata.clear();
     }
@@ -2214,7 +2218,7 @@ fn library_overflow_menu(s: &SapieApp, path: &str, has_app_id: bool) -> El {
     if is_open {
         if s.preview_mode {
             menu = menu.child(body_muted(
-                "Live provider metadata is already loaded for this preview; recache is disabled.",
+                "Preview metadata is loaded from the isolated cache; recache is disabled.",
             ));
         } else if has_app_id {
             let refresh_path = path.to_owned();
@@ -3125,7 +3129,7 @@ fn settings_view(s: &SapieApp) -> El {
     }
     if s.preview_mode {
         metadata_controls.push(body_muted(
-            "Metadata and artwork were fetched from the live providers before capture. Recaching is disabled in fixture mode.",
+            "Metadata and artwork are loaded from the dedicated preview cache. Recaching is disabled in fixture mode.",
         ));
     } else if s.state.games.values().any(|game| game.appid.is_some_and(|id| id > 0)) {
         metadata_controls.push(action_button(
