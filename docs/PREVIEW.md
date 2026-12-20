@@ -4,7 +4,7 @@ CI's Rune PNG captures use a deterministic, populated preview profile rather tha
 
 ## Preview library
 
-The preview contains these six real Steam AppIDs:
+The preview contains these seven real Steam AppIDs:
 
 | Game | Steam AppID |
 | --- | ---: |
@@ -14,8 +14,9 @@ The preview contains these six real Steam AppIDs:
 | Just Cause 2 | 8190 |
 | Far Cry 6 | 2369390 |
 | Bread & Fred | 1607680 |
+| Hypnospace Outlaw | 844590 |
 
-Before Linux CI captures the populated scenes, it runs the native launcher's `--prefetch-preview-metadata` command. That command invokes the same credential-free Steam Storefront and Wikidata providers, parsers, disk cache and validated artwork downloader as the production launcher. It reports which AppIDs returned a provider title and fails when fewer than four of the six games have usable metadata. A provider failure for an individual title is logged; the executable-derived title remains the fallback.
+Before Linux CI captures the populated scenes, it runs the native launcher's `--prefetch-preview-metadata` command. That command invokes the same credential-free Steam Storefront and Wikidata providers, parsers, disk cache and validated artwork downloader as the production launcher. It reports which AppIDs returned a provider title and fails when fewer than five of the seven games have usable metadata. A provider failure for an individual title is logged; the executable-derived title remains the fallback.
 
 The preview uses real provider artwork where the public providers return a supported image. It does not package copied game images or manufacture artwork. Missing assets continue to use the launcher's AppID monogram.
 
@@ -40,4 +41,4 @@ These are API-shaped test responses, not records inserted into a real SAPIE acco
 
 ## CI scenes
 
-The `sapie-rune-ui-pngs` artifact includes populated Home, Library, Friends, Requests, Blocked, Lobbies and game-detail states for Modern Warfare 3, Far Cry 6 and Bread & Fred, alongside the signed-out and empty Home/Library regression scenes. Runtime tests cover seeded game IDs, actual presence values, social state mutations and the preview Play guard.
+The `sapie-rune-ui-pngs` artifact includes populated Home, Grid/selected/List Library, Friends, Requests, Blocked, Lobbies and game-detail states for Modern Warfare 3, Far Cry 6, Bread & Fred and Hypnospace Outlaw, alongside the signed-out and empty Home/Library regression scenes. Runtime tests cover seeded game IDs, actual presence values, social state mutations and the preview Play guard.
