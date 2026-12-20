@@ -27,7 +27,10 @@ pub fn fetch_remote_game_metadata(game_id: &str) -> Result<Value, String> {
     let server = current.server.as_deref().ok_or_else(|| "Sign in to your SAPIE server before opening the remote store.".to_owned())?;
     let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
     let metadata = remote_library::fetch_game_metadata(server, game_id, &data_dir).map_err(|error| error.to_string())?;
-    serde_json::to_value(metadata).map_err(|error| error.to_string())
+    let artwork = remote_library::cache_game_artwork(server, &metadata, &data_dir).map_err(|error| error.to_string())?;
+    let mut value = serde_json::to_value(metadata).map_err(|error| error.to_string())?;
+    value["cached_artwork"] = serde_json::to_value(artwork.into_iter().map(|(name, path)| (name, path.display().to_string())).collect::<HashMap<_, _>>()).map_err(|error| error.to_string())?;
+    Ok(value)
 }
 
 pub fn install_remote_game(game_id: &str) -> Result<Value, String> {
