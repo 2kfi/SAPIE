@@ -76,8 +76,18 @@ pub fn register_remote_game(game_id: &str, executable: &str) -> Result<LauncherS
         "Sign in to your SAPIE server before registering a remote game.".to_owned()
     })?;
     let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
-    let install_root = data_dir.join("remote-games").join(game_id)
-        .canonicalize().map_err(|error| format!("Remote game is not installed: {error}"))?;
+    let install_root_path = data_dir.join("remote-games").join(game_id);
+    let install_root_metadata = fs::symlink_metadata(&install_root_path)
+        .map_err(|error| format!("Remote game is not installed: {error}"))?;
+    if install_root_metadata.file_type().is_symlink() || !install_root_metadata.is_dir() {
+        return Err("The remote game installation root is not a regular directory.".to_owned());
+    }
+    let canonical_data_dir = data_dir.canonicalize().map_err(|error| error.to_string())?;
+    let install_root = install_root_path.canonicalize()
+        .map_err(|error| format!("Could not resolve the remote game root: {error}"))?;
+    if !install_root.starts_with(&canonical_data_dir) {
+        return Err("Remote game root resolves outside SAPIE's managed data directory.".to_owned());
+    }
     let executable = Path::new(executable).canonicalize()
         .map_err(|error| format!("Could not resolve the selected game executable: {error}"))?;
     if !executable.is_file() || !executable.starts_with(&install_root) {
