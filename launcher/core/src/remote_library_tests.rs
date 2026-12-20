@@ -556,6 +556,25 @@ fn required_install_order_uses_dependency_readiness_not_metadata_order() {
 }
 
 #[test]
+fn download_dependencies_can_reference_later_declared_artifacts() {
+    let mut earlier = base_artifact("optional-addon", false, empty_dependency());
+    earlier.download.depends_on = vec![DownloadDependency {
+        artifact_id: "later-base".into(),
+        status: "verified".into(),
+    }];
+    let later = base_artifact("later-base", true, empty_dependency());
+    let metadata = metadata_with_required(
+        vec![earlier, later],
+        vec!["later-base".into()],
+    );
+
+    assert!(
+        validate_metadata(&metadata, "123456").is_ok(),
+        "download dependency references must not depend on metadata array order"
+    );
+}
+
+#[test]
 fn metadata_rejects_invalid_download_dependency_statuses_and_cycles() {
     let base = base_artifact("base", true, empty_dependency());
     let mut invalid_status = base_artifact("addon", false, empty_dependency());
