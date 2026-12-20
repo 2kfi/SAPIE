@@ -579,6 +579,47 @@ mod tests {
     const FOREIGN: &[u8] = b"someone-elses-backup SteamUser016\0";
 
     #[test]
+    fn remote_launch_uses_existing_process_platform_without_creating_sapie_token() {
+        let root = temp_dir("remote-launch");
+        let exe = fake_exe(&root, "game.exe");
+        let mut record = GameRecord::new(exe.to_str().unwrap());
+        record.remote_game_id = Some("123456".into());
+        record.remote_name = Some("Remote Game".into());
+        record.remote_install_root = Some(root.to_string_lossy().into_owned());
+        record.configured = true;
+        record.launch_args = vec!["-windowed".into()];
+        let fake = FakePlatform::default();
+
+        let pid = launch_remote(exe.to_str().unwrap(), &record, &fake).unwrap();
+        assert_eq!(pid, 4242);
+        let calls = fake.spawned();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].exe, exe);
+        assert_eq!(calls[0].args, ["-windowed".to_string()]);
+        assert!(!root.join("steam_settings").join(TOKEN_FILE_NAME).exists());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn remote_launch_rejects_executables_outside_managed_root() {
+        let root = temp_dir("remote-launch-boundary");
+        let outside = temp_dir("remote-launch-outside");
+        let exe = fake_exe(&outside, "foreign.exe");
+        let record = GameRecord {
+            exe_path: exe.to_string_lossy().into_owned(),
+            remote_game_id: Some("123456".into()),
+            remote_install_root: Some(root.to_string_lossy().into_owned()),
+            ..GameRecord::default()
+        };
+        let fake = FakePlatform::default();
+        assert!(launch_remote(exe.to_str().unwrap(), &record, &fake).is_err());
+        assert!(fake.spawned().is_empty());
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
+    }
+
+    #[test]
     fn token_file_is_private_and_contains_only_the_token() {
         let dir = temp_dir("token-file");
         let path = dir.join("steam_settings").join(TOKEN_FILE_NAME);
