@@ -1020,13 +1020,17 @@ pub fn artifact_progress(data_dir: &Path, game_id: &str) -> Result<Vec<ArtifactP
     let Some(game) = state.games.get(game_id) else {
         return Ok(Vec::new());
     };
-    Ok(game.artifacts.iter().map(|(artifact_id, record)| ArtifactProgress {
-        artifact_id: artifact_id.clone(),
-        download_state: record.download,
-        install_state: record.install,
-        downloaded_bytes: record.downloaded_bytes,
-        total_size_bytes: record.total_size_bytes,
-    }).collect())
+    Ok(game
+        .artifacts
+        .iter()
+        .map(|(artifact_id, record)| ArtifactProgress {
+            artifact_id: artifact_id.clone(),
+            download_state: record.download,
+            install_state: record.install,
+            downloaded_bytes: record.downloaded_bytes,
+            total_size_bytes: record.total_size_bytes,
+        })
+        .collect())
 }
 
 pub fn installed_artifacts(data_dir: &Path, game_id: &str) -> Result<Vec<String>> {
@@ -1380,7 +1384,9 @@ fn download_one(
             send_download_progress(events, &artifact.id, DownloadState::Downloaded, offset);
             send_download_progress(events, &artifact.id, DownloadState::Verifying, offset);
             let (size, hash) = hash_file(&partial)?;
-            if size == artifact.archive.size_bytes && hash.eq_ignore_ascii_case(&artifact.archive.sha256) {
+            if size == artifact.archive.size_bytes
+                && hash.eq_ignore_ascii_case(&artifact.archive.sha256)
+            {
                 fs::rename(&partial, &final_path)
                     .map_err(|error| io_error("Could not finalize resumed download", error))?;
                 return Ok((size, hash));
@@ -1452,7 +1458,12 @@ fn download_one(
         if downloaded.saturating_sub(last_reported) >= 4 * 1024 * 1024
             || downloaded == artifact.archive.size_bytes
         {
-            send_download_progress(events, &artifact.id, DownloadState::Downloading, downloaded);
+            send_download_progress(
+                events,
+                &artifact.id,
+                DownloadState::Downloading,
+                downloaded,
+            );
             last_reported = downloaded;
         }
     }
@@ -1464,7 +1475,10 @@ fn download_one(
     if downloaded != artifact.archive.size_bytes {
         return Err(io_error(
             "Artifact download is incomplete",
-            format!("received {downloaded} of {} bytes", artifact.archive.size_bytes),
+            format!(
+                "received {downloaded} of {} bytes",
+                artifact.archive.size_bytes
+            ),
         ));
     }
     send_download_progress(events, &artifact.id, DownloadState::Downloaded, downloaded);
@@ -1564,7 +1578,9 @@ pub fn download_required_artifacts(
     }
     let catalog = fetch_catalog(server, data_dir)?;
     if !catalog.games.iter().any(|game| game.id == game_id) {
-        return Err(invalid(format!("Game {game_id} is not published in this SAPIE library.")));
+        return Err(invalid(format!(
+            "Game {game_id} is not published in this SAPIE library."
+        )));
     }
     let metadata = fetch_game_metadata(server, game_id, data_dir)?;
     validate_metadata(&metadata, game_id)?;
@@ -1590,11 +1606,24 @@ pub fn download_artifact(
     }
     let metadata = fetch_game_metadata(server, game_id, data_dir)?;
     validate_metadata(&metadata, game_id)?;
-    if !metadata.installation.artifacts.iter().any(|artifact| artifact.id == artifact_id) {
-        return Err(invalid(format!("Artifact {artifact_id} is not present in game {game_id} metadata.")));
+    if !metadata
+        .installation
+        .artifacts
+        .iter()
+        .any(|artifact| artifact.id == artifact_id)
+    {
+        return Err(invalid(format!(
+            "Artifact {artifact_id} is not present in game {game_id} metadata."
+        )));
     }
     let mut state = load_state(data_dir)?;
-    download_artifacts(server, &metadata, data_dir, &mut state, &[artifact_id.to_owned()])?;
+    download_artifacts(
+        server,
+        &metadata,
+        data_dir,
+        &mut state,
+        &[artifact_id.to_owned()],
+    )?;
     artifact_progress(data_dir, game_id)
 }
 
@@ -1707,11 +1736,15 @@ pub fn install_optional_artifact(
             .or_default()
             .install_root = Some(install_root.to_string_lossy().into_owned());
     }
-    let is_verified = state.games.get(game_id)
+    let is_verified = state
+        .games
+        .get(game_id)
         .and_then(|game| game.artifacts.get(artifact_id))
         .is_some_and(|record| record.download == DownloadState::Verified);
     if !is_verified {
-        return Err(invalid(format!("Artifact {artifact_id} must be downloaded and verified before installation.")));
+        return Err(invalid(format!(
+            "Artifact {artifact_id} must be downloaded and verified before installation."
+        )));
     }
     if !evaluate_dependency(&artifact.install.depends_on, game_id, &metadata, &state) {
         return Err(invalid(format!(
