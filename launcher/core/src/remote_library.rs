@@ -816,12 +816,6 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
                     artifact.id, dependency.artifact_id, dependency.status
                 )));
             }
-            if !artifacts.contains_key(dependency.artifact_id.as_str()) {
-                return Err(invalid(format!(
-                    "Artifact {} depends on missing download artifact {}.",
-                    artifact.id, dependency.artifact_id
-                )));
-            }
         }
     }
     let mut required = HashSet::new();
@@ -838,6 +832,14 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
         }
     }
     for artifact in &metadata.installation.artifacts {
+        for dependency in &artifact.download.depends_on {
+            if !artifacts.contains_key(dependency.artifact_id.as_str()) {
+                return Err(invalid(format!(
+                    "Artifact {} depends on missing download artifact {}.",
+                    artifact.id, dependency.artifact_id
+                )));
+            }
+        }
         if artifact.required_for_game_install != required.contains(artifact.id.as_str()) {
             return Err(invalid(format!(
                 "Artifact {} has an inconsistent required flag.",
