@@ -89,8 +89,9 @@ type Project struct {
 }
 
 type FileEntry struct {
-	Path     string `json:"path"`
-	Type     string `json:"type"`
+	Path        string `json:"path"`
+	ArchivePath string `json:"archive_path,omitempty"`
+	Type        string `json:"type"`
 	Size     int64  `json:"size_bytes"`
 	SHA256   string `json:"sha256"`
 	Mode     uint32 `json:"mode,omitempty"`
