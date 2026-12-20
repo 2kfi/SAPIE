@@ -164,7 +164,7 @@ func TestHidesUnlistedGamesAndUnreferencedFiles(t *testing.T) {
 			t.Errorf("GET %s = %d, want 404", target, response.Code)
 		}
 	}
-	if response := callLibrary(handler, http.MethodPost, "/api/v1/library", ""); response.Code != http.StatusMethodNotAllowed {
+	if response := callLibrary(handler, http.MethodPost, "/api/v1/library"); response.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST catalog = %d, want 405", response.Code)
 	}
 }
