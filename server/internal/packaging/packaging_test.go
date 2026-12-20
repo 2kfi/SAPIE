@@ -43,6 +43,9 @@ func TestPackageDirectoryBuildsMultiArtifactGameAndPublishes(t *testing.T) {
 	poster:=filepath.Join(temp,"poster.webp")
 	writeBytes(t,poster,[]byte("test-webp-bytes"))
 	if err:=AddArtwork(projectDir,"poster",poster);err!=nil{t.Fatal(err)}
+	description:=filepath.Join(temp,"description.md")
+	writeBytes(t,description,[]byte("# Example Game\n\nA Markdown description."))
+	if err:=AddArtwork(projectDir,"description",description);err!=nil{t.Fatal(err)}
 	if err:=BuildBase(projectDir,2<<20);err!=nil{t.Fatal(err)}
 	if err:=BuildBase(projectDir,2<<20);err!=nil{t.Fatalf("repeatable base rebuild: %v",err)}
 
@@ -65,7 +68,21 @@ func TestPackageDirectoryBuildsMultiArtifactGameAndPublishes(t *testing.T) {
 	if err:=json.Unmarshal(metadataBytes,&document);err!=nil{t.Fatal(err)}
 	game:=document["game"].(map[string]any)
 	if game["is_steam_game"]!=true || game["steam"].(map[string]any)["appid"]!=float64(42680){t.Fatalf("Steam identity was not preserved: %#v",game)}
+	if game["description_path"] != "metadata_art/description.md" {
+		t.Fatalf("description path = %#v, want metadata_art/description.md", game["description_path"])
+	}
 	installation:=document["installation"].(map[string]any)
+	if installation["game_root"] != "${GAME_ROOT}" {
+		t.Fatalf("installation.game_root = %#v", installation["game_root"])
+	}
+	policy:=document["execution_policy"].(map[string]any)
+	for _,key:=range []string{
+		"download_dependencies_gate_download_only",
+		"download_artifacts_without_dependencies_concurrently",
+		"reject_paths_resolving_outside_install_root",
+	} {
+		if policy[key] != true { t.Fatalf("execution_policy.%s = %#v", key, policy[key]) }
+	}
 	artifacts:=installation["artifacts"].([]any)
 	if len(artifacts)!=4{t.Fatalf("generated %d artifacts, want 4",len(artifacts))}
 	patchArtifact:=artifacts[3].(map[string]any)
@@ -78,7 +95,9 @@ func TestPackageDirectoryBuildsMultiArtifactGameAndPublishes(t *testing.T) {
 	if dependency["artifact_id"]!="addon-001" || dependency["status"]!="verified" {
 		t.Fatalf("patch download dependency = %#v, want addon-001 verified",dependency)
 	}
-	if _,ok:=document["metadata_art"].(map[string]any)["assets"].(map[string]any)["poster"];!ok{t.Fatal("poster descriptor missing")}
+	assets:=document["metadata_art"].(map[string]any)["assets"].(map[string]any)
+	if _,ok:=assets["poster"];!ok{t.Fatal("poster descriptor missing")}
+	if _,ok:=assets["description"];!ok{t.Fatal("description descriptor missing")}
 
 	library:=filepath.Join(temp,"game-lib")
 	if err:=PublishGame(library,built,"123456",false);err!=nil{t.Fatalf("publish: %v",err)}
