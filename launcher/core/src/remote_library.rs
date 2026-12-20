@@ -1270,6 +1270,20 @@ fn download_dependency_closure(
     Ok(selected)
 }
 
+fn download_dependencies_verified(
+    artifact: &Artifact,
+    game_id: &str,
+    state: &PersistedRemoteState,
+) -> bool {
+    artifact.download.depends_on.iter().all(|dependency| {
+        state
+            .games
+            .get(game_id)
+            .and_then(|game| game.artifacts.get(&dependency.artifact_id))
+            .is_some_and(|record| record.download == DownloadState::Verified)
+    })
+}
+
 fn download_artifacts(
     server: &str,
     metadata: &GameMetadata,
@@ -1301,6 +1315,7 @@ fn download_artifacts(
                     .depends_on
                     .iter()
                     .all(|dependency| !remaining_ids.contains(dependency.artifact_id.as_str()))
+                    && download_dependencies_verified(artifact, &metadata.game_id, state)
             })
             .cloned()
             .collect::<Vec<_>>();
