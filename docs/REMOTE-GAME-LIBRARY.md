@@ -50,6 +50,7 @@ The server accepts schema version 1 only.
 - Artwork descriptors must use game-relative paths under `metadata_art/`, an image MIME type or `text/markdown`, a non-negative size and a 64-character hexadecimal SHA-256.
 - Each game must declare at least one required artifact. Artifacts must use `tar.gz`, declare a positive size and SHA-256, use `extract` into the `game` root, and provide a write-manifest path under `manifests/`. The `required_artifacts` list and `required_for_game_install` flags must agree.
 - A base artifact may not exceed 2 GiB. When `max_size_bytes` is supplied, it may not exceed that limit and the declared size may not exceed it either.
+- `download.depends_on` is an array of `{ "artifact_id", "status" }` conditions. Version 1 supports only `status: "verified"`; every referenced artifact must exist and the download dependency graph must be acyclic.
 - Catalog and game metadata files are limited to 2 MiB and 4 MiB respectively.
 
 The server verifies that each requested referenced file is a regular file, rejects symlinks and unsafe relative paths, and checks the on-disk file size against its declared size. It does not recompute archive or artwork SHA-256 values while serving them. The launcher must verify downloaded bytes against the manifest before accepting an asset or installing an artifact.
