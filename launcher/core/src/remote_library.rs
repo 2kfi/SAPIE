@@ -775,6 +775,31 @@ pub fn cache_artwork(
     Ok(destination)
 }
 
+pub fn cache_game_artwork(
+    server: &str,
+    metadata: &GameMetadata,
+    data_dir: &Path,
+) -> Result<BTreeMap<String, PathBuf>> {
+    let mut cached = BTreeMap::new();
+    for (key, value) in &metadata.metadata_art.assets {
+        if key == "screenshots" {
+            let screenshots = value.as_array().ok_or_else(|| invalid("Screenshot artwork must be an array."))?;
+            for (index, raw) in screenshots.iter().enumerate() {
+                let asset: AssetDescriptor = serde_json::from_value(raw.clone())
+                    .map_err(|error| invalid(format!("Invalid screenshot artwork descriptor: {error}")))?;
+                let path = cache_artwork(server, &metadata.game_id, &asset, data_dir)?;
+                cached.insert(format!("screenshot-{:03}", index + 1), path);
+            }
+        } else {
+            let asset: AssetDescriptor = serde_json::from_value(value.clone())
+                .map_err(|error| invalid(format!("Invalid artwork descriptor {key}: {error}")))?;
+            let path = cache_artwork(server, &metadata.game_id, &asset, data_dir)?;
+            cached.insert(key.clone(), path);
+        }
+    }
+    Ok(cached)
+}
+
 fn fetch_bytes(server: &str, relative: &str, maximum: u64) -> Result<Vec<u8>> {
     let normalized = auth::validate_server(server)?;
     let safe = safe_relative(relative)?;
