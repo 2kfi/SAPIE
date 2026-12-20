@@ -1837,32 +1837,116 @@ pub fn install_game(
     let mut pending = metadata.installation.required_artifacts.clone();
     while !pending.is_empty() {
         let state_now = load_state(data_dir)?;
-        let Some(index) = next_installable_required_artifact(&pending, &metadata, &state_now)
-        else {
+        let eligible = pending
+            .iter()
+            .filter(|artifact_id| {
+                metadata
+                    .installation
+                    .artifacts
+                    .iter()
+                    .find(|artifact| artifact.id == ***artifact_id)
+                    .is_some_and(|artifact| {
+                        evaluate_dependency(
+                            &artifact.install.depends_on,
+                            &metadata.game_id,
+                            &metadata,
+                            &state_now,
+                        )
+                    })
+            })
+            .filter_map(|artifact_id| {
+                metadata
+                    .installation
+                    .artifacts
+                    .iter()
+                    .find(|artifact| artifact.id == *artifact_id)
+                    .cloned()
+            })
+            .collect::<Vec<_>>();
+        if eligible.is_empty() {
             return Err(invalid(format!(
                 "Required artifacts are waiting for installation dependencies: {}.",
                 pending.join(", ")
             )));
-        };
-        let artifact_id = pending.remove(index);
-        let artifact = metadata
-            .installation
-            .artifacts
+        }
+
+        let mut candidate_plans = Vec::with_capacity(eligible.len());
+        for artifact in eligible {
+            artifact_state_mut(&mut state, game_id, &artifact.id).install = InstallState::Ready;
+            save_state(data_dir, &state)?;
+            match load_install_plan(server, &metadata, &artifact, data_dir) {
+                Ok(plan) => candidate_plans.push((artifact, plan)),
+                Err(error) => {
+                    artifact_state_mut(&mut state, game_id, &artifact.id).install = InstallState::Failed;
+                    let _ = save_state(data_dir, &state);
+                    return Err(error);
+                }
+            }
+        }
+
+        let selected_indices =
+            select_parallel_install_batch(&candidate_plans.iter().map(|(_, plan)| plan.clone()).collect::<Vec<_>>(), MAX_DOWNLOAD_WORKERS);
+        if selected_indices.is_empty() {
+            return Err(invalid("No required artifact could be scheduled for installation."));
+        }
+        let mut selected = selected_indices
+            .into_iter()
+            .map(|index| candidate_plans[index].clone())
+            .collect::<Vec<_>>();
+        for (artifact, _) in &selected {
+            let record = artifact_state_mut(&mut state, game_id, &artifact.id);
+            record.install = InstallState::Installing;
+            record.download = DownloadState::Verified;
+        }
+        save_state(data_dir, &state)?;
+
+        let mut extracted = extract_install_batch(&selected, &metadata, &install_root, data_dir);
+        let order = selected
             .iter()
-            .find(|item| item.id == artifact_id)
-            .ok_or_else(|| {
-                invalid(format!(
-                    "Required artifact {artifact_id} disappeared from metadata."
-                ))
-            })?;
-        install_artifact(
-            server,
-            &metadata,
-            artifact,
-            &install_root,
-            data_dir,
-            &mut state,
-        )?;
+            .enumerate()
+            .map(|(index, (artifact, _))| (artifact.id.clone(), index))
+            .collect::<HashMap<_, _>>();
+        extracted.sort_by_key(|(artifact_id, _, _)| order.get(artifact_id).copied().unwrap_or(usize::MAX));
+
+        let mut installed_ids = Vec::new();
+        let mut first_error: Option<String> = None;
+        for (artifact_id, plan, result) in extracted {
+            let artifact = selected
+                .iter()
+                .find(|(artifact, _)| artifact.id == artifact_id)
+                .map(|(artifact, _)| artifact)
+                .expect("extracted artifact came from selected installation batch");
+            match result {
+                Ok(stage_root) => {
+                    if let Err(error) = finalize_install_artifact(
+                        &plan,
+                        &stage_root,
+                        &metadata,
+                        artifact,
+                        &install_root,
+                        data_dir,
+                        &mut state,
+                    ) {
+                        if first_error.is_none() {
+                            first_error = Some(error.to_string());
+                        }
+                    } else {
+                        installed_ids.push(artifact_id);
+                    }
+                }
+                Err(error) => {
+                    artifact_state_mut(&mut state, game_id, &artifact_id).install = InstallState::Failed;
+                    let _ = save_state(data_dir, &state);
+                    if first_error.is_none() {
+                        first_error = Some(error);
+                    }
+                }
+            }
+        }
+        pending.retain(|artifact_id| !installed_ids.contains(artifact_id));
+        if let Some(error) = first_error {
+            return Err(invalid(error));
+        }
     }
     save_state(data_dir, &state)?;
     let installed = state
