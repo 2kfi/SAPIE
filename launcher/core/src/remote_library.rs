@@ -22,6 +22,7 @@ const MAX_CATALOG_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_EXPANDED_BYTES: u64 = 1 << 40;
 const MAX_ARCHIVE_ENTRIES: usize = 1_000_000;
 const MAX_DOWNLOAD_WORKERS: usize = 4;
+const MAX_INSTALL_WORKERS: usize = 4;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct LibraryCatalog {
@@ -1261,8 +1262,7 @@ fn download_artifacts(
                 let events = sender.clone();
                 let data_dir = data_dir.to_path_buf();
                 let server = server.to_owned();
-                let game_id = metadata.game_id.clone();
-                scope.spawn(move || {
+                    scope.spawn(move || {
                     let result = download_one(&server, &game_id, &artifact, &data_dir, &events)
                         .map_err(|error| error.to_string());
                     let _ = events.send(DownloadEvent::Finished {
@@ -1736,26 +1736,30 @@ pub fn download_artifact(
     artifact_progress(data_dir, game_id)
 }
 
-fn next_installable_required_artifact(
+fn eligible_required_artifact_ids(
     pending: &[String],
     metadata: &GameMetadata,
     state: &PersistedRemoteState,
-) -> Option<usize> {
-    pending.iter().position(|artifact_id| {
-        metadata
-            .installation
-            .artifacts
-            .iter()
-            .find(|artifact| artifact.id == *artifact_id)
-            .is_some_and(|artifact| {
-                evaluate_dependency(
-                    &artifact.install.depends_on,
-                    &metadata.game_id,
-                    metadata,
-                    state,
-                )
-            })
-    })
+) -> Vec<String> {
+    pending
+        .iter()
+        .filter(|artifact_id| {
+            metadata
+                .installation
+                .artifacts
+                .iter()
+                .find(|artifact| artifact.id.as_str() == artifact_id.as_str())
+                .is_some_and(|artifact| {
+                    evaluate_dependency(
+                        &artifact.install.depends_on,
+                        &metadata.game_id,
+                        metadata,
+                        state,
+                    )
+                })
+        })
+        .cloned()
+        .collect()
 }
 
 fn verify_required_artifact_downloads(
@@ -1837,29 +1841,15 @@ pub fn install_game(
     let mut pending = metadata.installation.required_artifacts.clone();
     while !pending.is_empty() {
         let state_now = load_state(data_dir)?;
-        let eligible = pending
+        let eligible_ids = eligible_required_artifact_ids(&pending, &metadata, &state_now);
+        let eligible = eligible_ids
             .iter()
-            .filter(|artifact_id| {
-                metadata
-                    .installation
-                    .artifacts
-                    .iter()
-                    .find(|artifact| artifact.id.as_str() == artifact_id.as_str())
-                    .is_some_and(|artifact| {
-                        evaluate_dependency(
-                            &artifact.install.depends_on,
-                            &metadata.game_id,
-                            &metadata,
-                            &state_now,
-                        )
-                    })
-            })
             .filter_map(|artifact_id| {
                 metadata
                     .installation
                     .artifacts
                     .iter()
-                    .find(|artifact| artifact.id.as_str() == artifact_id.as_str())
+                    .find(|artifact| artifact.id == *artifact_id)
                     .cloned()
             })
             .collect::<Vec<_>>();
@@ -1885,7 +1875,7 @@ pub fn install_game(
         }
 
         let selected_indices =
-            select_parallel_install_batch(&candidate_plans.iter().map(|(_, plan)| plan.clone()).collect::<Vec<_>>(), MAX_DOWNLOAD_WORKERS);
+            select_parallel_install_batch(&candidate_plans.iter().map(|(_, plan)| plan.clone()).collect::<Vec<_>>(), MAX_INSTALL_WORKERS);
         if selected_indices.is_empty() {
             return Err(invalid("No required artifact could be scheduled for installation."));
         }
@@ -1900,7 +1890,7 @@ pub fn install_game(
         }
         save_state(data_dir, &state)?;
 
-        let mut extracted = extract_install_batch(&selected, &metadata, &install_root, data_dir);
+        let mut extracted = extract_install_batch(&selected, &install_root, data_dir);
         let order = selected
             .iter()
             .enumerate()
@@ -2240,7 +2230,7 @@ fn select_parallel_install_batch(plans: &[InstallPlan], maximum: usize) -> Vec<u
         let conflicts = candidate_paths.iter().any(|candidate| {
             output_paths
                 .iter()
-                .any(|existing| output_paths_conflict(candidate, existing))
+                .any(|existing| paths_conflict(candidate, existing))
         });
         if conflicts {
             continue;
@@ -2253,7 +2243,6 @@ fn select_parallel_install_batch(plans: &[InstallPlan], maximum: usize) -> Vec<u
 
 fn extract_install_batch(
     plans: &[(Artifact, InstallPlan)],
-    metadata: &GameMetadata,
     install_root: &Path,
     data_dir: &Path,
 ) -> Vec<(String, InstallPlan, std::result::Result<PathBuf, String>)> {
@@ -2282,6 +2271,8 @@ fn extract_install_batch(
 }
 
 fn paths_conflict(left: &str, right: &str) -> bool {
+    let left = left.to_lowercase();
+    let right = right.to_lowercase();
     left == right || left.starts_with(&format!("{right}/")) || right.starts_with(&format!("{left}/"))
 }
 
