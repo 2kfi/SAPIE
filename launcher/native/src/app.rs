@@ -4,7 +4,7 @@ use crate::tokens;
 use rune::tok::type_;
 use rune::{
     AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Latest, ScrollSpec, SecretInput,
-    SurfaceFit, TextEdit, Tx, Waker, col, el, row, spacer, text, text_input, secret_input,
+    SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, spacer, text, text_input, secret_input,
 };
 use sapie_core::metadata::{preferred_cover_path, ArtworkKind, GameMetadata};
 use sapie_core::platform::{Platform, SystemPlatform};
@@ -164,6 +164,10 @@ pub struct SapieApp {
     metadata_menu_open: Option<String>,
     image_cache: Option<ImageCache>,
     brand_mark: Option<Image>,
+    about_icon: Option<Image>,
+    about_glow: Option<Image>,
+    about_feedback: Option<String>,
+    licenses_open: bool,
     cover_images: HashMap<String, Image>,
     hero_images: HashMap<String, Image>,
     metadata: HashMap<String, GameMetadata>,
@@ -247,6 +251,10 @@ impl SapieApp {
             metadata_menu_open: None,
             image_cache: None,
             brand_mark: None,
+            about_icon: None,
+            about_glow: None,
+            about_feedback: None,
+            licenses_open: false,
             cover_images: HashMap::new(),
             hero_images: HashMap::new(),
             metadata,
@@ -274,6 +282,8 @@ impl SapieApp {
     fn navigate(&mut self, page: Page) {
         self.error = None;
         self.notice = None;
+        self.about_feedback = None;
+        self.licenses_open = false;
         self.page = page;
         if self.preview_mode {
             self.social = preview_social_page(page, &self.preview_social);
@@ -643,6 +653,8 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     s.brand_mark = Some(
         cache.load(include_bytes!("../../../design/icons/mark-directions/candidate-a-nested.svg").as_slice()),
     );
+    s.about_icon = Some(cache.load(include_bytes!("../../../design/app-icon.svg").as_slice()));
+    s.about_glow = Some(cache.load(include_bytes!("../assets/about-glow.svg").as_slice()));
     s.image_cache = Some(cache);
     s.refresh_cover_images();
     s.refresh_metadata();
@@ -841,11 +853,17 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     s.busy_label.clear();
     s.offline = false;
     s.preview_mode = true;
-    s.notice = Some(if populated {
-        PREVIEW_NOTICE.to_owned()
+    s.about_feedback = None;
+    s.licenses_open = false;
+    s.notice = if page == Page::About {
+        None
     } else {
-        "Empty-state snapshot. No live account or server records are used.".to_owned()
-    });
+        Some(if populated {
+            PREVIEW_NOTICE.to_owned()
+        } else {
+            "Empty-state snapshot. No live account or server records are used.".to_owned()
+        })
+    };
     s.log_cache = String::new();
 }
 
@@ -1014,12 +1032,14 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
                     .color(tokens::secondary()),
             ]
         } else if s.preview_mode {
-            vec![
-                text("●").font(type_::LABEL).color(tokens::info()),
-                text("Preview only")
-                    .font(type_::LABEL)
-                    .color(tokens::secondary()),
-            ]
+            vec![row()
+                .key("preview-pill")
+                .h(23.0)
+                .px(9.0)
+                .center_y()
+                .radius(12.0)
+                .fill(tokens::accent_soft())
+                .child(text("Preview").font(type_::LABEL).color(tokens::accent()))]
         } else if s.offline {
             vec![
                 text("●").font(type_::LABEL).color(tokens::warning()),
@@ -1075,7 +1095,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .gap(12.0)
         .children(content);
 
-    col()
+    let mut root = col()
         .key("sapie-root")
         .role("window")
         .w_full()
@@ -1097,7 +1117,11 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
                         .child(toolbar)
                         .child(body),
                 ),
-        )
+        );
+    if s.licenses_open {
+        root = root.child(about_licenses_dialog());
+    }
+    root
 }
 
 fn sidebar(s: &SapieApp) -> El {
@@ -1148,7 +1172,7 @@ fn sidebar(s: &SapieApp) -> El {
     }
 
     let footer = if s.state.username.is_some() {
-        col()
+        let mut footer = col()
             .key("account-status")
             .w_full()
             .gap(3.0)
@@ -1159,22 +1183,23 @@ fn sidebar(s: &SapieApp) -> El {
                 text(s.state.persona_name.as_deref().unwrap_or("Signed in"))
                     .font(type_::LABEL)
                     .color(tokens::text_color()),
-            )
-            .child(
-                text(if s.preview_mode {
-                    "Preview only"
-                } else if s.offline {
+            );
+        if !s.preview_mode {
+            footer = footer.child(
+                text(if s.offline {
                     "Server offline"
                 } else {
                     "Session stored"
                 })
                 .font(type_::LABEL)
-                .color(if s.offline && !s.preview_mode {
+                .color(if s.offline {
                     tokens::warning()
                 } else {
                     tokens::secondary()
                 }),
-            )
+            );
+        }
+        footer
     } else {
         col().key("account-status").w_full()
     };
@@ -3257,46 +3282,263 @@ fn settings_view(s: &SapieApp) -> El {
         ))
 }
 
-fn about_view(_s: &SapieApp) -> El {
+fn about_view(s: &SapieApp) -> El {
+    let version = env!("CARGO_PKG_VERSION");
+    let platform = platform_label();
+    let version_payload = version.to_owned();
+    let version_action = about_text_action(
+        "about-version",
+        format!("Version {version}  ⧉"),
+        move |s, tx| {
+            tx.copy_then(version_payload.clone(), |s: &mut SapieApp, result, _| {
+                s.about_feedback = Some(if result.is_ok() {
+                    "Version copied.".to_owned()
+                } else {
+                    "Could not copy the version.".to_owned()
+                });
+            });
+        },
+    );
+
+    let system_info = format!(
+        "SAPIE {version}\nPlatform: {platform}\nInterface: Rust / Rune\nCore: SAPIE Rust core"
+    );
+    let system_info_action = about_text_action(
+        "about-copy-system-info",
+        "Copy system info  ⧉",
+        move |s, tx| {
+            tx.copy_then(system_info.clone(), |s: &mut SapieApp, result, _| {
+                s.about_feedback = Some(if result.is_ok() {
+                    "System information copied.".to_owned()
+                } else {
+                    "Could not copy system information.".to_owned()
+                });
+            });
+        },
+    );
+
+    let mut hero_layers = Vec::new();
+    if let Some(glow) = &s.about_glow {
+        hero_layers.push(
+            el()
+                .key("about-ambient-glow")
+                .absolute(0.0, 0.0)
+                .size(420.0, 148.0)
+                .pixels_fit(glow.pixels(), SurfaceFit::Fit),
+        );
+    }
+    if let Some(icon) = &s.about_icon {
+        hero_layers.push(
+            el()
+                .key("about-app-icon")
+                .absolute(162.0, 22.0)
+                .size(96.0, 96.0)
+                .pixels_fit(icon.pixels(), SurfaceFit::Fit),
+        );
+    } else {
+        hero_layers.push(brand_mark(s, 96.0).key("about-app-icon").absolute(162.0, 22.0));
+    }
+    let hero_art = el()
+        .key("about-hero-art")
+        .size(420.0, 148.0)
+        .children(hero_layers);
+
+    let specs = col()
+        .key("about-specs")
+        .w_full()
+        .padding(12.0)
+        .gap(0.0)
+        .radius(12.0)
+        .fill(Color::WHITE.alpha(0.03))
+        .border(1.0, Color::WHITE.alpha(0.06))
+        .child(about_spec_row("about-platform-row", "Platform", platform))
+        .child(el().key("about-platform-divider").w_full().h(1.0).fill(Color::WHITE.alpha(0.06)))
+        .child(about_spec_row("about-interface-row", "Interface", "Rust / Rune"))
+        .child(el().key("about-interface-divider").w_full().h(1.0).fill(Color::WHITE.alpha(0.06)))
+        .child(about_spec_row("about-core-row", "Core", "SAPIE Rust core"));
+
+    let update_button = row()
+        .key("about-check-updates")
+        .role("button")
+        .label("Check for updates")
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(34.0)
+        .px(14.0)
+        .center()
+        .radius(17.0)
+        .fill(tokens::panel_hover())
+        .hover_fill(tokens::elevated())
+        .press_fill(tokens::border())
+        .on_press(|s: &mut SapieApp, _tx: &mut Tx| {
+            s.about_feedback = None;
+            if s.preview_mode {
+                s.about_feedback = Some(
+                    "Update checks are disabled in the isolated UI preview.".to_owned(),
+                );
+                return;
+            }
+            let channel = s.update_channel.clone();
+            s.begin_work("Checking update manifest", move || {
+                let version = service::check_updates(&channel)?;
+                Ok(WorkResult::Update(version))
+            });
+        })
+        .child(text("Check for updates").font(type_::LABEL).color(tokens::text_color()));
+
+    let licenses_action = about_text_action(
+        "about-licenses-open",
+        "Licenses & notices",
+        |s, _| {
+            s.about_feedback = None;
+            s.licenses_open = true;
+        },
+    );
+
+    let content = col()
+        .key("about-content")
+        .w(420.0)
+        .gap(8.0)
+        .center()
+        .child(hero_art)
+        .child(
+            col()
+                .key("about-identity")
+                .w_full()
+                .gap(2.0)
+                .center()
+                .child(
+                    text("SAPIE")
+                        .font(TextStyle::new(28.0, 600.0))
+                        .color(tokens::text_color()),
+                )
+                .child(version_action)
+                .child(body_muted("Your games. Your server.")),
+        )
+        .child(specs)
+        .child(row().key("about-copy-row").w_full().center().child(system_info_action))
+        .child(
+            row()
+                .key("about-actions")
+                .w_full()
+                .center()
+                .gap(14.0)
+                .child(update_button)
+                .child(licenses_action),
+        )
+        .children(s.about_feedback.as_ref().map(|message| {
+            body_muted(message.clone()).key("about-feedback")
+        }));
+
     col()
         .key("about-page")
         .w_full()
-        .gap(14.0)
+        .h_full()
+        .fill(tokens::about())
+        .center()
+        .child(content)
+}
+
+fn platform_label() -> String {
+    let operating_system = match std::env::consts::OS {
+        "macos" => "macOS",
+        "windows" => "Windows",
+        "linux" => "Linux",
+        other => other,
+    };
+    format!("{operating_system} ({})", std::env::consts::ARCH)
+}
+
+fn about_spec_row(key: &'static str, label: &'static str, value: impl Into<String>) -> El {
+    row()
+        .key(key)
+        .w_full()
+        .h(36.0)
+        .gap(12.0)
+        .center_y()
         .child(
-            row()
-                .w_full()
-                .gap(14.0)
-                .center_y()
-                .child(brand_mark(_s, 56.0))
+            text(label)
+                .font(type_::LABEL)
+                .color(tokens::muted())
+                .grow(1.0),
+        )
+        .child(
+            text(value.into())
+                .font(TextStyle::new(14.0, 500.0))
+                .color(tokens::text_color()),
+        )
+}
+
+fn about_text_action(
+    key: &'static str,
+    label: impl Into<String>,
+    on_press: impl Fn(&mut SapieApp, &mut Tx) + 'static,
+) -> El {
+    let label = label.into();
+    row()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(26.0)
+        .px(4.0)
+        .center_y()
+        .radius(4.0)
+        .hover_fill(Color::WHITE.alpha(0.035))
+        .press_fill(Color::WHITE.alpha(0.06))
+        .on_press(on_press)
+        .child(
+            text(label)
+                .font(TextStyle::new(13.0, 500.0))
+                .color(tokens::muted()),
+        )
+}
+
+fn about_licenses_dialog() -> El {
+    el()
+        .key("about-licenses-scrim")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .fill(Color::BLACK.alpha(0.46))
+        .center()
+        .child(
+            col()
+                .key("about-licenses-dialog")
+                .w(420.0)
+                .padding(20.0)
+                .gap(12.0)
+                .radius(8.0)
+                .fill(tokens::elevated())
+                .border(1.0, tokens::border())
+                .role("dialog")
+                .label("Licenses & notices")
+                .modal(true, |s: &mut SapieApp| s.licenses_open = false)
                 .child(
-                    col()
-                        .gap(4.0)
-                        .child(text("SAPIE").font(type_::TITLE).color(tokens::text_color()))
-                        .child(body_text("Your games. Your server."))
-                        .child(body_muted("Old Steam games, no Steam client.")),
+                    text("Licenses & notices")
+                        .font(type_::TITLE)
+                        .color(tokens::text_color()),
+                )
+                .child(body_text(
+                    "SAPIE is distributed under the repository license. Third-party components retain their respective licenses.",
+                ))
+                .child(body_muted(
+                    "Manrope and IBM Plex Mono are distributed under the SIL Open Font License 1.1.",
+                ))
+                .child(body_muted(
+                    "See LICENSE and the third-party notices included with the release for full terms.",
+                ))
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(spacer())
+                        .child(action_button("about-licenses-close", "Close", false, |s, _| {
+                            s.licenses_open = false;
+                        })),
                 ),
         )
-        .child(card(
-            "about-application",
-            "Application",
-            vec![
-                key_value("Version", env!("CARGO_PKG_VERSION"), true),
-                key_value("Operating system", std::env::consts::OS, false),
-                key_value("Architecture", std::env::consts::ARCH, false),
-                key_value("GUI", "Rust / Rune", false),
-                key_value("Core", "SAPIE Rust core", false),
-            ],
-        ))
-        .child(card(
-            "about-licensing",
-            "Licensing",
-            vec![body_text(
-                "SAPIE is distributed under the repository license. Third-party components retain their respective licenses. See LICENSE and the notices for details.",
-            )],
-        ))
-        .child(body_muted(
-            "The keyhole and play mark is a provisional G1 identity candidate, not final artwork.",
-        ))
 }
 
 fn logs_view(s: &SapieApp) -> El {
@@ -3705,6 +3947,10 @@ mod tests {
             metadata_menu_open: None,
             image_cache: None,
             brand_mark: None,
+            about_icon: None,
+            about_glow: None,
+            about_feedback: None,
+            licenses_open: false,
             cover_images: HashMap::new(),
             hero_images: HashMap::new(),
             metadata: HashMap::new(),
