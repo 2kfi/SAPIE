@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 3840 2160">
+<defs>
+  <linearGradient id="city-sky" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#10152d"/><stop offset=".48" stop-color="#514276"/><stop offset="1" stop-color="#d58b73"/></linearGradient>
+  <linearGradient id="mountain-sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#41416e"/><stop offset=".56" stop-color="#d07875"/><stop offset="1" stop-color="#f1ba82"/></linearGradient>
+  <linearGradient id="moon-sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#101a37"/><stop offset=".6" stop-color="#33476c"/><stop offset="1" stop-color="#698395"/></linearGradient>
+  <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7b8f9e"/><stop offset="1" stop-color="#14243a"/></linearGradient>
+  <linearGradient id="darken" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#070910" stop-opacity=".28"/><stop offset=".48" stop-color="#070910" stop-opacity=".08"/><stop offset="1" stop-color="#070910" stop-opacity=".35"/></linearGradient>
+  <radialGradient id="horizon-glow"><stop stop-color="#ffe3ac" stop-opacity=".92"/><stop offset=".45" stop-color="#f0a07b" stop-opacity=".50"/><stop offset="1" stop-color="#e18c7c" stop-opacity="0"/></radialGradient>
+  <radialGradient id="violet-cloud"><stop stop-color="#9b79dd" stop-opacity=".42"/><stop offset="1" stop-color="#3f3c77" stop-opacity="0"/></radialGradient>
+  <pattern id="stars" width="190" height="160" patternUnits="userSpaceOnUse">
+    <circle cx="24" cy="27" r="2" fill="#e2e8ff" opacity=".50"/>
+    <circle cx="122" cy="73" r="1.4" fill="#fff" opacity=".48"/>
+    <circle cx="168" cy="132" r="1.2" fill="#dce8ff" opacity=".36"/>
+    <circle cx="62" cy="142" r="1" fill="#fff" opacity=".30"/>
+  </pattern>
+  <clipPath id="world-one"><path d="M0 0H1450L670 2160H0Z"/></clipPath>
+  <clipPath id="world-two"><path d="M1450 0H2840L2060 2160H670Z"/></clipPath>
+  <clipPath id="world-three"><path d="M2840 0H3840V2160H2060Z"/></clipPath>
+</defs>
+<rect width="3840" height="2160" fill="#0d1221"/>
+<g clip-path="url(#world-one)">
+  <rect width="1600" height="2160" fill="url(#city-sky)"/>
+  <ellipse cx="780" cy="620" rx="740" ry="520" fill="url(#violet-cloud)"/>
+  <rect width="1600" height="900" fill="url(#stars)"/>
+  <circle cx="1120" cy="500" r="370" fill="url(#horizon-glow)"/>
+  <path d="M-80 1280 220 930 430 1130 720 720 1000 1100 1260 840 1640 1240V2160H-80Z" fill="#455578"/>
+  <path d="M-80 1490 260 1150 500 1330 810 980 1080 1330 1390 1090 1640 1420V2160H-80Z" fill="#253a56"/>
+  <path d="M-80 1600H1640V2160H-80Z" fill="#111c2e"/>
+  <g fill="#202b48" stroke="#8993b7" stroke-opacity=".34" stroke-width="5">
+    <path d="M70 870h210v830H70zM325 1040h190v660H325zM555 790h250v910H555zM850 970h190v730H850zM1080 850h240v850h-240zM1375 1110h200v590h-200z"/>
+    <path d="M100 960h150v11H100zm0 57h150v11H100zm0 57h150v11H100zm480-135h200v13H580zm0 63h200v13H580zm0 63h200v13H580zm300 15h130v13H880zm0 66h130v13H880z" fill="#b99be7" opacity=".56"/>
+  </g>
+  <g stroke="#d4b6ef" stroke-width="7" opacity=".4"><path d="M175 870V600m420 190V515m565 335V565m335 545V900"/></g>
+  <path d="M-80 1810 370 1660 760 1780 1120 1610 1450 1740 1640 1690V2160H-80Z" fill="#080e1a"/>
+</g>
+<g clip-path="url(#world-two)">
+  <rect x="650" width="2220" height="2160" fill="url(#mountain-sky)"/>
+  <circle cx="1940" cy="650" r="630" fill="url(#horizon-glow)"/>
+  <path d="M600 1350 980 770 1220 1070 1550 470 1890 960 2190 580 2510 1060 2810 700 3130 1220V2160H600Z" fill="#766788"/>
+  <path d="M600 1510 1020 980 1310 1260 1640 760 1930 1180 2260 820 2570 1240 2880 930 3180 1370V2160H600Z" fill="#46536c"/>
+  <path d="M600 1720 1070 1280 1380 1500 1720 1080 2050 1510 2390 1140 2700 1550 3000 1260 3220 1630V2160H600Z" fill="#253d53"/>
+  <path d="M650 1770Q1130 1650 1510 1780T2250 1740T3020 1790V2160H650Z" fill="url(#sea)"/>
+  <path d="M820 1845Q1250 1765 1650 1865T2500 1840T3120 1890" stroke="#f0c7a0" stroke-opacity=".45" stroke-width="10" fill="none"/>
+  <path d="M980 1970Q1370 1890 1680 1975T2490 1955T2940 1990" stroke="#a6bac8" stroke-opacity=".28" stroke-width="7" fill="none"/>
+  <g fill="#172f43"><path d="M1190 1480 1320 1150 1450 1480Z"/><path d="M1360 1510 1480 1125 1600 1510Z"/><path d="M2450 1550 2585 1115 2720 1550Z"/><path d="M2610 1580 2740 1175 2870 1580Z"/></g>
+</g>
+<g clip-path="url(#world-three)">
+  <rect x="2040" width="1850" height="2160" fill="url(#moon-sky)"/>
+  <ellipse cx="3180" cy="700" rx="760" ry="530" fill="url(#violet-cloud)"/>
+  <rect x="2040" width="1850" height="940" fill="url(#stars)"/>
+  <circle cx="3310" cy="680" r="280" fill="#d8d7ed" opacity=".76"/>
+  <circle cx="3420" cy="610" r="268" fill="#253451"/>
+  <path d="M2020 1350 2380 840 2570 1080 2870 580 3120 980 3410 640 3690 1080 3900 780V2160H2020Z" fill="#334363"/>
+  <path d="M2020 1540 2440 1110 2670 1340 2970 850 3230 1270 3490 930 3770 1350 3920 1160V2160H2020Z" fill="#1b314c"/>
+  <path d="M2020 1690 2480 1320 2770 1550 3080 1150 3370 1580 3650 1240 3920 1590V2160H2020Z" fill="#10233c"/>
+  <path d="M2020 1800Q2550 1650 2890 1790T3480 1750T3920 1840V2160H2020Z" fill="#091729"/>
+  <g fill="#142d3e">
+    <path d="M2150 1790q125-360 230-470 90 260 185 470zm300 40q112-430 242-565 112 305 222 565zm730 0q125-420 245-540 105 310 210 540zm-350 15q90-300 185-400 88 235 160 400z"/>
+  </g>
+  <path d="M2060 1910Q2560 1810 2910 1925T3840 1880" stroke="#7895b3" stroke-opacity=".28" stroke-width="12" fill="none"/>
+</g>
+<path d="M1450-40 660 2200M2840-40 2050 2200" stroke="#090c15" stroke-opacity=".42" stroke-width="24"/>
+<rect width="3840" height="2160" fill="url(#darken)"/>
+<rect width="3840" height="2160" fill="#080b13" opacity=".12"/>
+<path d="M0 1730Q950 1510 1880 1720T3840 1650V2160H0Z" fill="#080b13" opacity=".22"/>
+</svg>

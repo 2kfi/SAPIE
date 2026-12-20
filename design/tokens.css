@@ -6,32 +6,32 @@
   color-scheme: dark;
 
   /* Backgrounds */
-  --bg-app: #17191D;
+  --bg-app: #0B0C10;
   --bg-about: #0B0C10;
-  --bg-sidebar: #14161A;
-  --bg-panel: #1D2025;
-  --bg-panel-hover: #252930;
-  --bg-elevated: #292D34;
+  --bg-sidebar: #0E1118;
+  --bg-panel: #151821;
+  --bg-panel-hover: #1D2230;
+  --bg-elevated: #1D212D;
 
   /* Borders */
-  --border-subtle: #2A2E35;
-  --border-strong: #383E47;
+  --border-subtle: #272B36;
+  --border-strong: #3D4352;
 
   /* Text */
-  --text-primary: #E6E8EB;
-  --text-secondary: #A0A5AE;
-  --text-muted: #969DA8;
+  --text-primary: #F3F4F6;
+  --text-secondary: #9CA3AF;
+  --text-muted: #9CA3AF;
 
   /* Accent */
-  --accent: #B18AF0;
-  --accent-soft: #342A46;
-  --on-accent: #17191D;
+  --accent: #8B5CF6;
+  --accent-soft: #251B3F;
+  --on-accent: #FFFFFF;
 
   /* Status */
-  --success: #73C991;
-  --warning: #E6B86C;
-  --danger: #E17B7B;
-  --info: #82B8E8;
+  --success: #22C55E;
+  --warning: #F59E0B;
+  --danger: #EF4444;
+  --info: #818CF8;
 
   /* Type */
   --font-ui: 'Manrope', 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -65,8 +65,7 @@
   --ease-enter: cubic-bezier(0, 0, 0.2, 1);
   --ease-leave: cubic-bezier(0.4, 0, 1, 1);
 
-  /* 0.4 names still referenced by web/src/styles.css. M28 removes these aliases.
-     They resolve to 0.5 values, so the web build keeps one palette. */
+  /* Legacy aliases retained for the web UI; all resolve to this palette. */
   --bg: var(--bg-app);
   --surface: var(--bg-panel);
   --surface-quiet: var(--bg-sidebar);
