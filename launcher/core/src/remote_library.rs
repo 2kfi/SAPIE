@@ -236,6 +236,10 @@ pub struct ArtifactInstallState {
     pub verified_sha256: Option<String>,
     #[serde(default)]
     pub verified_size_bytes: Option<u64>,
+    #[serde(default)]
+    pub downloaded_bytes: u64,
+    #[serde(default)]
+    pub total_size_bytes: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -295,6 +299,27 @@ pub struct ReceiptFile {
     pub path: String,
     pub size_bytes: u64,
     pub sha256: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ArtifactProgress {
+    pub artifact_id: String,
+    pub download_state: DownloadState,
+    pub install_state: InstallState,
+    pub downloaded_bytes: u64,
+    pub total_size_bytes: u64,
+}
+
+enum DownloadEvent {
+    Progress {
+        artifact_id: String,
+        state: DownloadState,
+        downloaded_bytes: u64,
+    },
+    Finished {
+        artifact_id: String,
+        result: std::result::Result<(u64, String), String>,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -963,6 +988,24 @@ fn game_status(metadata: &GameMetadata, state: &PersistedRemoteState) -> &'stati
     } else {
         "not_installed"
     }
+}
+
+/// Return persisted state for every artifact, including partial download byte counts.
+pub fn artifact_progress(data_dir: &Path, game_id: &str) -> Result<Vec<ArtifactProgress>> {
+    if !safe_game_id(game_id) {
+        return Err(invalid("Game ID must be a six-digit string."));
+    }
+    let state = load_state(data_dir)?;
+    let Some(game) = state.games.get(game_id) else {
+        return Ok(Vec::new());
+    };
+    Ok(game.artifacts.iter().map(|(artifact_id, record)| ArtifactProgress {
+        artifact_id: artifact_id.clone(),
+        download_state: record.download,
+        install_state: record.install,
+        downloaded_bytes: record.downloaded_bytes,
+        total_size_bytes: record.total_size_bytes,
+    }).collect())
 }
 
 pub fn installed_artifacts(data_dir: &Path, game_id: &str) -> Result<Vec<String>> {
