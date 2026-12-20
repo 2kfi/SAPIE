@@ -447,6 +447,39 @@ fn metadata_rejects_invalid_download_dependency_statuses_and_cycles() {
 }
 
 #[test]
+fn saved_install_root_round_trips_and_rejects_symlink_replacement() {
+    let temp = std::env::temp_dir().join(format!("sapie-install-root-{}", unique_stamp()));
+    let root = temp.join("selected-game-folder");
+    fs::create_dir_all(&root).unwrap();
+    let canonical_root = root.canonicalize().unwrap();
+
+    let mut state = PersistedRemoteState {
+        schema_version: SCHEMA_VERSION,
+        games: BTreeMap::new(),
+    };
+    state.games.entry("123456".into()).or_default().install_root =
+        Some(canonical_root.to_string_lossy().into_owned());
+    save_state(&temp, &state).unwrap();
+
+    assert_eq!(
+        saved_install_root("123456", &temp).unwrap(),
+        Some(canonical_root.clone())
+    );
+
+    #[cfg(unix)]
+    {
+        let outside = temp.join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        let moved = temp.join("original-game-folder");
+        fs::rename(&root, &moved).unwrap();
+        std::os::unix::fs::symlink(&outside, &root).unwrap();
+        assert!(saved_install_root("123456", &temp).is_err());
+    }
+
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
 fn artifact_progress_preserves_live_download_state_and_byte_counts() {
     let temp = std::env::temp_dir().join(format!("sapie-progress-{}", unique_stamp()));
     let mut state = PersistedRemoteState {
