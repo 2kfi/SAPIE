@@ -504,7 +504,13 @@ fn saved_install_root_round_trips_and_rejects_symlink_replacement() {
         fs::rename(&root, &moved).unwrap();
         std::os::unix::fs::symlink(&outside, &root).unwrap();
         assert!(saved_install_root("123456", &temp).is_err());
+        fs::remove_file(&root).unwrap();
     }
+    #[cfg(not(unix))]
+    {
+        fs::remove_dir_all(&root).unwrap();
+    }
+    assert_eq!(saved_install_root("123456", &temp).unwrap(), None);
 
     let _ = fs::remove_dir_all(temp);
 }
