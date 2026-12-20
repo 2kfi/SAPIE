@@ -352,7 +352,7 @@ fn safe_game_id(value: &str) -> bool {
 }
 
 fn safe_relative(value: &str) -> Result<PathBuf> {
-    if value.is_empty() || value.contains(['\\', ':', '\0']) || value.starts_with('/') {
+    if value.is_empty() || value.chars().any(|character| matches!(character, '\\' | ':' | '\0')) || value.starts_with('/') {
         return Err(invalid(format!("Unsafe relative package path: {value}")));
     }
     let mut result = PathBuf::new();
