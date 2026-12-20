@@ -21,7 +21,7 @@ fn base_artifact(id: &str, required: bool, dependency: DependencyExpression) -> 
         },
         download: DownloadDefinition {
             priority: 100,
-            depends_on: Vec::new(),
+            depends_on: Vec::<DownloadDependency>::new(),
         },
         install: InstallDefinition {
             method: "extract".into(),
@@ -357,10 +357,16 @@ fn download_selection_includes_only_requested_artifacts_and_prerequisites() {
     let mut base = base_artifact("base", true, empty_dependency());
     base.download.depends_on = Vec::new();
     let mut addon = base_artifact("addon-001", false, empty_dependency());
-    addon.download.depends_on = vec!["base".into()];
+    addon.download.depends_on = vec![DownloadDependency {
+        artifact_id: "base".into(),
+        status: "verified".into(),
+    }];
     let mut patch = base_artifact("patch-001", false, empty_dependency());
     patch.kind = "patch".into();
-    patch.download.depends_on = vec!["addon-001".into()];
+    patch.download.depends_on = vec![DownloadDependency {
+        artifact_id: "addon-001".into(),
+        status: "verified".into(),
+    }];
     let metadata = metadata_with_required(vec![base, addon, patch], vec!["base".into()]);
 
     let base_only = download_dependency_closure(&metadata, &["base".into()]).unwrap();
