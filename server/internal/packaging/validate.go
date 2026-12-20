@@ -138,7 +138,11 @@ func validateArtifact(directory string,item Artifact,ids map[string]Artifact,gam
 			}
 		}
 		outputPaths[key]=struct{}{}
-		if _,exists:=archivePaths[cleanArchive];exists{return fmt.Errorf("artifact %s manifest has duplicate archive path %s",item.ID,cleanArchive)}
+		for existing := range archivePaths {
+			if pathsConflict(strings.ToLower(cleanArchive), strings.ToLower(existing)) {
+				return fmt.Errorf("artifact %s manifest has conflicting archive paths %s and %s", item.ID, existing, cleanArchive)
+			}
+		}
 		entry.ArchivePath=cleanArchive
 		mapped, mapErr := destinationPaths(cleanArchive, item.Install)
 		if mapErr != nil { return fmt.Errorf("artifact %s destination for %s: %w", item.ID, cleanArchive, mapErr) }
