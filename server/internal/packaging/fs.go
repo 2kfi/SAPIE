@@ -103,10 +103,14 @@ func copyTree(source, destination string) error {
 }
 
 func importSource(source, destination string) error {
+	extension := strings.ToLower(filepath.Ext(source))
+	switch extension {
+	case ".exe", ".msi", ".7z", ".rar", ".iso":
+		return fmt.Errorf("source format %s is not parsed by SAPIE-package; extract it with the vendor's installer/tool first, then import the resulting directory", extension)
+	}
 	info, err := os.Stat(source)
 	if err != nil { return err }
 	if info.IsDir() { return copyTree(source, destination) }
-	extension := strings.ToLower(filepath.Ext(source))
 	switch extension {
 	case ".zip":
 		return importZIP(source, destination)
