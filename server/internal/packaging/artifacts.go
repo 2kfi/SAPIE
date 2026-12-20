@@ -6,36 +6,111 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 var artifactIDPattern=regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 func BuildBase(directory string, maxPartSize int64) error {
-	project,err:=loadProject(directory);if err!=nil{return err}
-	sourceRoot:=filepath.Join(directory,"source")
-	files,err:=listRegularFiles(sourceRoot);if err!=nil{return err}
-	groups,err:=splitFiles(sourceRoot,files,maxPartSize);if err!=nil{return err}
-	kept:=make([]Artifact,0,len(project.Artifacts)+len(groups))
-	for _,old:=range project.Artifacts {
-		if old.Kind=="base_package" {
-			_ = os.Remove(filepath.Join(directory,"artifacts",old.File))
-			_ = os.Remove(filepath.Join(directory,filepath.FromSlash(old.Install.WriteManifest)))
-			continue
+	project, err := loadProject(directory)
+	if err != nil { return err }
+	sourceRoot := filepath.Join(directory, "source")
+	files, err := listRegularFiles(sourceRoot)
+	if err != nil { return err }
+	groups, err := splitFiles(sourceRoot, files, maxPartSize)
+	if err != nil { return err }
+
+	stageRoot := filepath.Join(filepath.Dir(directory), fmt.Sprintf(".sapie-package-build-%s-%d", project.GameID, time.Now().UnixNano()))
+	if err := os.MkdirAll(filepath.Join(stageRoot, "artifacts"), 0o750); err != nil { return err }
+	if err := os.MkdirAll(filepath.Join(stageRoot, "manifests"), 0o750); err != nil { _ = os.RemoveAll(stageRoot); return err }
+	defer os.RemoveAll(stageRoot)
+
+	var newArtifacts []Artifact
+	for index, group := range groups {
+		sequence := index + 1
+		id := fmt.Sprintf("base-%03d", sequence)
+		file := fmt.Sprintf("game-package-%03d.tar.gz", sequence)
+		install := Install{
+			Method: "extract",
+			Destination: &Destination{Root: "game", Path: "."},
+			DependsOn: map[string]any{"all": []any{}},
 		}
-		kept=append(kept,old)
+		item, err := writeArtifact(sourceRoot, stageRoot, id, "artifacts/"+file, "base_package", true, group, install, 100, maxPartSize)
+		if err != nil { return fmt.Errorf("build %s: %w", id, err) }
+		item.File = file
+		newArtifacts = append(newArtifacts, item)
 	}
-	project.Artifacts=kept
-	install:=Install{Method:"extract",Destination:&Destination{Root:"game",Path:"."},DependsOn:map[string]any{"all":[]any{}},WriteManifest:""}
-	for index,group:=range groups {
-		sequence:=index+1
-		id:=fmt.Sprintf("base-%03d",sequence)
-		file:=fmt.Sprintf("game-package-%03d.tar.gz",sequence)
-		item,err:=writeArtifact(sourceRoot,directory,id,"artifacts/"+file,"base_package",true,group,install,100,maxPartSize)
-		if err!=nil{return fmt.Errorf("build %s: %w",id,err)}
-		item.File=file
-		project.Artifacts=append(project.Artifacts,item)
+
+	mergedRoot := filepath.Join(stageRoot, "merged")
+	mergedArtifacts := filepath.Join(mergedRoot, "artifacts")
+	mergedManifests := filepath.Join(mergedRoot, "manifests")
+	if err := os.MkdirAll(mergedArtifacts, 0o750); err != nil { return err }
+	if err := os.MkdirAll(mergedManifests, 0o750); err != nil { return err }
+
+	var retained []Artifact
+	for _, old := range project.Artifacts {
+		if old.Kind == "base_package" { continue }
+		retained = append(retained, old)
+		if err := copyFile(filepath.Join(directory, "artifacts", filepath.FromSlash(old.File)), filepath.Join(mergedArtifacts, filepath.FromSlash(old.File))); err != nil {
+			return fmt.Errorf("preserve artifact %s: %w", old.ID, err)
+		}
+		if err := copyFile(filepath.Join(directory, filepath.FromSlash(old.Install.WriteManifest)), filepath.Join(mergedManifests, filepath.Base(old.Install.WriteManifest))); err != nil {
+			return fmt.Errorf("preserve manifest for artifact %s: %w", old.ID, err)
+		}
 	}
-	if err:=saveProject(directory,project);err!=nil{return err}
+	for _, item := range newArtifacts {
+		if err := copyFile(filepath.Join(stageRoot, "artifacts", item.File), filepath.Join(mergedArtifacts, item.File)); err != nil { return err }
+		if err := copyFile(filepath.Join(stageRoot, filepath.FromSlash(item.Install.WriteManifest)), filepath.Join(mergedManifests, filepath.Base(item.Install.WriteManifest))); err != nil { return err }
+	}
+
+	configPath := filepath.Join(directory, "package-config.json")
+	originalConfig, err := os.ReadFile(configPath)
+	if err != nil { return err }
+	backupRoot := filepath.Join(stageRoot, "backup")
+	if err := os.MkdirAll(backupRoot, 0o750); err != nil { return err }
+	artifactsPath := filepath.Join(directory, "artifacts")
+	manifestsPath := filepath.Join(directory, "manifests")
+	backupArtifacts := filepath.Join(backupRoot, "artifacts")
+	backupManifests := filepath.Join(backupRoot, "manifests")
+	hadArtifacts, hadManifests := false, false
+	movedNewArtifacts, movedNewManifests := false, false
+	rollback := func() {
+		if movedNewArtifacts { _ = os.RemoveAll(artifactsPath) }
+		if movedNewManifests { _ = os.RemoveAll(manifestsPath) }
+		if hadArtifacts { _ = os.Rename(backupArtifacts, artifactsPath) }
+		if hadManifests { _ = os.Rename(backupManifests, manifestsPath) }
+		_ = atomicWrite(configPath, originalConfig, 0o640)
+	}
+	if _, err := os.Lstat(artifactsPath); err == nil {
+		if err := os.Rename(artifactsPath, backupArtifacts); err != nil { return err }
+		hadArtifacts = true
+	} else if !os.IsNotExist(err) { return err }
+	if _, err := os.Lstat(manifestsPath); err == nil {
+		if err := os.Rename(manifestsPath, backupManifests); err != nil {
+			if hadArtifacts { _ = os.Rename(backupArtifacts, artifactsPath) }
+			return err
+		}
+		hadManifests = true
+	} else if !os.IsNotExist(err) {
+		if hadArtifacts { _ = os.Rename(backupArtifacts, artifactsPath) }
+		return err
+	}
+	if err := os.Rename(mergedArtifacts, artifactsPath); err != nil {
+		rollback()
+		return fmt.Errorf("activate artifact files: %w", err)
+	}
+	movedNewArtifacts = true
+	if err := os.Rename(mergedManifests, manifestsPath); err != nil {
+		rollback()
+		return fmt.Errorf("activate artifact manifests: %w", err)
+	}
+	movedNewManifests = true
+
+	project.Artifacts = append(retained, newArtifacts...)
+	if err := saveProject(directory, project); err != nil {
+		rollback()
+		return fmt.Errorf("save rebuilt package configuration: %w", err)
+	}
 	return nil
 }
 
