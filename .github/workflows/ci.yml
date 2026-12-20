@@ -131,8 +131,6 @@ jobs:
 
   launcher-core:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -154,23 +152,8 @@ jobs:
         run: cd launcher && cargo check
       - name: Cargo test
         run: cd launcher && cargo test
-      - name: Apply canonical Rust formatting to remote library changes
-        env:
-          BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          set -euo pipefail
-          cd launcher
-          cargo fmt --all
-          cd ..
-          files=(launcher/core/src/remote_library.rs launcher/core/src/remote_library_tests.rs)
-          if ! git diff --quiet -- "${files[@]}"; then
-            git diff --check -- "${files[@]}"
-            git add -- "${files[@]}"
-            git -c user.name="github-actions[bot]" \
-                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-                commit -m "style(launcher): format remote library Rust module"
-            git push origin "HEAD:${BRANCH}"
-          fi
+      - name: Rust formatting
+        run: cd launcher && cargo fmt --all -- --check
       - name: Cargo clippy
         run: cd launcher && cargo clippy --all-targets -- -D warnings
 
