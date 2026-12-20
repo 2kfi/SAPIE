@@ -45,10 +45,10 @@ Responses include `ETag`, `Last-Modified`, `Cache-Control: public, max-age=0, mu
 
 The server accepts schema version 1 only.
 
-- Catalog game IDs are six ASCII digits and unique. Each catalog metadata path must be `{id}/metadata.json`; poster paths must be under that game's `metadata_art/` directory.
+- Catalogs require a positive `library_revision` and an RFC3339 `updated_at`. Game IDs are six ASCII digits and unique. Each catalog metadata path must be `{id}/metadata.json`; poster paths must be under that game's `metadata_art/` directory.
 - Each game manifest must have the matching `game_id`, a non-empty `game.friendly_name`, and at least one installation artifact.
-- Artwork descriptors must use game-relative paths under `metadata_art/`, a MIME type, a non-negative size and a 64-character hexadecimal SHA-256.
-- Artifacts must use `tar.gz`, declare a positive size and SHA-256, use `extract`, and provide a write-manifest path under `manifests/`. The `required_artifacts` list and `required_for_game_install` flags must agree.
+- Artwork descriptors must use game-relative paths under `metadata_art/`, an image MIME type or `text/markdown`, a non-negative size and a 64-character hexadecimal SHA-256.
+- Each game must declare at least one required artifact. Artifacts must use `tar.gz`, declare a positive size and SHA-256, use `extract` into the `game` root, and provide a write-manifest path under `manifests/`. The `required_artifacts` list and `required_for_game_install` flags must agree.
 - A base artifact may not exceed 2 GiB. When `max_size_bytes` is supplied, it may not exceed that limit and the declared size may not exceed it either.
 - Catalog and game metadata files are limited to 2 MiB and 4 MiB respectively.
 
