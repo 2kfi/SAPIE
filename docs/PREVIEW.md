@@ -33,7 +33,7 @@ These are API-shaped test responses, not records inserted into a real SAPIE acco
 
 ## Safety and isolation
 
-- CI sets `XDG_DATA_HOME` to a disposable workspace directory. Metadata records and downloaded artwork therefore cannot enter a developer's profile.
+- CI sets `XDG_DATA_HOME` to a disposable workspace directory. Metadata records and downloaded artwork therefore cannot enter a developer's profile. The prefetch command refuses to run unless this variable is explicitly set.
 - Placeholder executable/library files exist only to exercise the installed/readiness presentation branches. They are not game binaries, cannot be launched, and are stored under the operating system's temporary directory for preview snapshots.
 - Preview game actions never execute placeholder files. Play records local preview activity; install, repair, restore and remove are disabled.
 - Normal signed-out and empty-library scenes remain in the capture matrix to preserve empty-state regression coverage.
