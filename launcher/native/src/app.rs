@@ -1121,6 +1121,7 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
             },
         ));
         let favorite_path = path.clone();
+        let next_favorite = !featured.favorite;
         actions = actions.child(action_button(
             "home-featured-favorite",
             if featured.favorite { "★" } else { "☆" },
@@ -1128,7 +1129,7 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
             move |s, _| {
                 s.game_action(
                     favorite_path.clone(),
-                    GameCommand::Favorite(!featured.favorite),
+                    GameCommand::Favorite(next_favorite),
                     "Updating favorite",
                     Page::Home,
                 );
@@ -1262,7 +1263,7 @@ fn home_game_rail(
 ) -> El {
     let columns = ((content_width.max(0.0) + 14.0) / 196.0)
         .floor()
-        .clamp(2.0, 5.0) as usize;
+        .clamp(2.0, 6.0) as usize;
     let gap = 12.0;
     let tile_width = ((content_width.max(0.0) - gap * columns.saturating_sub(1) as f32)
         / columns as f32)
