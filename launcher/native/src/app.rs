@@ -177,6 +177,7 @@ pub struct SapieApp {
     remote_metadata: Option<Value>,
     remote_selected_game: Option<String>,
     remote_install_status: Option<String>,
+    remote_install_root: Option<String>,
     preview_social: Value,
 }
 
@@ -264,6 +265,7 @@ impl SapieApp {
             remote_metadata: None,
             remote_selected_game: None,
             remote_install_status: None,
+            remote_install_root: None,
             preview_social: preview::social_state(),
         }
     }
@@ -364,6 +366,36 @@ impl SapieApp {
         self.begin_work("Downloading and installing required game packages", move || {
             let value = service::install_remote_game(&game_id)?;
             Ok(WorkResult::RemoteInstall { value })
+        });
+    }
+
+    fn register_remote_game(&mut self, game_id: String) {
+        if self.preview_mode {
+            self.notice = Some("Remote game registration is disabled in preview mode.".into());
+            return;
+        }
+        let Some(root) = self.remote_install_root.clone() else {
+            self.error = Some("Install the required game packages before registering a game.".into());
+            return;
+        };
+        let mut dialog = rfd::FileDialog::new()
+            .set_title("Choose the main game executable")
+            .set_directory(&root);
+        #[cfg(target_os = "windows")]
+        {
+            dialog = dialog.add_filter("Windows executables", &["exe"]);
+        }
+        let Some(executable) = dialog.pick_file() else {
+            return;
+        };
+        let executable = executable.to_string_lossy().into_owned();
+        self.begin_work("Adding installed game to your library", move || {
+            let state = service::register_remote_game(&game_id, &executable)?;
+            Ok(WorkResult::State {
+                state,
+                message: "Remote game added to your SAPIE library. It can now be launched from Library.".into(),
+                page: Some(Page::Library),
+            })
         });
     }
 
@@ -809,6 +841,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             let status = value["game_status"].as_str().unwrap_or("updated");
             let install_root = value["install_root"].as_str().unwrap_or("remote game directory");
             s.remote_install_status = Some(format!("{game_id}: {status} at {install_root}"));
+            s.remote_install_root = value["install_root"].as_str().map(str::to_owned);
             s.notice = s.remote_install_status.clone();
             s.offline = false;
         }
@@ -3969,6 +4002,7 @@ mod tests {
             remote_metadata: None,
             remote_selected_game: None,
             remote_install_status: None,
+            remote_install_root: None,
             preview_social: preview::social_state(),
         }
     }
