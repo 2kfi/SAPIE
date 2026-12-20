@@ -382,6 +382,39 @@ fn committed_install_recovery_keeps_files_and_finishes_state() {
 }
 
 #[test]
+fn download_dependencies_require_verified_state_not_only_finished_workers() {
+    let mut patch = base_artifact("patch", false, empty_dependency());
+    patch.download.depends_on = vec![DownloadDependency {
+        artifact_id: "base".into(),
+        status: "verified".into(),
+    }];
+    let mut state = PersistedRemoteState {
+        schema_version: SCHEMA_VERSION,
+        games: BTreeMap::new(),
+    };
+
+    assert!(
+        !download_dependencies_verified(&patch, "123456", &state),
+        "a missing prerequisite record must not satisfy a download dependency"
+    );
+
+    artifact_state_mut(&mut state, "123456", "base").download = DownloadState::Failed;
+    assert!(
+        !download_dependencies_verified(&patch, "123456", &state),
+        "a failed prerequisite must keep its dependent archive blocked"
+    );
+
+    artifact_state_mut(&mut state, "123456", "base").download = DownloadState::Downloaded;
+    assert!(
+        !download_dependencies_verified(&patch, "123456", &state),
+        "a downloaded but unverified prerequisite must not satisfy the dependency"
+    );
+
+    artifact_state_mut(&mut state, "123456", "base").download = DownloadState::Verified;
+    assert!(download_dependencies_verified(&patch, "123456", &state));
+}
+
+#[test]
 fn download_selection_includes_only_requested_artifacts_and_prerequisites() {
     let mut base = base_artifact("base", true, empty_dependency());
     base.download.depends_on = Vec::new();
