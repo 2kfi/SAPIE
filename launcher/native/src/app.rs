@@ -170,6 +170,7 @@ pub struct SapieApp {
     about_glow: Option<Image>,
     nav_caret: Option<Image>,
     nav_bell: Option<Image>,
+    hero_fade: Option<Image>,
     about_feedback: Option<String>,
     licenses_open: bool,
     cover_images: HashMap<String, Image>,
@@ -263,6 +264,7 @@ impl SapieApp {
             about_glow: None,
             nav_caret: None,
             nav_bell: None,
+            hero_fade: None,
             about_feedback: None,
             licenses_open: false,
             cover_images: HashMap::new(),
@@ -683,6 +685,7 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     s.about_glow = Some(cache.load(include_bytes!("../assets/about-glow.svg").as_slice()));
     s.nav_caret = Some(cache.load(include_bytes!("../assets/nav-caret.svg").as_slice()));
     s.nav_bell = Some(cache.load(include_bytes!("../assets/nav-bell.svg").as_slice()));
+    s.hero_fade = Some(cache.load(include_bytes!("../assets/game-hero-fade.svg").as_slice()));
     s.login_background = Some(cache.load(include_bytes!("../assets/login-background-4k.svg").as_slice()));
     s.image_cache = Some(cache);
     s.refresh_cover_images();
@@ -2675,6 +2678,19 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
         )
         .child(hero_actions);
 
+    let hero_fade = if let Some(image) = &s.hero_fade {
+        el()
+            .key("game-hero-bottom-fade-image")
+            .w_full()
+            .h(250.0)
+            .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    } else {
+        el()
+            .key("game-hero-bottom-fade-fallback")
+            .w_full()
+            .h(250.0)
+            .fill(Color::BLACK.alpha(0.66))
+    };
     let hero = el()
         .key("game-hero")
         .w_full()
@@ -2687,12 +2703,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                 .h_full()
                 .fill(Color::BLACK.alpha(0.20))
                 .absolute(0.0, 0.0),
-            el()
-                .key("game-hero-bottom-fade")
-                .w_full()
-                .h(250.0)
-                .fill(Color::BLACK.alpha(0.66))
-                .absolute(0.0, hero_height - 250.0),
+            hero_fade.absolute(0.0, hero_height - 250.0),
             hero_info.absolute(30.0, hero_height - 188.0),
         ]);
 
@@ -2761,7 +2772,9 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             let mut gallery = row()
                 .key("game-screenshots-row")
                 .w_full()
-                .gap(10.0);
+                .h(130.0)
+                .gap(10.0)
+                .scroll(ScrollSpec::default());
             for (index, image) in screenshots.iter().enumerate() {
                 let screenshot_path = path.clone();
                 let tile = el()
@@ -4287,10 +4300,14 @@ mod tests {
             metadata_refreshing: false,
             metadata_refresh_pending: Vec::new(),
             metadata_menu_open: None,
+            nav_menu_open: None,
             image_cache: None,
+            login_background: None,
             brand_mark: None,
             about_icon: None,
             about_glow: None,
+            nav_caret: None,
+            nav_bell: None,
             about_feedback: None,
             licenses_open: false,
             cover_images: HashMap::new(),
