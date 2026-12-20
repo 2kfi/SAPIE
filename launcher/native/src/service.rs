@@ -72,7 +72,7 @@ fn refresh_metadata_records(
     // Start with the local cache so a game-specific refresh cannot clear other titles.
     let mut refreshed = cached_game_metadata(state);
     for record in state.games.values() {
-        if executable.is_some_and(|path| path != record.exe_path) {
+        if executable.is_some_and(|path| path != record.exe_path.as_str()) {
             continue;
         }
         let Some(app_id) = record.appid.filter(|value| *value > 0) else {
