@@ -30,6 +30,9 @@ pub fn fetch_remote_game_metadata(game_id: &str) -> Result<Value, String> {
     let artwork = remote_library::cache_game_artwork(server, &metadata, &data_dir).map_err(|error| error.to_string())?;
     let mut value = serde_json::to_value(metadata).map_err(|error| error.to_string())?;
     value["cached_artwork"] = serde_json::to_value(artwork.into_iter().map(|(name, path)| (name, path.display().to_string())).collect::<HashMap<_, _>>()).map_err(|error| error.to_string())?;
+    let install_root = data_dir.join("remote-games").join(game_id);
+    value["remote_install_root"] = json!(install_root.to_string_lossy().into_owned());
+    value["is_installed"] = json!(install_root.is_dir());
     Ok(value)
 }
 
