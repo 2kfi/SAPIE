@@ -224,6 +224,8 @@ jobs:
             home \
             library-empty \
             library \
+            library-selected \
+            library-list \
             game-details \
             game-details-far-cry-6 \
             game-details-bread-fred \
