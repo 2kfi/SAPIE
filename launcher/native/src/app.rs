@@ -1130,6 +1130,19 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     root
 }
 
+fn brand_mark(s: &SapieApp, size: f32) -> El {
+    if let Some(mark) = &s.brand_mark {
+        el().size(size, size).pixels_fit(mark.pixels(), SurfaceFit::Fit)
+    } else {
+        el()
+            .size(size, size)
+            .radius(7.0)
+            .center()
+            .fill(tokens::accent())
+            .child(text("S").font(type_::TITLE).color(tokens::bg()))
+    }
+}
+
 fn top_navigation(s: &SapieApp) -> El {
     let account_name = s.state.persona_name.as_deref()
         .or(s.state.username.as_deref())
@@ -3399,7 +3412,7 @@ fn settings_view(s: &SapieApp) -> El {
         ));
     }
 
-    let mut page = col()
+    let page = col()
         .key("settings-page")
         .w_full()
         .gap(12.0)
@@ -3498,7 +3511,7 @@ fn screenshot_lightbox(s: &SapieApp, path: &str, index: usize) -> El {
                         .key("game-screenshot-large")
                         .w_full()
                         .h(620.0)
-                        .pixels_fit(image.pixels(), SurfaceFit::Contain)
+                        .pixels_fit(image.pixels(), SurfaceFit::Fit)
                 } else {
                     empty_state("Screenshot unavailable", "This cached screenshot is no longer available.")
                 })
@@ -3823,6 +3836,18 @@ fn input_container(key: &'static str, input: El) -> El {
 
 fn field_label(label: &'static str) -> El {
     text(label).font(type_::LABEL).color(tokens::secondary())
+}
+
+fn disabled_control(key: &'static str, label: &'static str) -> El {
+    row()
+        .key(key)
+        .h(34.0)
+        .px(12.0)
+        .center_y()
+        .radius(6.0)
+        .fill(tokens::panel_hover())
+        .border(1.0, tokens::border())
+        .child(text(label).font(type_::LABEL).color(tokens::muted()))
 }
 
 fn action_button(
