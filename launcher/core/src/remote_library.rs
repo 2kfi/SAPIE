@@ -1275,17 +1275,19 @@ fn commit_staged_files(
     game_id: &str,
     data_dir: &Path,
     install_root: &Path,
-) -> Result<InstallReceipt> {
+) -> Result<(InstallReceipt, PathBuf)> {
     let install_root = install_root.canonicalize().map_err(|error| io_error("Could not resolve game installation root", error))?;
     for file in &manifest.files {
         safe_relative(&file.path)?;
         ensure_no_symlink_ancestors(&install_root, &file.path)?;
         let target = install_root.join(safe_relative(&file.path)?);
-        if target.exists() && !artifact.install.overwrite {
-            return Err(invalid(format!("Installation would overwrite {}, but overwrite is disabled.", file.path)));
-        }
-        if target.exists() && (!target.is_file() || fs::symlink_metadata(&target).map(|metadata| metadata.file_type().is_symlink()).unwrap_or(true)) {
-            return Err(invalid(format!("Installation target {} is not a regular file.", file.path)));
+        if let Ok(metadata) = fs::symlink_metadata(&target) {
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err(invalid(format!("Installation target {} is not a regular file.", file.path)));
+            }
+            if !artifact.install.overwrite {
+                return Err(invalid(format!("Installation would overwrite {}, but overwrite is disabled.", file.path)));
+            }
         }
     }
     let backup_root = stage_root.join("backup");
@@ -1294,12 +1296,13 @@ fn commit_staged_files(
         artifact_id: artifact.id.clone(),
         install_root: install_root.to_string_lossy().into_owned(),
         staging_root: stage_root.to_string_lossy().into_owned(),
+        committed: false,
         files: manifest.files.iter().map(|file| {
             let target = install_root.join(safe_relative(&file.path).unwrap_or_default());
             let backup = backup_root.join(safe_relative(&file.path).unwrap_or_default());
             JournalFile {
                 path: file.path.clone(),
-                had_existing: target.exists(),
+                had_existing: fs::symlink_metadata(&target).is_ok(),
                 backup: backup.to_string_lossy().into_owned(),
             }
         }).collect(),
@@ -1315,7 +1318,7 @@ fn commit_staged_files(
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|error| io_error("Could not create game installation directory", error))?;
         }
-        if target.exists() {
+        if fs::symlink_metadata(&target).is_ok() {
             let backup = backup_root.join(&relative);
             if let Some(parent) = backup.parent() {
                 fs::create_dir_all(parent).map_err(|error| io_error("Could not create rollback directory", error))?;
@@ -1331,28 +1334,19 @@ fn commit_staged_files(
     }
     let backups_exist = backup_root.exists() && fs::read_dir(&backup_root).map(|mut entries| entries.next().is_some()).unwrap_or(false);
     let retained_backup_dir = if backups_exist {
-        let backup_store = remote_root(data_dir).join("backups").join(game_id)
-            .join(format!("{}-{}", artifact.id, unique_stamp()));
-        if let Some(parent) = backup_store.parent() {
-            fs::create_dir_all(parent).map_err(|error| io_error("Could not create backup storage", error))?;
-        }
-        fs::rename(&backup_root, &backup_store).map_err(|error| io_error("Could not retain previous game files", error))?;
-        Some(backup_store.to_string_lossy().into_owned())
+        Some(backup_root.to_string_lossy().into_owned())
     } else {
         None
     };
-    let _ = fs::remove_file(&journal_path);
-    if retained_backup_dir.is_none() {
-        let _ = fs::remove_dir_all(stage_root);
-    }
-    Ok(InstallReceipt {
+    Ok((InstallReceipt {
         schema_version: SCHEMA_VERSION,
         game_id: game_id.to_owned(),
         artifact_id: artifact.id.clone(),
         installed_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),
         files: receipt_files,
         retained_backup_dir,
-    })
+    }, journal_path))
+
 }
 
 fn ensure_no_symlink_ancestors(root: &Path, relative: &str) -> Result<()> {
