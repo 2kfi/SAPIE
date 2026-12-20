@@ -4572,6 +4572,47 @@ mod tests {
     }
 
     #[test]
+    fn about_page_hides_fixture_banner_and_progressively_discloses_licenses() {
+        let mut state = test_state();
+        scene_about(&mut state);
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+
+        for key in [
+            "about-page",
+            "about-identity",
+            "about-version",
+            "about-platform-row",
+            "about-interface-row",
+            "about-core-row",
+            "about-copy-system-info",
+            "about-check-updates",
+            "about-licenses-open",
+            "preview-pill",
+        ] {
+            assert!(runtime.find(key).is_some(), "About control {key:?} is rendered");
+        }
+        assert!(runtime.find("notice-banner").is_none());
+        assert!(runtime.find("about-application").is_none());
+        assert!(runtime.find("about-licensing").is_none());
+        assert!(runtime.find("about-licenses-dialog").is_none());
+
+        click_preview_control(&mut runtime, "about-licenses-open");
+        assert!(runtime.find("about-licenses-dialog").is_some());
+
+        click_preview_control(&mut runtime, "about-licenses-close");
+        assert!(runtime.find("about-licenses-dialog").is_none());
+    }
+
+    #[test]
     fn all_launcher_pages_render_without_server_data() {
         let pages = [
             Page::SignIn,
