@@ -854,8 +854,8 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.remote_install_game_id = Some(game_id.clone());
             s.remote_install_root = value["is_installed"].as_bool().unwrap_or(false)
                 .then(|| value["remote_install_root"].as_str().unwrap_or_default().to_owned());
-            s.remote_selected_game = Some(game_id);
             s.remote_progress = service::remote_install_progress(&game_id).ok();
+            s.remote_selected_game = Some(game_id);
             s.remote_metadata = Some(value);
             s.offline = false;
         }
