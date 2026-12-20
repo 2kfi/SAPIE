@@ -25,8 +25,7 @@ identity sources, with `design/tokens.css` as the canonical token source. The li
 user to select a local cover image; the launcher stores its canonical path and never downloads,
 moves or invents artwork.
 
-The desktop library is game-first: its cover grid, compact collection filters and selected-game
-inspector take priority over account and activity surfaces. Selecting a cover keeps the collection
+The desktop launcher is Home-first and game-first: a featured-game presentation and real library shelves form the authenticated landing page. The dedicated Library retains the cover grid, compact collection filters and selected-game inspector. Selecting a cover keeps the collection
 visible and opens a right-side inspector; the full Game details page remains a separate destination. Interaction patterns are
 informed by the user's Playnite screenshots, but SAPIE does not copy Playnite's branding, palette,
 assets or product identity.
@@ -83,9 +82,10 @@ and its views; `service.rs` is the task boundary to the existing `sapie-core` cr
 | Surface | Connected behavior |
 | --- | --- |
 | Sign in | Real server login; token is stored by the core in the OS credential store |
+| Home | Featured game selected from saved activity, Jump Back In, Favorites and Your Games shelves; empty state with Add Game and Library actions |
 | Library | Responsive 2:3 cover grid, All/Recently Played/Favorites/Installed filters, search, sorting, Grid/List views, right-side selected-game inspector, local user-selected covers and real installation state |
 | Add game | Native executable picker, executable inspection and explicit Steam App ID entry |
-| Game details | Poster-led hero, Play, local cover selection/removal, repair, restore original library, remove, launch arguments and Linux preload |
+| Game details | Wide artwork-led hero, real install facts, Play, local cover selection/removal, repair, restore original library, remove, launch arguments and Linux preload |
 | Friends | Server-backed list, send request, remove friend and block |
 | Requests | Server-backed incoming/outgoing requests, accept, decline and cancel |
 | Blocked | Server-backed list and unblock |
@@ -101,7 +101,7 @@ the deterministic AppID monogram where an actual App ID is available.
 The launcher performs network and filesystem operations away from the UI thread. Loading, empty,
 error, offline and missing-executable states are distinct. When the server is unreachable, the cached
 local library remains available; server-backed actions report the failure rather than displaying
-sample content. The UI has a minimum window size of 860×560, supports resizing and uses native
+sample content. The Home landing page features the latest saved game launch when available, followed by Jump Back In, Favorites and Your Games shelves. The UI has a minimum window size of 860×560, supports resizing and uses native
 window scaling. Keyboard navigation and semantic accessibility roles are provided by Rune's UI tree and native runtime. No non-essential animated transitions are used, so reduced
 motion is respected by default; the preference is persisted for future animated surfaces.
 
