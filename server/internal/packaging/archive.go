@@ -135,6 +135,9 @@ func destinationPaths(archivePath string, install Install) ([]string, error) {
 		if err != nil { return nil, err }
 		outputs = append(outputs, clean)
 	}
+	if len(outputs) == 0 {
+		return nil, fmt.Errorf("archive path %q is not selected by any installation step", archivePath)
+	}
 	return outputs, nil
 }
 
