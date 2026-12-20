@@ -1855,19 +1855,25 @@ fn eligible_required_artifact_ids(
     pending
         .iter()
         .filter(|artifact_id| {
-            metadata
-                .installation
-                .artifacts
-                .iter()
-                .find(|artifact| artifact.id.as_str() == artifact_id.as_str())
-                .is_some_and(|artifact| {
-                    evaluate_dependency(
-                        &artifact.install.depends_on,
-                        &metadata.game_id,
-                        metadata,
-                        state,
-                    )
-                })
+            let already_installed = state
+                .games
+                .get(&metadata.game_id)
+                .and_then(|game| game.artifacts.get(*artifact_id))
+                .is_some_and(|record| record.install == InstallState::Installed);
+            !already_installed
+                && metadata
+                    .installation
+                    .artifacts
+                    .iter()
+                    .find(|artifact| artifact.id.as_str() == artifact_id.as_str())
+                    .is_some_and(|artifact| {
+                        evaluate_dependency(
+                            &artifact.install.depends_on,
+                            &metadata.game_id,
+                            metadata,
+                            state,
+                        )
+                    })
         })
         .cloned()
         .collect()
