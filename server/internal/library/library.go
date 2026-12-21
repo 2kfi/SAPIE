@@ -25,6 +25,7 @@ const (
 	maxCatalogBytes   = 2 << 20
 	maxManifestBytes  = 4 << 20
 	maxBaseArtifact   = int64(2_147_483_648)
+	maxPublishedExpandedBytes = int64(1 << 40)
 	libraryCachePolicy = "public, max-age=0, must-revalidate"
 )
 
@@ -403,12 +404,17 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 		}
 		seenOutput := make(map[string]struct{}, len(writeManifest.Files))
 		seenArchive := make(map[string]archiveMember, len(writeManifest.Files))
+		var expandedOutputBytes int64
 		for _, entry := range writeManifest.Files {
 			if err := validateRelativePath(entry.Path); err != nil ||
 				(entry.ArchivePath != "" && validateRelativePath(entry.ArchivePath) != nil) ||
 				entry.Type != "file" || entry.SizeBytes < 0 || !validSHA256(entry.SHA256) {
 				return nil, fmt.Errorf("artifact %s has an unsafe write manifest entry", item.ID)
 			}
+			if entry.SizeBytes > maxPublishedExpandedBytes-expandedOutputBytes {
+				return nil, fmt.Errorf("artifact %s staged outputs exceed the expanded-size limit of %d bytes", item.ID, maxPublishedExpandedBytes)
+			}
+			expandedOutputBytes += entry.SizeBytes
 			outputKey := strings.ToLower(path.Clean(entry.Path))
 			for existing := range seenOutput {
 				if libraryPathsConflict(outputKey, existing) {
