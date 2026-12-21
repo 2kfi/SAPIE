@@ -716,7 +716,9 @@ fn validate_execution_policy(policy: &serde_json::Value) -> Result<()> {
         "reject_dependency_cycles",
     ] {
         if object.get(flag).and_then(serde_json::Value::as_bool) != Some(true) {
-            return Err(invalid(format!("Execution policy flag {flag} must be true.")));
+            return Err(invalid(format!(
+                "Execution policy flag {flag} must be true."
+            )));
         }
     }
     Ok(())
@@ -732,7 +734,9 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
         return Err(invalid(format!("Game {expected_id} has no friendly name.")));
     }
     if metadata.installation.game_root != "${GAME_ROOT}" {
-        return Err(invalid("Installation game_root must be the ${GAME_ROOT} placeholder."));
+        return Err(invalid(
+            "Installation game_root must be the ${GAME_ROOT} placeholder.",
+        ));
     }
     validate_execution_policy(&metadata.execution_policy)?;
     match metadata.game.description_path.as_deref() {
@@ -742,22 +746,32 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
                 || normalized.components().count() != 2
                 || normalized.extension().and_then(|value| value.to_str()) != Some("md")
             {
-                return Err(invalid("Game description_path must reference a Markdown file in metadata_art."));
+                return Err(invalid(
+                    "Game description_path must reference a Markdown file in metadata_art.",
+                ));
             }
             let description = metadata
                 .metadata_art
                 .assets
                 .get("description")
-                .ok_or_else(|| invalid("Game description_path has no description asset descriptor."))?;
+                .ok_or_else(|| {
+                    invalid("Game description_path has no description asset descriptor.")
+                })?;
             if description.get("path").and_then(serde_json::Value::as_str) != Some(path)
-                || description.get("mime_type").and_then(serde_json::Value::as_str)
+                || description
+                    .get("mime_type")
+                    .and_then(serde_json::Value::as_str)
                     != Some("text/markdown")
             {
-                return Err(invalid("Game description_path does not match the Markdown description asset."));
+                return Err(invalid(
+                    "Game description_path does not match the Markdown description asset.",
+                ));
             }
         }
         None if metadata.metadata_art.assets.contains_key("description") => {
-            return Err(invalid("A Markdown description asset requires game.description_path."));
+            return Err(invalid(
+                "A Markdown description asset requires game.description_path.",
+            ));
         }
         None => {}
     }
