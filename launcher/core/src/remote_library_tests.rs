@@ -280,11 +280,8 @@ fn multi_step_manifest_paths_map_to_the_declared_destinations() {
 fn multi_step_install_can_copy_one_archive_member_to_multiple_destinations() {
     let temporary = tempfile::tempdir().unwrap();
     let archive_path = temporary.path().join("patch.tar.gz");
-    let contents = b"shared patch payload";
-    write_test_tar_gz(
-        &archive_path,
-        &[("payload/root/shared.bin", contents.as_slice())],
-    );
+    let contents: &[u8] = b"shared patch payload";
+    write_test_tar_gz(&archive_path, &[("payload/root/shared.bin", contents)]);
 
     let mut artifact = base_artifact("patch-001", false, empty_dependency());
     artifact.install = InstallDefinition {
@@ -315,8 +312,14 @@ fn multi_step_install_can_copy_one_archive_member_to_multiple_destinations() {
 
     let manifest = manifest_from_verified_archive(&archive_path, &artifact).unwrap();
     assert_eq!(manifest.files.len(), 2);
-    assert_eq!(manifest.files[0].archive_path, Some("payload/root/shared.bin".into()));
-    assert_eq!(manifest.files[1].archive_path, Some("payload/root/shared.bin".into()));
+    assert_eq!(
+        manifest.files[0].archive_path,
+        Some("payload/root/shared.bin".into())
+    );
+    assert_eq!(
+        manifest.files[1].archive_path,
+        Some("payload/root/shared.bin".into())
+    );
     validate_file_manifest(&manifest, &artifact).unwrap();
 
     let install_root = temporary.path().join("game");
