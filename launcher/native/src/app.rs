@@ -1095,7 +1095,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .min_h(0.0)
         .scroll(ScrollSpec::default())
         .px(horizontal_padding)
-        .py(18.0)
+        .py(if s.page == Page::Game { 0.0 } else { 18.0 })
         .gap(12.0)
         .children(content);
 
@@ -1104,9 +1104,19 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .role("window")
         .w_full()
         .h_full()
-        .fill(tokens::bg())
-        .child(top_navigation(s))
-        .child(body);
+        .fill(tokens::bg());
+    if s.page == Page::Game {
+        root = root.child(
+            col()
+                .key("game-screen-layer")
+                .w_full()
+                .h_full()
+                .child(body)
+                .child(top_navigation(s).absolute(0.0, 0.0)),
+        );
+    } else {
+        root = root.child(top_navigation(s)).child(body);
+    }
     if s.page == Page::Settings && settings_dirty(s) {
         root = root.child(settings_save_bar());
     }
@@ -1148,7 +1158,11 @@ fn top_navigation(s: &SapieApp) -> El {
         .px(18.0)
         .center_y()
         .gap(10.0)
-        .fill(tokens::panel())
+        .fill(if s.page == Page::Game {
+            Color::BLACK.alpha(0.30)
+        } else {
+            tokens::panel()
+        })
         .child(
             row()
                 .key("nav-brand-group")
@@ -2766,6 +2780,14 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                 .absolute(0.0, 0.0),
             hero_fade.absolute(0.0, hero_height - 250.0),
             hero_info.absolute(30.0, hero_height - 188.0),
+            row()
+                .key("game-hero-scroll-hint")
+                .size(28.0, 28.0)
+                .center()
+                .radius(14.0)
+                .fill(Color.BLACK.alpha(0.20))
+                .child(text("⌄").font(TextStyle::new(18.0, 500.0)).color(Color.WHITE.alpha(0.78)))
+                .absolute(content_width * 0.5 - 14.0, hero_height - 20.0),
         ]);
 
     let mut page = col()
@@ -2774,15 +2796,18 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
         .gap(16.0)
         .child(hero);
 
-    let mut detail_rows = vec![
-        key_value("Status", if can_play { "Ready to play" } else { "Needs attention" }, false),
-    ];
-    if !record.arch.is_empty() {
-        detail_rows.push(key_value("Architecture", &record.arch, false));
-    }
-    if !record.era.is_empty() {
-        detail_rows.push(key_value("Interface era", &record.era, false));
-    }
+    let mut detail_rows = Vec::new();
+    detail_rows.push(
+        col()
+            .key("game-rating-unavailable")
+            .w_full()
+            .padding(11.0)
+            .gap(3.0)
+            .radius(6.0)
+            .fill(tokens::panel_hover())
+            .child(text("RATING").font(type_::LABEL).color(tokens::muted()))
+            .child(text("Unavailable").font(type_::TITLE).color(tokens::secondary()))
+    );
     if let Some(app_id) = record.appid {
         detail_rows.push(key_value("Steam ID", &app_id.to_string(), true));
     }
@@ -2803,8 +2828,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             detail_rows.push(key_value("Platforms", &metadata.platforms.join(", "), false));
         }
     }
-    detail_rows.push(disabled_control("game-metadata-refresh", "Refresh metadata"));
-    let metadata_sidebar = card("game-metadata-sidebar", "Game metadata", detail_rows);
+    let metadata_sidebar = card("game-metadata-sidebar", "Game details", detail_rows);
     let mut main = col().key("game-details-main").w_full().gap(12.0);
     if let Some(metadata) = s.metadata.get(&path) {
         let description = metadata.short_description.as_deref()
@@ -2815,7 +2839,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             main = main.child(card(
                 "game-about",
                 "About the Game",
-                vec![text(description).font(type_::BODY).color(tokens::text_color()).wrap()],
+                vec![text(description).font(type_::BODY).color(tokens::text_color()).wrap().max_lines(5)],
             ));
         }
         if let Some(website) = metadata.official_website.as_deref() {
@@ -4277,7 +4301,11 @@ fn settings_view(s: &SapieApp) -> El {
 }
 
 fn screenshot_lightbox(s: &SapieApp, path: &str, index: usize) -> El {
-    let image = s.screenshot_images.get(path).and_then(|items| items.get(index));
+    let screenshots = s.screenshot_images.get(path);
+    let image = screenshots.and_then(|items| items.get(index));
+    let total = screenshots.map_or(0, Vec::len);
+    let previous_path = path.to_owned();
+    let next_path = path.to_owned();
     el()
         .key("game-screenshot-lightbox")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -4287,7 +4315,7 @@ fn screenshot_lightbox(s: &SapieApp, path: &str, index: usize) -> El {
             col()
                 .key("game-screenshot-dialog")
                 .w(1040.0)
-                                .padding(14.0)
+                .padding(14.0)
                 .gap(10.0)
                 .radius(8.0)
                 .fill(tokens::panel())
@@ -4299,7 +4327,7 @@ fn screenshot_lightbox(s: &SapieApp, path: &str, index: usize) -> El {
                     el()
                         .key("game-screenshot-large")
                         .w_full()
-                        .h(620.0)
+                        .h(570.0)
                         .pixels_fit(image.pixels(), SurfaceFit::Fit)
                 } else {
                     empty_state("Screenshot unavailable", "This cached screenshot is no longer available.")
@@ -4308,8 +4336,23 @@ fn screenshot_lightbox(s: &SapieApp, path: &str, index: usize) -> El {
                     row()
                         .w_full()
                         .center_y()
-                        .child(body_muted(format!("Screenshot {}", index + 1)))
+                        .gap(8.0)
+                        .child(body_muted(format!("Screenshot {} of {}", index + 1, total)))
                         .child(spacer())
+                        .child(if index > 0 {
+                            action_button("game-screenshot-previous", "Previous", false, move |s, _| {
+                                s.screenshot_open = Some((previous_path.clone(), index - 1));
+                            })
+                        } else {
+                            text("").font(type_::LABEL).color(tokens::muted())
+                        })
+                        .child(if index + 1 < total {
+                            action_button("game-screenshot-next", "Next", false, move |s, _| {
+                                s.screenshot_open = Some((next_path.clone(), index + 1));
+                            })
+                        } else {
+                            text("").font(type_::LABEL).color(tokens::muted())
+                        })
                         .child(action_button("game-screenshot-close", "Close", false, |s, _| {
                             s.screenshot_open = None;
                         })),
