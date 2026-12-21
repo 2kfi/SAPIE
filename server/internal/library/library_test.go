@@ -170,6 +170,66 @@ func TestServesCatalogManifestArtworkAndArtifact(t *testing.T) {
 	}
 }
 
+func TestAcceptsOneArchiveMemberMappedToMultipleInstallDestinations(t *testing.T) {
+	root := t.TempDir()
+	validFixture(t, root)
+
+	metadataPath := filepath.Join(root, "123456/metadata.json")
+	metadataBytes, err := os.ReadFile(metadataPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var metadata map[string]any
+	if err := json.Unmarshal(metadataBytes, &metadata); err != nil {
+		t.Fatal(err)
+	}
+	installation := metadata["installation"].(map[string]any)
+	artifacts := installation["artifacts"].([]any)
+	artifact := artifacts[0].(map[string]any)
+	install := artifact["install"].(map[string]any)
+	delete(install, "destination")
+	install["method"] = "steps"
+	install["steps"] = []any{
+		map[string]any{
+			"method": "extract",
+			"source": "bin",
+			"destination": map[string]any{"root": "game", "path": "."},
+		},
+		map[string]any{
+			"method": "extract",
+			"source": "bin",
+			"destination": map[string]any{"root": "game", "path": "zone/maps"},
+		},
+	}
+
+	archiveContents := []byte("data")
+	writeManifest := map[string]any{
+		"schema_version": 1,
+		"artifact_id": "base",
+		"files": []any{
+			map[string]any{
+				"path": "game.exe", "archive_path": "bin/game.exe", "type": "file",
+				"size_bytes": len(archiveContents), "sha256": sha256Hex(archiveContents),
+			},
+			map[string]any{
+				"path": "zone/maps/game.exe", "archive_path": "bin/game.exe", "type": "file",
+				"size_bytes": len(archiveContents), "sha256": sha256Hex(archiveContents),
+			},
+		},
+	}
+	writeFixture(t, root, "123456/manifests/base.files.json", mustJSON(t, writeManifest))
+	writeFixture(t, root, "123456/metadata.json", mustJSON(t, metadata))
+
+	handler, err := Handler(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := callLibrary(handler, http.MethodGet, "/api/v1/library/123456/metadata.json")
+	if response.Code != http.StatusOK {
+		t.Fatalf("multi-destination metadata returned %d, want 200: %s", response.Code, response.Body.String())
+	}
+}
+
 func TestHidesUnlistedGamesAndUnreferencedFiles(t *testing.T) {
 	root := t.TempDir()
 	validFixture(t, root)
