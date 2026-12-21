@@ -4671,7 +4671,7 @@ fn downloads_view(s: &SapieApp) -> El {
     content
 }
 
-fn download_progress_track(key: impl Into<String>, percent: u64, color: Color) -> El {
+fn download_progress_track(key: String, percent: u64, color: Color) -> El {
     let filled = (percent.min(100) as f32).max(0.01);
     let remaining = (100.0 - filled).max(0.01);
     row()
@@ -4685,7 +4685,7 @@ fn download_progress_track(key: impl Into<String>, percent: u64, color: Color) -
         .child(spacer().grow(remaining))
 }
 
-fn download_status_badge(key: impl Into<String>, label: &str, color: Color) -> El {
+fn download_status_badge(key: String, label: &str, color: Color) -> El {
     row()
         .key(key)
         .h(24.0)
