@@ -1077,6 +1077,7 @@ pub fn spec() -> AppSpec<SapieApp> {
             ("library-empty", scene_library_empty),
             ("library", scene_library),
             ("remote-store", scene_remote_store),
+            ("downloads", scene_downloads),
             ("library-selected", scene_library_selected),
             ("library-list", scene_library_list),
             ("game-details", scene_game_details),
