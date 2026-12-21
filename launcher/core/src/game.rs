@@ -497,6 +497,65 @@ fn write_launch_token(dir: &Path, token: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// Launch a game installed from the remote library without applying the SAPIE
+/// Steam-interface wrapper. The selected executable must remain inside its
+/// recorded managed installation root.
+pub fn launch_remote(path: &str, record: &GameRecord, platform: &dyn Platform) -> Result<u32> {
+    let (exe, dir) = canonical_game(path)?;
+    let root_value = record.remote_install_root.as_deref().ok_or_else(|| {
+        CommandError::new(
+            ErrorKind::InvalidPath,
+            "This record has no remote installation root.",
+        )
+    })?;
+    let root_path = Path::new(root_value);
+    let root_metadata = fs::symlink_metadata(root_path).map_err(|error| {
+        CommandError::new(
+            ErrorKind::NotFound,
+            format!(
+                "Remote game directory unavailable at {}: {error}",
+                root_path.display()
+            ),
+        )
+    })?;
+    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+        return Err(CommandError::path(
+            ErrorKind::InvalidPath,
+            root_path,
+            "Remote game root must be a regular directory.",
+        ));
+    }
+    let root = root_path.canonicalize().map_err(|error| {
+        CommandError::new(
+            ErrorKind::NotFound,
+            format!(
+                "Remote game directory unavailable at {}: {error}",
+                root_path.display()
+            ),
+        )
+    })?;
+    if !root.is_dir() {
+        return Err(CommandError::path(
+            ErrorKind::InvalidPath,
+            &root,
+            "Remote game root is not a directory.",
+        ));
+    }
+    if !exe.starts_with(&root) {
+        return Err(CommandError::path(
+            ErrorKind::InvalidPath,
+            &exe,
+            "Refusing to launch an executable outside the managed remote game directory.",
+        ));
+    }
+    platform.process().spawn(
+        &exe,
+        &dir,
+        &record.launch_args,
+        record.ld_preload.as_deref(),
+    )
+}
+
 pub fn launch(
     path: &str,
     record: &GameRecord,
@@ -544,6 +603,47 @@ mod tests {
 
     const ORIGINAL: &[u8] = b"SteamUser019\0SteamClient017\0";
     const FOREIGN: &[u8] = b"someone-elses-backup SteamUser016\0";
+
+    #[test]
+    fn remote_launch_uses_existing_process_platform_without_creating_sapie_token() {
+        let root = temp_dir("remote-launch");
+        let exe = fake_exe(&root, "game.exe");
+        let mut record = GameRecord::new(exe.to_str().unwrap());
+        record.remote_game_id = Some("123456".into());
+        record.remote_name = Some("Remote Game".into());
+        record.remote_install_root = Some(root.to_string_lossy().into_owned());
+        record.configured = true;
+        record.launch_args = vec!["-windowed".into()];
+        let fake = FakePlatform::default();
+
+        let pid = launch_remote(exe.to_str().unwrap(), &record, &fake).unwrap();
+        assert_eq!(pid, 4242);
+        let calls = fake.spawned();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].exe, exe);
+        assert_eq!(calls[0].args, ["-windowed".to_string()]);
+        assert!(!root.join("steam_settings").join(TOKEN_FILE_NAME).exists());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn remote_launch_rejects_executables_outside_managed_root() {
+        let root = temp_dir("remote-launch-boundary");
+        let outside = temp_dir("remote-launch-outside");
+        let exe = fake_exe(&outside, "foreign.exe");
+        let record = GameRecord {
+            exe_path: exe.to_string_lossy().into_owned(),
+            remote_game_id: Some("123456".into()),
+            remote_install_root: Some(root.to_string_lossy().into_owned()),
+            ..GameRecord::default()
+        };
+        let fake = FakePlatform::default();
+        assert!(launch_remote(exe.to_str().unwrap(), &record, &fake).is_err());
+        assert!(fake.spawned().is_empty());
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
+    }
 
     #[test]
     fn token_file_is_private_and_contains_only_the_token() {

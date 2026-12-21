@@ -67,6 +67,10 @@ An attacker on the LAN cannot:
   (`server/internal/state/state.go`). Lobby and signaling fan-out skip peers blocked with the
   sender (`server/internal/router/router.go`).
 
+## Remote game library
+
+The public read-only library API serves only catalog-listed games and files referenced by each game manifest. It rejects symlinks, traversal paths and non-regular files, and checks referenced file sizes before serving. The library root is operator-managed content storage (`--library-dir`, default `./game-lib`; Docker uses `/data/game-lib`). Treat write access to that directory as trusted publisher access: anyone able to modify it can publish content to every client that can reach the library routes. The server validates the declared SHA-256 format but does not hash large files while serving; clients must verify downloaded bytes before installation. See [REMOTE-GAME-LIBRARY.md](REMOTE-GAME-LIBRARY.md).
+
 ## TLS for the web UI
 
 The Go server serves the SPA over plain HTTP. On an untrusted LAN, session tokens cross 8081 in

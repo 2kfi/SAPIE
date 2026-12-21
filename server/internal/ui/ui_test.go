@@ -13,6 +13,7 @@ import (
 
 	"github.com/sapie/sapie/server/internal/api"
 	"github.com/sapie/sapie/server/internal/auth"
+	"github.com/sapie/sapie/server/internal/library"
 	"github.com/sapie/sapie/server/internal/state"
 )
 
@@ -89,6 +90,11 @@ func TestProxyAllowsUserRoutesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	backend := api.New(store, "admin-token", auth.NewLimiter(nil), nil)
+	libraryHandler, err := library.Handler(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend.SetLibraryHandler(libraryHandler)
 	admin := httptest.NewServer(backend.Handler())
 	defer admin.Close()
 
@@ -172,6 +178,15 @@ func TestProxyAllowsUserRoutesOnly(t *testing.T) {
 	if status != http.StatusCreated || strings.Contains(body, "password") {
 		t.Fatalf("register with flag on = %d: %s", status, body)
 	}
+	status, body = call(http.MethodGet, "/api/v1/library", "", "")
+	if status != http.StatusServiceUnavailable || strings.Contains(body, "SPA") {
+		t.Fatalf("public library route = %d: %s", status, body)
+	}
+	status, _ = call(http.MethodPost, "/api/v1/library", "", "{}")
+	if status != http.StatusMethodNotAllowed {
+		t.Fatalf("write to public library route = %d, want 405", status)
+	}
+
 	for _, path := range []string{
 		"/api/v1/users",
 		"/api/v1/accounts",

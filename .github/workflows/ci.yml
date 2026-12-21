@@ -121,12 +121,21 @@ jobs:
           CGO_ENABLED: '0'
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: cd server && go build -o ../out/server-${{ matrix.goos }}-${{ matrix.goarch }} ./cmd/sapie-server
+        run: |
+          set -euo pipefail
+          cd server
+          suffix=""
+          if [[ "${GOOS}" == "windows" ]]; then suffix=".exe"; fi
+          go build -o "../out/server-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-server
+          go build -o "../out/SAPIE-package-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-package
 
   launcher-core:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
@@ -144,7 +153,7 @@ jobs:
       - name: Cargo test
         run: cd launcher && cargo test
       - name: Rust formatting
-        run: cd launcher && cargo fmt --check
+        run: cd launcher && cargo fmt --all -- --check
       - name: Cargo clippy
         run: cd launcher && cargo clippy --all-targets -- -D warnings
 
@@ -232,6 +241,7 @@ jobs:
             home \
             library-empty \
             library \
+            remote-store \
             library-selected \
             library-list \
             game-details \

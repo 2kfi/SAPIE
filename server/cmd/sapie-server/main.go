@@ -14,6 +14,7 @@ import (
 
 	"github.com/sapie/sapie/server/internal/api"
 	"github.com/sapie/sapie/server/internal/auth"
+	"github.com/sapie/sapie/server/internal/library"
 	"github.com/sapie/sapie/server/internal/session"
 	"github.com/sapie/sapie/server/internal/state"
 	"github.com/sapie/sapie/server/internal/ui"
@@ -25,6 +26,7 @@ func main() {
 	adminListen := flag.String("admin-listen", "127.0.0.1:8080", "admin HTTP listen address")
 	uiListen := flag.String("ui-listen", "0.0.0.0:8081", "web UI HTTP listen address")
 	uiDir := flag.String("ui-dir", "./web/dist", "built web UI directory")
+	libraryDir := flag.String("library-dir", "./game-lib", "remote game library directory (contains library.json)")
 	allowRegister := flag.Bool("allow-register", false, "allow public account registration")
 	dbPath := flag.String("db", "sapie.db", "SQLite database path")
 	adminToken := flag.String("admin-token", "", "Bearer token for the admin API")
@@ -91,6 +93,11 @@ func main() {
 	limiter := auth.NewPersistentLimiter(store, nil)
 	sessions := session.New(store, limiter)
 	admin := api.New(store, token, limiter, sessions)
+	libraryHandler, err := library.Handler(*libraryDir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	admin.SetLibraryHandler(libraryHandler)
 	admin.SetAllowRegister(*allowRegister)
 	cleanup := func() {
 		if _, err := store.DeleteExpiredSessions(); err != nil {

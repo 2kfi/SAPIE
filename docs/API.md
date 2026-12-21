@@ -73,6 +73,10 @@ rejected before handling.
 | `POST /register` | `register` | `{"username":"alice","password":"pw","persona_name":"Alice"}` | `201` account object, or `403` when registration is off |
 | `POST /login` | `login` | `{"username":"alice","password":"pw"}` or `{"session_token":"..."}` | `200 {"session_token":"...","steam_id":76561197960265729,"persona_name":"Alice"}`; a presented token is rotated |
 
+## Remote game library routes
+
+These routes are public and read-only. The catalog is returned by `GET /library` (or `GET /library/library.json`). Published manifests, artwork, artifact archives and write manifests are fetched using their library-relative path, for example `GET /library/123456/metadata.json`. `HEAD`, conditional requests and byte ranges are supported. Paths not listed by the catalog or the selected game manifest are not served. The API prefix is `/api/v1`; the directory, version 1 constraints and response headers are documented in [REMOTE-GAME-LIBRARY.md](REMOTE-GAME-LIBRARY.md).
+
 ## User routes
 
 All routes below require a session token.
