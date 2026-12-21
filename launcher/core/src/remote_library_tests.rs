@@ -910,10 +910,19 @@ fn all_artifact_progress_groups_persisted_packages_by_game() {
     assert_eq!(overview.len(), 2);
     assert_eq!(overview[0].game_id, "123456");
     assert_eq!(overview[0].artifacts.len(), 1);
-    assert_eq!(overview[0].artifacts[0].download_state, DownloadState::Verified);
-    assert_eq!(overview[0].artifacts[0].install_state, InstallState::Installed);
+    assert_eq!(
+        overview[0].artifacts[0].download_state,
+        DownloadState::Verified
+    );
+    assert_eq!(
+        overview[0].artifacts[0].install_state,
+        InstallState::Installed
+    );
     assert_eq!(overview[1].game_id, "654321");
-    assert_eq!(overview[1].artifacts[0].download_state, DownloadState::Downloading);
+    assert_eq!(
+        overview[1].artifacts[0].download_state,
+        DownloadState::Downloading
+    );
     assert_eq!(overview[1].artifacts[0].downloaded_bytes, 8 * 1024 * 1024);
 
     let _ = fs::remove_dir_all(temp);
