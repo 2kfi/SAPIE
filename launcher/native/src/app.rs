@@ -147,6 +147,10 @@ pub struct SapieApp {
     brand_mark: Option<Image>,
     about_icon: Option<Image>,
     about_glow: Option<Image>,
+    home_empty_glow: Option<Image>,
+    home_library_icon: Option<Image>,
+    home_server_icon: Option<Image>,
+    home_friends_icon: Option<Image>,
     nav_caret: Option<Image>,
     nav_bell: Option<Image>,
     library_search_icon: Option<Image>,
@@ -243,6 +247,10 @@ impl SapieApp {
             brand_mark: None,
             about_icon: None,
             about_glow: None,
+            home_empty_glow: None,
+            home_library_icon: None,
+            home_server_icon: None,
+            home_friends_icon: None,
             nav_caret: None,
             nav_bell: None,
             library_search_icon: None,
@@ -688,6 +696,10 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     );
     s.about_icon = Some(cache.load(include_bytes!("../../../design/app-icon.svg").as_slice()));
     s.about_glow = Some(cache.load(include_bytes!("../assets/about-glow.svg").as_slice()));
+    s.home_empty_glow = Some(cache.load(include_bytes!("../assets/home-empty-glow.svg").as_slice()));
+    s.home_library_icon = Some(cache.load(include_bytes!("../assets/home-feature-library.svg").as_slice()));
+    s.home_server_icon = Some(cache.load(include_bytes!("../assets/home-feature-server.svg").as_slice()));
+    s.home_friends_icon = Some(cache.load(include_bytes!("../assets/home-feature-friends.svg").as_slice()));
     s.nav_caret = Some(cache.load(include_bytes!("../assets/nav-caret.svg").as_slice()));
     s.nav_bell = Some(cache.load(include_bytes!("../assets/nav-bell.svg").as_slice()));
     s.library_search_icon = Some(cache.load(include_bytes!("../assets/library-search.svg").as_slice()));
@@ -1063,8 +1075,10 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         return root;
     }
 
-    let horizontal_padding = if s.page == Page::Game { 0.0 } else { 20.0 };
-    let content_width = (cx.core.window_size.0 - horizontal_padding * 2.0).max(0.0);
+    let home_empty = s.page == Page::Home && s.state.games.is_empty();
+    let window_width = cx.core.window_size.0;
+    let horizontal_padding = if s.page == Page::Game || home_empty { 0.0 } else { 20.0 };
+    let content_width = (window_width - horizontal_padding * 2.0).max(0.0);
     let narrow_page = matches!(
         s.page,
         Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies |
@@ -1078,7 +1092,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     };
 
     let mut content = Vec::new();
-    if s.offline {
+    if s.offline && !home_empty {
         content.push(banner(
             "offline-banner",
             "Server offline",
@@ -1120,8 +1134,8 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .min_h(0.0)
         .scroll(ScrollSpec::default())
         .px(horizontal_padding)
-        .py(if s.page == Page::Game { 0.0 } else { 18.0 })
-        .gap(12.0)
+        .py(if s.page == Page::Game || home_empty { 0.0 } else { 18.0 })
+        .gap(if home_empty { 0.0 } else { 12.0 })
         .children(content);
 
     let mut root = col()
@@ -1129,7 +1143,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .role("window")
         .w_full()
         .h_full()
-        .fill(tokens::bg());
+        .fill(if home_empty { Color::srgb_u8(14, 12, 19) } else { tokens::bg() });
     if s.page == Page::Game {
         root = root.child(
             col()
@@ -1137,10 +1151,12 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
                 .w_full()
                 .h_full()
                 .child(body)
-                .child(top_navigation(s).absolute(0.0, 0.0)),
+                .child(top_navigation(s, window_width, false).absolute(0.0, 0.0)),
         );
     } else {
-        root = root.child(top_navigation(s)).child(body);
+        root = root
+            .child(top_navigation(s, window_width, home_empty))
+            .child(body);
     }
     if s.page == Page::Settings && settings_dirty(s) {
         root = root.child(settings_save_bar());
@@ -1167,10 +1183,18 @@ fn brand_mark(s: &SapieApp, size: f32) -> El {
     }
 }
 
-fn top_navigation(s: &SapieApp) -> El {
+fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
     let account_name = s.state.persona_name.as_deref()
         .or(s.state.username.as_deref())
         .unwrap_or("Account");
+    let account_label = if empty_home && s.preview_mode {
+        "Preview account"
+    } else if window_width < 720.0 {
+        "Account"
+    } else {
+        account_name
+    };
+    let compact_navigation = window_width < 720.0;
     let social_active = matches!(
         s.page,
         Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies | Page::Activity
@@ -1179,11 +1203,13 @@ fn top_navigation(s: &SapieApp) -> El {
     let mut bar = row()
         .key("top-navigation")
         .w_full()
-        .h(54.0)
-        .px(18.0)
+        .h(if empty_home { 56.0 } else { 54.0 })
+        .px(if empty_home && !compact_navigation { 28.0 } else { 18.0 })
         .center_y()
         .gap(10.0)
-        .fill(if s.page == Page::Game {
+        .fill(if empty_home {
+            Color::srgb_u8(16, 14, 22).alpha(0.72)
+        } else if s.page == Page::Game {
             Color::BLACK.alpha(0.30)
         } else {
             tokens::panel()
@@ -1195,28 +1221,36 @@ fn top_navigation(s: &SapieApp) -> El {
                 .gap(7.0)
                 .child(brand_mark(s, 25.0))
                 .child(nav_menu_trigger("nav-sapie-menu", "SAPIE", "sapie", false, s.nav_menu_open.as_deref(), s.nav_caret.as_ref())),
-        )
-        .child(nav_tab(s, Page::Home, "Home"))
-        .child(nav_tab(s, Page::Library, "Library"))
-        .child(nav_social_tab(s, social_active))
-        .child(spacer());
+        );
+
+    if !compact_navigation {
+        bar = bar
+            .child(nav_tab(s, Page::Home, "Home"))
+            .child(nav_tab(s, Page::Library, "Library"))
+            .child(nav_social_tab(s, social_active));
+    }
+    bar = bar.child(spacer());
 
     if s.preview_mode {
         bar = bar.child(
             row()
                 .key("preview-pill")
-                .label("Preview mode uses isolated fixture data; live server changes are disabled.")
+                .label(if empty_home {
+                    "Empty-state snapshot. No live account or server records are used."
+                } else {
+                    "Preview mode uses isolated fixture data; live server changes are disabled."
+                })
                 .h(24.0)
                 .px(9.0)
                 .center_y()
                 .radius(12.0)
                 .fill(tokens::accent_soft())
-                .child(text("Preview").font(meta_text_style()).color(tokens::accent())),
+                .child(text("Preview").font(meta_text_style()).color(Color::srgb_u8(196, 181, 253))),
         );
     }
     if s.busy {
         bar = bar.child(text(s.busy_label.clone()).font(meta_text_style()).color(tokens::secondary()));
-    } else if s.offline {
+    } else if s.offline && !empty_home {
         bar = bar.child(text("●").font(meta_text_style()).color(tokens::warning()));
     }
     bar = bar
@@ -1242,7 +1276,7 @@ fn top_navigation(s: &SapieApp) -> El {
                     text("•").font(body_text_style()).color(tokens::secondary())
                 }),
         )
-        .child(nav_menu_trigger("nav-account-menu", account_name, "account", false, s.nav_menu_open.as_deref(), s.nav_caret.as_ref()));
+        .child(nav_menu_trigger("nav-account-menu", account_label, "account", false, s.nav_menu_open.as_deref(), s.nav_caret.as_ref()));
 
     let mut items = vec![bar];
     match s.nav_menu_open.as_deref() {
@@ -1558,6 +1592,210 @@ fn sign_in_view(s: &SapieApp) -> El {
         )
 }
 
+fn home_empty_primary_button() -> El {
+    row()
+        .key("home-empty-add")
+        .role("button")
+        .label("Add your first game")
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(46.0)
+        .px(23.0)
+        .center()
+        .radius(10.0)
+        .fill(Color::srgb_u8(124, 77, 255))
+        .border(1.0, Color::WHITE.alpha(0.12))
+        .hover_fill(Color::srgb_u8(143, 101, 255))
+        .press_fill(Color::srgb_u8(109, 62, 245))
+        .on_press(|s: &mut SapieApp, _tx: &mut Tx| {
+            s.detection = None;
+            s.add_path.clear();
+            s.add_appid.clear();
+            s.navigate(Page::AddGame);
+        })
+        .child(text("Add your first game").font(button_text_style()).color(Color::WHITE))
+}
+
+fn home_empty_library_link() -> El {
+    row()
+        .key("home-empty-library")
+        .role("button")
+        .label("Open library")
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(46.0)
+        .px(4.0)
+        .center()
+        .hover_fill(Color::WHITE.alpha(0.035))
+        .on_press(|s: &mut SapieApp, _tx: &mut Tx| s.navigate(Page::Library))
+        .child(
+            text("Open library  ›")
+                .font(TextStyle::new(14.5, 500.0))
+                .color(Color::srgb_u8(156, 149, 173)),
+        )
+}
+
+fn home_empty_feature(
+    key: &'static str,
+    icon: Option<&Image>,
+    title: &'static str,
+    description: &'static str,
+) -> El {
+    let icon_element = if let Some(icon) = icon {
+        el().size(20.0, 20.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
+    } else {
+        el().size(20.0, 20.0)
+    };
+    row()
+        .key(key)
+        .grow(1.0)
+        .min_w(0.0)
+        .center_y()
+        .gap(12.0)
+        .child(icon_element)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(text(title).font(TextStyle::new(14.0, 550.0)).color(Color::srgb_u8(245, 243, 250)))
+                .child(text(description).font(TextStyle::new(13.0, 400.0)).color(Color::srgb_u8(120, 114, 135)).wrap()),
+        )
+}
+
+fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
+    let compact = content_width < 720.0;
+    let glow_width = content_width.min(1120.0).max(320.0);
+    let mut main = col()
+        .key("home-empty-main")
+        .w_full()
+        .grow(1.0)
+        .min_h(if compact { 420.0 } else { 480.0 })
+        .center();
+
+    if let Some(glow) = &s.home_empty_glow {
+        main = main.child(
+            el()
+                .key("home-empty-ambient-glow")
+                .absolute(((content_width - glow_width) * 0.5).max(0.0), -5.0)
+                .size(glow_width, 520.0)
+                .pixels_fit(glow.pixels(), SurfaceFit::Fit),
+        );
+    }
+
+    let emblem = col()
+        .key("home-empty-emblem-frame")
+        .size(96.0, 96.0)
+        .center()
+        .radius(24.0)
+        .fill(Color::WHITE.alpha(0.045))
+        .border(1.0, Color::WHITE.alpha(0.12))
+        .child(brand_mark(s, 58.0));
+
+    let hero = col()
+        .key("home-empty-hero")
+        .w_full()
+        .center()
+        .gap(0.0)
+        .child(emblem)
+        .child(
+            col()
+                .w_full()
+                .pt(28.0)
+                .pb(12.0)
+                .center()
+                .child(
+                    text("Make yourself at home")
+                        .key("home-empty-title")
+                        .font(TextStyle::new(if compact { 32.0 } else { 40.0 }, 600.0))
+                        .color(Color::srgb_u8(245, 243, 250)),
+                ),
+        )
+        .child(
+            col()
+                .w(if compact { content_width.min(440.0) } else { 480.0 })
+                .pb(32.0)
+                .center()
+                .child(
+                    text("Add games you already own to launch them and play with your server.")
+                        .key("home-empty-subtitle")
+                        .font(TextStyle::new(16.0, 400.0))
+                        .color(Color::srgb_u8(156, 149, 173))
+                        .wrap(),
+                ),
+        )
+        .child(
+            row()
+                .key("home-empty-actions")
+                .center()
+                .gap(if compact { 14.0 } else { 24.0 })
+                .child(home_empty_primary_button())
+                .child(home_empty_library_link()),
+        );
+
+    main = main.child(hero);
+
+    let features = vec![
+        home_empty_feature(
+            "home-empty-feature-library",
+            s.home_library_icon.as_ref(),
+            "Your library",
+            "Local games, ready to launch.",
+        ),
+        home_empty_feature(
+            "home-empty-feature-server",
+            s.home_server_icon.as_ref(),
+            "Your server",
+            "Multiplayer setup built in.",
+        ),
+        home_empty_feature(
+            "home-empty-feature-friends",
+            s.home_friends_icon.as_ref(),
+            "Your friends",
+            "No extra launcher needed.",
+        ),
+    ];
+    let feature_layout = if compact {
+        col()
+            .key("home-empty-feature-layout")
+            .w(320.0)
+            .gap(20.0)
+            .children(features)
+    } else {
+        row()
+            .key("home-empty-feature-layout")
+            .w(820.0)
+            .center()
+            .gap(32.0)
+            .children(features)
+    };
+
+    let footer = col()
+        .key("home-empty-footer")
+        .w_full()
+        .gap(0.0)
+        .child(el().key("home-empty-footer-rule").w_full().h(1.0).fill(Color::WHITE.alpha(0.07)))
+        .child(
+            col()
+                .w_full()
+                .px(if compact { 24.0 } else { 28.0 })
+                .py(if compact { 22.0 } else { 28.0 })
+                .center()
+                .fill(Color::BLACK.alpha(0.13))
+                .child(feature_layout),
+        );
+
+    col()
+        .key("home-empty-page")
+        .w_full()
+        .h_full()
+        .fill(Color::srgb_u8(14, 12, 19))
+        .child(main)
+        .child(footer)
+}
+
 fn home_view(s: &SapieApp, content_width: f32) -> El {
     let mut games: Vec<&GameRecord> = s.state.games.values().collect();
     games.sort_by(|a, b| {
@@ -1580,6 +1818,10 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
         .copied()
         .filter(|record| record.favorite)
         .collect();
+
+    if games.is_empty() {
+        return home_empty_view(s, content_width);
+    }
 
     let mut page = col()
         .key("home-page")
@@ -5044,6 +5286,10 @@ mod tests {
             brand_mark: None,
             about_icon: None,
             about_glow: None,
+            home_empty_glow: None,
+            home_library_icon: None,
+            home_server_icon: None,
+            home_friends_icon: None,
             nav_caret: None,
             nav_bell: None,
             library_search_icon: None,
@@ -5762,6 +6008,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn home_empty_uses_the_centered_hero_and_unboxed_feature_footer() {
+        let mut state = test_state();
+        scene_home_empty(&mut state);
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1344.0, 756.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+
+        for key in [
+            "home-empty-page",
+            "home-empty-main",
+            "home-empty-hero",
+            "home-empty-emblem-frame",
+            "home-empty-title",
+            "home-empty-subtitle",
+            "home-empty-actions",
+            "home-empty-add",
+            "home-empty-library",
+            "home-empty-footer",
+            "home-empty-feature-library",
+            "home-empty-feature-server",
+            "home-empty-feature-friends",
+        ] {
+            assert!(runtime.find(key).is_some(), "empty Home missing {key}");
+        }
+        assert!(runtime.find("home-heading").is_none());
+        assert!(runtime.find("home-add-game").is_none());
+        assert!(runtime.find("preview-pill").is_some());
+        assert!(runtime.find("nav-account-menu").is_some());
     }
 
     #[test]
