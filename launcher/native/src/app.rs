@@ -4453,7 +4453,7 @@ fn add_game_view(s: &SapieApp) -> El {
         .center()
         .radius(6.0)
         .fill(tokens::panel_hover())
-        .border(1.0, tokens::border_strong())
+        .border(1.0, tokens::border())
         .hover_fill(tokens::accent_soft())
         .role("button")
         .label("Choose a game executable from this PC")
@@ -4766,7 +4766,7 @@ fn add_game_view(s: &SapieApp) -> El {
 
     let quick_tips = card(
         "add-game-tips",
-        "Quick tips & supported formats",
+        "Quick tips",
         vec![
             row()
                 .w_full()
