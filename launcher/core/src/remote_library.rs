@@ -3241,12 +3241,10 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
 
         let staging_root_input = PathBuf::from(&journal.staging_root);
         let staging_root = canonical_regular_directory(&staging_root_input, "journal staging root")?;
-        if staging_root_input != staging_root
-            || !staging_root.starts_with(&staging_base)
-            || staging_root == staging_base
-        {
+        if !staging_root.starts_with(&staging_base) || staging_root == staging_base {
             return Err(invalid("Installation journal staging root is outside its transaction staging area."));
         }
+        let backup_root_input = staging_root_input.join("backup");
         let backup_root = staging_root.join("backup");
         let _ = require_regular_directory_if_present(&backup_root, "installation rollback directory")?;
 
@@ -3266,7 +3264,7 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
                 )));
             }
             file_paths.push(normalized);
-            let expected_backup = staging_root_input.join("backup").join(&relative);
+            let expected_backup = backup_root_input.join(&relative);
             if PathBuf::from(&file.backup) != expected_backup {
                 return Err(invalid(format!(
                     "Installation journal backup for {} is outside its transaction directory.",
@@ -3324,7 +3322,7 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
                 }
             }
             if let Some(retained_backup) = receipt.retained_backup_dir.as_deref() {
-                if retained_backup != backup_root.to_string_lossy() {
+                if retained_backup != backup_root_input.to_string_lossy() {
                     return Err(invalid("Installation receipt retained backup path is outside its staging directory."));
                 }
                 let _ = canonical_regular_directory(&backup_root, "retained installation backup directory")?;
