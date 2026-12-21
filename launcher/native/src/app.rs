@@ -1791,7 +1791,7 @@ fn nav_menu_row(key: &'static str, children: Vec<El>) -> El {
 }
 
 fn nav_tab(s: &SapieApp, page: Page, label: &'static str) -> El {
-    let selected = s.page == page;
+    let selected = s.page == page || (page == Page::Library && s.page == Page::AddGame);
     col()
         .key(format!("nav-tab-{}", page.key()))
         .w(76.0)
@@ -7442,6 +7442,7 @@ mod tests {
         );
         runtime.frame(0.0);
         assert!(runtime.find("add-game-page").is_some());
+        assert!(runtime.find("nav-tab-library").is_some());
         assert!(runtime.find("add-game-header").is_some());
         assert!(runtime.find("add-game-local-card").is_some());
         assert!(runtime.find("add-game-server-card").is_some());
