@@ -792,7 +792,7 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
             .game
             .steam
             .as_ref()
-            .is_none_or(|steam| steam.appid == 0)
+            .map_or(true, |steam| steam.appid == 0)
         {
             return Err(invalid(format!(
                 "Steam game {expected_id} has no valid Steam App ID."
@@ -876,7 +876,7 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
                 .install
                 .destination
                 .as_ref()
-                .is_none_or(|destination| {
+                .map_or(true, |destination| {
                     destination.root != "game" || clean_destination(&destination.path).is_err()
                 })
                 || !artifact.install.steps.is_empty()
@@ -2768,7 +2768,7 @@ fn load_install_plan(
         &manifest_path,
         &manifest_cache,
         &manifest_etag,
-        MAX_METADATA_BYTES as u64,
+        MAX_METADATA_BYTES,
     )?;
     let (manifest, manifest_known) = match manifest_bytes {
         Some(bytes) => {
@@ -2899,11 +2899,9 @@ fn finalize_install_artifact(
             record.install = InstallState::Installed;
             record.verified_size_bytes = Some(plan.size_bytes);
             record.verified_sha256 = Some(plan.sha256.clone());
-            if let Err(error) = save_state(data_dir, state) {
-                // Startup recovery observes the committed journal and receipt, then
-                // repairs the durable state without rolling back installed files.
-                return Err(error);
-            }
+            // Startup recovery observes the committed journal and receipt, then
+            // repairs the durable state without rolling back installed files.
+            save_state(data_dir, state)?;
             fs::remove_file(&journal_path)
                 .map_err(|error| io_error("Could not finalize installation journal", error))?;
             if receipt.retained_backup_dir.is_none() {
@@ -3607,7 +3605,7 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
             }
             file_paths.push(normalized);
             let expected_backup = backup_root_input.join(&relative);
-            if PathBuf::from(&file.backup) != expected_backup {
+            if Path::new(&file.backup) != expected_backup.as_path() {
                 return Err(invalid(format!(
                     "Installation journal backup for {} is outside its transaction directory.",
                     file.path
