@@ -372,6 +372,7 @@ pub struct UninstallResult {
     pub restored_files: usize,
     pub preserved_files: usize,
     pub recovery_backups_retained: bool,
+    pub complete: bool,
 }
 
 fn invalid(message: impl Into<String>) -> CommandError {
@@ -2100,19 +2101,22 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
         }
     }
 
-    if let Some(game) = state.games.get_mut(game_id) {
-        game.install_root = None;
-        for artifact in game.artifacts.values_mut() {
-            artifact.install = InstallState::Blocked;
+    let complete = preserved_files == 0;
+    if complete {
+        if let Some(game) = state.games.get_mut(game_id) {
+            game.install_root = None;
+            for artifact in game.artifacts.values_mut() {
+                artifact.install = InstallState::Blocked;
+            }
         }
     }
     save_state(data_dir, &state)?;
 
-    // Keep verified downloads for a future reinstall. If a user-modified file was
-    // preserved, retain receipts and backups as recovery material instead of deleting
-    // the original version that SAPIE had saved before installation.
-    let recovery_backups_retained = preserved_files > 0 && !staging_roots.is_empty();
-    if !recovery_backups_retained {
+    // Keep verified downloads for a future reinstall. An incomplete uninstall keeps
+    // install state, receipts and backup directories so the user can resolve the
+    // remaining files and safely retry. Completed uninstalls can discard those records.
+    let recovery_backups_retained = !complete && !staging_roots.is_empty();
+    if complete {
         if let Some(receipt_directory) = canonical_receipt_dir {
             let _ = fs::remove_dir_all(receipt_directory);
         }
@@ -2128,6 +2132,7 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
         restored_files,
         preserved_files,
         recovery_backups_retained,
+        complete,
     })
 }
 
