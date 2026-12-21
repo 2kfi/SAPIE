@@ -242,6 +242,7 @@ jobs:
             library-empty \
             library \
             remote-store \
+            downloads \
             library-selected \
             library-list \
             game-details \
