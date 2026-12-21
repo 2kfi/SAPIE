@@ -5796,7 +5796,8 @@ mod tests {
             assert!(runtime.find("library-inspector").is_some());
             assert!(runtime.find("library-inspector-play").is_none());
             assert!(runtime.find("library-inspector-folder").is_some());
-            assert!(runtime.find("library-game-menu-").is_some());
+            let menu_key = format!("library-game-menu-{}", stable_key(&record.exe_path));
+            assert!(runtime.find(&menu_key).is_some());
             assert!(runtime.find("library-inspector-details").is_none());
         }
     }
