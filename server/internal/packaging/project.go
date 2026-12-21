@@ -152,21 +152,81 @@ func InitProject(workDir, id, name, source string) (string, error) {
 }
 
 func SetMetadata(directory, releaseDate string, appID uint32, nonSteam bool, developers, publishers, genres []string) error {
+	return SetMetadataDetails(directory, MetadataDetails{
+		ReleaseDate: releaseDate,
+		SteamAppID: appID,
+		NonSteam: nonSteam,
+		Developers: developers,
+		Publishers: publishers,
+		Genres: genres,
+	})
+}
+
+func SetMetadataDetails(directory string, details MetadataDetails) error {
 	project, err := loadProject(directory)
-	if err != nil { return err }
-	if nonSteam && appID != 0 { return fmt.Errorf("--non-steam and --steam-appid cannot be used together") }
-	if appID > 0 {
+	if err != nil {
+		return err
+	}
+	if details.NonSteam && details.SteamAppID != 0 {
+		return fmt.Errorf("--non-steam and --steam-appid cannot be used together")
+	}
+	if details.ReleaseDate != "" {
+		if _, err := time.Parse("2006-01-02", details.ReleaseDate); err != nil {
+			return fmt.Errorf("release date must use YYYY-MM-DD: %w", err)
+		}
+		project.Game.ReleaseDate = details.ReleaseDate
+	}
+	if details.SteamAppID > 0 {
 		project.Game.IsSteamGame = true
-		project.Game.Steam = &SteamID{AppID:appID,StoreURL:fmt.Sprintf("https://store.steampowered.com/app/%d/",appID)}
-	} else if nonSteam {
+		project.Game.Steam = &SteamID{AppID: details.SteamAppID, StoreURL: fmt.Sprintf("https://store.steampowered.com/app/%d/", details.SteamAppID)}
+	} else if details.NonSteam {
 		project.Game.IsSteamGame = false
 		project.Game.Steam = nil
 	}
-	if releaseDate != "" { project.Game.ReleaseDate = releaseDate }
-	project.Game.Developers = appendUnique(project.Game.Developers, developers...)
-	project.Game.Publishers = appendUnique(project.Game.Publishers, publishers...)
-	project.Game.Genres = appendUnique(project.Game.Genres, genres...)
-	return saveProject(directory,project)
+	project.Game.Developers = appendUnique(project.Game.Developers, details.Developers...)
+	project.Game.Publishers = appendUnique(project.Game.Publishers, details.Publishers...)
+	project.Game.Genres = appendUnique(project.Game.Genres, details.Genres...)
+	project.Game.Categories = appendUnique(project.Game.Categories, details.Categories...)
+	project.Game.Platforms = appendUnique(project.Game.Platforms, details.Platforms...)
+	project.Game.GameModes = appendUnique(project.Game.GameModes, details.GameModes...)
+	if details.ShortDescription != "" {
+		project.Game.ShortDescription = details.ShortDescription
+	}
+	if details.Description != "" {
+		project.Game.Description = details.Description
+	}
+	if details.AgeRating != "" {
+		project.Game.AgeRating = details.AgeRating
+	}
+	if details.OfficialWebsite != "" {
+		project.Game.OfficialWebsite = details.OfficialWebsite
+	}
+	if details.SystemRequirements != nil {
+		project.Game.SystemRequirements = details.SystemRequirements
+	}
+	for _, source := range details.MetadataSources {
+		source.Provider = strings.TrimSpace(source.Provider)
+		source.URL = strings.TrimSpace(source.URL)
+		source.RetrievedAt = strings.TrimSpace(source.RetrievedAt)
+		if source.Provider == "" || source.URL == "" || source.RetrievedAt == "" {
+			return fmt.Errorf("metadata sources require provider, URL and retrieved-at values")
+		}
+		if _, err := time.Parse(time.RFC3339, source.RetrievedAt); err != nil {
+			return fmt.Errorf("metadata source %q has an invalid retrieved-at timestamp: %w", source.Provider, err)
+		}
+		project.MetadataSources = appendMetadataSource(project.MetadataSources, source)
+	}
+	return saveProject(directory, project)
+}
+
+func appendMetadataSource(existing []MetadataSource, source MetadataSource) []MetadataSource {
+	for index, current := range existing {
+		if current.Provider == source.Provider && current.URL == source.URL {
+			existing[index] = source
+			return existing
+		}
+	}
+	return append(existing, source)
 }
 
 func appendUnique(existing []string, values ...string) []string {
