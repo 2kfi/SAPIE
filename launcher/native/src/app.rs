@@ -2042,30 +2042,34 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
         .child(library_filter_tab(s, LibraryFilter::Favorites, "Favorites", favorite_count))
         .child(library_filter_tab(s, LibraryFilter::Installed, "Installed", installed_count))
         .child(spacer())
-        .child(action_button(
-            "library-sort",
-            if s.library_sort == LibrarySort::LastPlayed { "Sort: Recently played" } else { "Sort: Name" },
-            false,
-            |s, _| {
-                s.library_sort = if s.library_sort == LibrarySort::LastPlayed {
-                    LibrarySort::Name
-                } else {
-                    LibrarySort::LastPlayed
-                };
-            },
-        ))
-        .child(action_button(
-            "library-view",
-            if s.library_layout == LibraryLayout::Grid { "List" } else { "Grid" },
-            false,
-            |s, _| {
-                s.library_layout = if s.library_layout == LibraryLayout::Grid {
-                    LibraryLayout::List
-                } else {
-                    LibraryLayout::Grid
-                };
-            },
-        ));
+        .child(
+            row()
+                .key("library-view-controls")
+                .center_y()
+                .gap(5.0)
+                .child(library_toolbar_button(
+                    "library-sort",
+                    if s.library_sort == LibrarySort::LastPlayed { "Sort: Recently played" } else { "Sort: Name" },
+                    |s, _| {
+                        s.library_sort = if s.library_sort == LibrarySort::LastPlayed {
+                            LibrarySort::Name
+                        } else {
+                            LibrarySort::LastPlayed
+                        };
+                    },
+                ))
+                .child(library_toolbar_button(
+                    "library-view",
+                    if s.library_layout == LibraryLayout::Grid { "List" } else { "Grid" },
+                    |s, _| {
+                        s.library_layout = if s.library_layout == LibraryLayout::Grid {
+                            LibraryLayout::List
+                        } else {
+                            LibraryLayout::Grid
+                        };
+                    },
+                )),
+        );
 
     let collection = if games.is_empty() {
         let (heading, description) = if s.state.games.is_empty() {
@@ -2154,6 +2158,7 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
     let mut panel = col()
         .key("library-inspector")
         .w(width)
+        .min_w(0.0)
         .padding(12.0)
         .gap(9.0)
         .radius(8.0)
@@ -2208,10 +2213,10 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
 
     if let Some(metadata) = s.metadata.get(&path) {
         if let Some(description) = metadata.short_description.as_deref().or(metadata.description.as_deref()) {
-            panel = panel.child(body_muted(description.chars().take(180).collect::<String>()));
+            panel = panel.child(body_muted(description.chars().take(180).collect::<String>()).wrap().min_w(0.0));
         }
         if !metadata.developers.is_empty() {
-            panel = panel.child(body_muted(format!("Developer: {}", metadata.developers.join(", "))));
+            panel = panel.child(body_muted(format!("Developer: {}", metadata.developers.join(", "))).wrap().min_w(0.0));
         }
     }
 
@@ -2276,6 +2281,32 @@ fn library_filter_tab(
         .on_press(move |s: &mut SapieApp| s.library_filter = filter)
         .child(text(label).font(meta_text_style()).color(if selected { tokens::text_color() } else { tokens::secondary() }))
         .child(text(count.to_string()).font(meta_text_style()).color(if selected { tokens::accent() } else { tokens::muted() }))
+}
+
+
+fn library_toolbar_button(
+    key: &'static str,
+    label: impl Into<String>,
+    on_press: impl Fn(&mut SapieApp, &mut Tx) + 'static,
+) -> El {
+    let label = label.into();
+    row()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(32.0)
+        .px(9.0)
+        .center()
+        .radius(5.0)
+        .fill(tokens::panel_hover())
+        .border(1.0, tokens::border())
+        .hover_fill(tokens::elevated())
+        .press_fill(tokens::border())
+        .on_press(on_press)
+        .child(text(label).font(meta_text_style()).color(tokens::text_color()))
 }
 
 fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
@@ -2610,12 +2641,12 @@ fn preferred_detail_hero_asset(metadata: &GameMetadata) -> Option<&ArtworkAsset>
         .filter(|asset| asset.kind == ArtworkKind::Hero && asset.cached_path.is_some())
         .max_by_key(|asset| {
             let source = asset.source_url.to_ascii_lowercase();
-            if source.contains("background_raw") {
+            if source.contains("library_hero") {
                 3
             } else if source.contains("background") {
-                2
-            } else {
                 1
+            } else {
+                2
             }
         })
 }
@@ -2646,8 +2677,8 @@ fn cover_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> 
 }
 
 fn hero_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> El {
-    if let Some(image) = s.detail_hero_images.get(&record.exe_path)
-        .or_else(|| s.hero_images.get(&record.exe_path))
+    if let Some(image) = s.hero_images.get(&record.exe_path)
+        .or_else(|| s.detail_hero_images.get(&record.exe_path))
     {
         el()
             .size(width, height)
@@ -4776,26 +4807,22 @@ fn key_value(key: &str, value: &str, mono: bool) -> El {
     col()
         .key(format!("kv-{}", stable_key(key)))
         .w_full()
-        .gap(0.0)
+        .min_w(0.0)
+        .gap(4.0)
+        .py(7.0)
         .child(
-            row()
-                .w_full()
-                .py(7.0)
-                .gap(12.0)
-                .center_y()
-                .child(
-                    text(key.to_owned())
-                        .font(meta_text_style())
-                        .color(tokens::secondary())
-                        .grow(1.0)
-                        .wrap(),
-                )
-                .child(
-                    text(value.to_owned())
-                        .font(if mono { meta_text_style() } else { body_text_style() })
-                        .color(tokens::text_color())
-                        .wrap(),
-                ),
+            text(key.to_owned())
+                .font(meta_text_style())
+                .color(tokens::secondary())
+                .wrap()
+                .min_w(0.0),
+        )
+        .child(
+            text(value.to_owned())
+                .font(if mono { meta_text_style() } else { body_text_style() })
+                .color(tokens::text_color())
+                .wrap()
+                .min_w(0.0),
         )
         .child(el().w_full().h(1.0).fill(Color::WHITE.alpha(0.055)))
 }
@@ -5883,7 +5910,7 @@ mod tests {
     }
 
     #[test]
-    fn detail_hero_prefers_store_background_over_legacy_library_hero() {
+    fn detail_hero_prefers_library_hero_over_store_background() {
         let metadata = GameMetadata {
             artwork: vec![
                 ArtworkAsset {
@@ -5908,7 +5935,7 @@ mod tests {
             ..Default::default()
         };
         let preferred = preferred_detail_hero_asset(&metadata).unwrap();
-        assert!(preferred.source_url.ends_with("background_raw.jpg"));
+        assert!(preferred.source_url.ends_with("library_hero.jpg"));
     }
 
     #[test]
