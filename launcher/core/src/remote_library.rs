@@ -2693,8 +2693,9 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
             artifact.id
         )));
     }
-    let mut paths = HashSet::new();
+    let mut output_paths = HashSet::new();
     let mut archive_paths = Vec::new();
+    let mut archive_members = HashMap::<String, (u64, String, Option<u32>)>::new();
     for file in &manifest.files {
         let output = safe_relative(&file.path)?;
         let output_key = output
@@ -2707,7 +2708,7 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
                 artifact.id
             )));
         }
-        if paths
+        if output_paths
             .iter()
             .any(|existing: &String| paths_conflict(&output_key, existing))
         {
@@ -2716,23 +2717,41 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
                 artifact.id, file.path
             )));
         }
-        paths.insert(output_key);
+        output_paths.insert(output_key);
         let archive_path = file.archive_path.as_deref().unwrap_or(&file.path);
         let archive_path_buf = safe_relative(archive_path)?;
         let archive_key = archive_path_buf
             .to_string_lossy()
             .replace('\\', "/")
-            .to_lowercase();
-        if archive_paths
-            .iter()
-            .any(|existing: &String| paths_conflict(&archive_key, existing))
-        {
-            return Err(invalid(format!(
-                "Artifact {} has conflicting archive member paths near {}.",
-                artifact.id, archive_path
-            )));
+            .to_ascii_lowercase();
+        if let Some((size, sha256, mode)) = archive_members.get(&archive_key) {
+            // A multi-step patch may intentionally copy one source member to several
+            // destinations. All copies must describe the exact same source bytes.
+            if *size != file.size_bytes
+                || !sha256.eq_ignore_ascii_case(&file.sha256)
+                || *mode != file.mode
+            {
+                return Err(invalid(format!(
+                    "Artifact {} gives archive member {} inconsistent metadata.",
+                    artifact.id, archive_path
+                )));
+            }
+        } else {
+            if archive_paths
+                .iter()
+                .any(|existing: &String| paths_conflict(&archive_key, existing))
+            {
+                return Err(invalid(format!(
+                    "Artifact {} has conflicting archive member paths near {}.",
+                    artifact.id, archive_path
+                )));
+            }
+            archive_paths.push(archive_key.clone());
+            archive_members.insert(
+                archive_key,
+                (file.size_bytes, file.sha256.clone(), file.mode),
+            );
         }
-        archive_paths.push(archive_key);
         let mapped = installation_output_paths(&archive_path_buf, &artifact.install)?;
         if !mapped.iter().any(|candidate| candidate == &output) {
             return Err(invalid(format!(
@@ -2743,6 +2762,7 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
     }
     Ok(())
 }
+
 
 fn installation_output_paths(
     archive_path: &Path,
@@ -2828,19 +2848,18 @@ fn extract_archive(
     let stage_files = stage_root.join("files");
     fs::create_dir_all(&stage_files)
         .map_err(|error| io_error("Could not create staged file directory", error))?;
-    let expected = manifest
-        .files
-        .iter()
-        .map(|file| {
-            (
+    let mut expected = HashMap::<String, Vec<&ManifestFile>>::new();
+    for file in &manifest.files {
+        expected
+            .entry(
                 file.archive_path
                     .as_deref()
                     .unwrap_or(&file.path)
                     .to_owned(),
-                file,
             )
-        })
-        .collect::<HashMap<_, _>>();
+            .or_default()
+            .push(file);
+    }
     let file = File::open(archive_path)
         .map_err(|error| io_error("Could not open verified game archive", error))?;
     let decoder = GzDecoder::new(file);
@@ -2869,15 +2888,23 @@ fn extract_archive(
             continue;
         }
         if !entry_type.is_file() {
-            return Err(invalid(format!("Archive entry {path} uses an unsupported type (links and special files are rejected).")));
+            return Err(invalid(format!(
+                "Archive entry {path} uses an unsupported type (links and special files are rejected)."
+            )));
         }
-        let file_info = expected
+        let file_infos = expected
             .get(&path)
             .ok_or_else(|| invalid(format!("Archive contains unmanifested file {path}.")))?;
         if !seen.insert(path.clone()) {
             return Err(invalid(format!("Archive contains duplicate file {path}.")));
         }
-        if entry.size() != file_info.size_bytes {
+        let expected_size = file_infos[0].size_bytes;
+        if file_infos.iter().any(|info| info.size_bytes != expected_size) {
+            return Err(invalid(format!(
+                "Manifest copies of archive member {path} disagree about its size."
+            )));
+        }
+        if entry.size() != expected_size {
             return Err(invalid(format!(
                 "Archive file {path} does not match its declared size."
             )));
@@ -2890,16 +2917,24 @@ fn extract_archive(
                 "Archive exceeds the expanded-size or file-count safety limit.",
             ));
         }
-        let output_path = stage_files.join(safe_relative(&file_info.path)?);
-        if let Some(parent) = output_path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| io_error("Could not create staged game directory", error))?;
+
+        // One archive entry can fan out to multiple explicitly declared install
+        // destinations. Stream once, hash once, and write identical staged copies.
+        let mut outputs = Vec::with_capacity(file_infos.len());
+        for file_info in file_infos {
+            let output_path = stage_files.join(safe_relative(&file_info.path)?);
+            if let Some(parent) = output_path.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|error| io_error("Could not create staged game directory", error))?;
+            }
+            let output = OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&output_path)
+                .map_err(|error| io_error("Could not create staged game file", error))?;
+            outputs.push((output_path, output, file_info));
         }
-        let mut output = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&output_path)
-            .map_err(|error| io_error("Could not create staged game file", error))?;
+
         let mut hasher = Sha256::new();
         let mut total = 0u64;
         let mut buffer = [0u8; 64 * 1024];
@@ -2910,34 +2945,50 @@ fn extract_archive(
             if count == 0 {
                 break;
             }
-            total += count as u64;
+            total = total
+                .checked_add(count as u64)
+                .ok_or_else(|| invalid("Extracted archive file size overflowed."))?;
             hasher.update(&buffer[..count]);
-            output
-                .write_all(&buffer[..count])
-                .map_err(|error| io_error("Could not write staged game file", error))?;
+            for (_, output, _) in &mut outputs {
+                output
+                    .write_all(&buffer[..count])
+                    .map_err(|error| io_error("Could not write staged game file", error))?;
+            }
         }
-        output
-            .sync_all()
-            .map_err(|error| io_error("Could not sync staged game file", error))?;
-        drop(output);
+        for (_, output, _) in &mut outputs {
+            output
+                .sync_all()
+                .map_err(|error| io_error("Could not sync staged game file", error))?;
+        }
+        for (_, output, _) in outputs.iter_mut() {
+            // Close each handle before applying permissions or later reopening it.
+            let _ = output;
+        }
+        drop(outputs);
+
         let digest = format!("{:x}", hasher.finalize());
-        if total != file_info.size_bytes || !digest.eq_ignore_ascii_case(&file_info.sha256) {
+        if total != expected_size
+            || file_infos.iter().any(|info| !digest.eq_ignore_ascii_case(&info.sha256))
+        {
             return Err(invalid(format!(
                 "Extracted file {path} failed size or SHA-256 verification."
             )));
         }
-        if let Some(mode) = file_info.mode {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&output_path, fs::Permissions::from_mode(mode & 0o755))
-                    .map_err(|error| io_error("Could not set game file permissions", error))?;
+        for file_info in file_infos {
+            if let Some(mode) = file_info.mode {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let output_path = stage_files.join(safe_relative(&file_info.path)?);
+                    fs::set_permissions(&output_path, fs::Permissions::from_mode(mode & 0o755))
+                        .map_err(|error| io_error("Could not set game file permissions", error))?;
+                }
+                #[cfg(not(unix))]
+                let _ = mode;
             }
-            #[cfg(not(unix))]
-            let _ = mode;
         }
     }
-    if seen.len() != manifest.files.len() {
+    if seen.len() != expected.len() {
         return Err(invalid(
             "Archive does not contain every file declared by its write manifest.",
         ));
@@ -2946,6 +2997,7 @@ fn extract_archive(
     cleanup.keep = true;
     Ok(stage_root)
 }
+
 
 fn archive_entry_path(value: &str) -> Result<String> {
     let value = value.trim_start_matches("./");
