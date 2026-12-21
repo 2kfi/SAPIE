@@ -1348,6 +1348,7 @@ fn uninstall_removes_package_files_and_restores_originals_in_reverse_install_ord
     assert_eq!(result.restored_files, 2);
     assert_eq!(result.preserved_files, 0);
     assert!(!result.recovery_backups_retained);
+    assert!(result.complete);
     assert_eq!(
         fs::read(install_root.join("bin/game.exe")).unwrap(),
         b"original-version"
@@ -1384,6 +1385,11 @@ fn uninstall_preserves_modified_files_and_keeps_the_original_backup_for_recovery
     assert_eq!(result.restored_files, 0);
     assert_eq!(result.preserved_files, 1);
     assert!(result.recovery_backups_retained);
+    assert!(!result.complete);
+    let state = load_state(&data_dir).unwrap();
+    let game = state.games.get("123456").unwrap();
+    assert!(game.install_root.is_some(), "partial uninstall must remain retryable");
+    assert_eq!(game.artifacts["base"].install, InstallState::Installed);
     assert_eq!(
         fs::read(install_root.join("bin/game.exe")).unwrap(),
         b"user-modified-version"
