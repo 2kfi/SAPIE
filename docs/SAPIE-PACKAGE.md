@@ -61,6 +61,19 @@ Non-Steam games are supported without a Steam App ID:
 
 When is_steam_game is true, game.steam.appid is required. When it is false, the steam object is omitted.
 
+The metadata command also exposes the remaining schema-backed fields:
+
+    SAPIE-package metadata set --id 123456 \
+      --category "Single-player" --category "Steam Achievements" \
+      --platform Windows --platform Linux --game-mode "Co-op" \
+      --short-description "A concise summary." --age-rating "PEGI 12" \
+      --official-website https://example.com/game \
+      --system-requirements ./system-requirements.json \
+      --metadata-source "steam|https://store.steampowered.com/app/123456/|2026-12-21T07:00:00Z"
+
+`--metadata-source` is repeatable and records provenance; its format is `provider|URL|retrieved-at` with an RFC3339 timestamp. `--system-requirements` reads a JSON object from the specified file. The CLI records metadata manually; it does not fetch or normalize external provider data.
+
+
 ## Multi-part base games
 
 build-base walks source files in lexicographic relative-path order and assigns whole files to package parts using a deterministic greedy size estimate. Individual files are never split. The compressed size of every generated archive is checked after compression. If one file or one package compresses above the configured limit, the build fails with the affected file/artifact; it does not create an arbitrary byte-split archive.
@@ -147,8 +160,7 @@ The server embeds and validates these schemas before serving the catalog/manifes
 
 - Only tar.gz is emitted and accepted as a distribution artifact. ZIP and TAR are import formats, not published runtime formats.
 - EXE/MSI installers, 7z/RAR and ISO sources must be extracted externally before import. The tool does not silently claim to parse them.
-- Metadata provider retrieval/normalization is not yet integrated into SAPIE-package; identity fields are supplied manually. Existing launcher metadata providers remain separate. The generated manifest uses `installation.game_root: "${GAME_ROOT}"`; adding a Markdown description with `art add --description` creates both the `metadata_art.assets.description` descriptor and matching `game.description_path`.
-- The CLI exposes basic metadata fields (release date, Steam ID, developers, publishers and genres). Extended metadata fields can be preserved in JSON by editing the project configuration, but there is not yet a first-class flag for every provider field.
+- Metadata provider retrieval/normalization is not yet integrated into SAPIE-package; metadata and source provenance are authored manually. Existing launcher metadata providers remain separate. The generated manifest uses `installation.game_root: `${GAME_ROOT}`; adding a Markdown description with `art add --description` creates both the `metadata_art.assets.description` descriptor and matching `game.description_path`.
 - Publication uses the server's shared filesystem volume; it does not upload to an arbitrary remote host over HTTP/SFTP. Run the tool on the server or a host with the same mounted storage.
 - The launcher separates download and install operations. Required base packages and selected optional artifacts download concurrently when their download dependencies permit it. Download dependencies gate downloading only and are satisfied only after the prerequisite is verified. For required base packages, the launcher validates every available write manifest and batches only artifacts with disjoint normalized output paths; up to four independent archives can be extracted concurrently. File placement and transaction finalization remain serialized so receipts and rollback journals have a single writer. Overlapping output paths are deferred to a later sequential batch. A valid server manifest is preferred; if it is unavailable (404), the launcher synthesizes one from the already-verified TAR.GZ and schedules that artifact alone. A malformed manifest is rejected. After the base game is installed, the user selects its main executable inside the managed install directory to register it in the ordinary SAPIE Library. Registered remote games use the existing favorites, launch options, last-played and Play flow, with executable containment checks.
 - The launcher persists per-artifact download/install states and byte counts, resumes partial HTTP range downloads, verifies SHA-256 before install, and recovers interrupted installation transactions. Multi-step extraction is supported. The Remote Store provides a confirmed uninstall action that uses local install receipts to remove only files whose current size and SHA-256 still match the package output and restores pre-install backups. Modified files are left untouched; an incomplete uninstall keeps the game registered, retains its receipts and recovery backups, and allows the user to fix those files and retry. A completed uninstall unregisters the game and clears install state. Downloaded archives remain cached for reinstall.
