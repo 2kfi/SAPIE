@@ -3148,11 +3148,63 @@ fn ensure_no_symlink_ancestors(root: &Path, relative: &str) -> Result<()> {
     Ok(())
 }
 
+fn canonical_regular_directory(path: &Path, label: &str) -> Result<PathBuf> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| io_error(format!("Could not inspect {label}"), error))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(invalid(format!("{label} must be a regular directory.")));
+    }
+    path.canonicalize()
+        .map_err(|error| io_error(format!("Could not resolve {label}"), error))
+}
+
+fn require_regular_file(path: &Path, label: &str) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err(invalid(format!("{label} must be a regular file.")));
+            }
+            Ok(true)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(io_error(format!("Could not inspect {label}"), error)),
+    }
+}
+
+fn require_regular_directory_if_present(path: &Path, label: &str) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                return Err(invalid(format!("{label} must be a regular directory.")));
+            }
+            Ok(true)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(io_error(format!("Could not inspect {label}"), error)),
+    }
+}
+
+fn safe_artifact_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+        && value.as_bytes()[0].is_ascii_alphanumeric()
+}
+
 fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -> Result<()> {
     let directory = transactions_dir(data_dir);
-    if !directory.is_dir() {
+    if !require_regular_directory_if_present(&directory, "installation transaction directory")? {
         return Ok(());
     }
+    let remote = canonical_regular_directory(&remote_root(data_dir), "remote library state directory")?;
+    let directory = canonical_regular_directory(&directory, "installation transaction directory")?;
+    if !directory.starts_with(&remote) || directory == remote {
+        return Err(invalid("Installation transaction directory is outside the remote state directory."));
+    }
+    let staging_base = canonical_regular_directory(&remote.join("staging"), "installation staging directory")?;
+
     for entry in fs::read_dir(&directory)
         .map_err(|error| io_error("Could not inspect interrupted installation journals", error))?
     {
@@ -3162,34 +3214,134 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
         if path.extension().and_then(|value| value.to_str()) != Some("json") {
             continue;
         }
+        let entry_type = entry
+            .file_type()
+            .map_err(|error| io_error("Could not inspect installation journal file type", error))?;
+        if entry_type.is_symlink() || !entry_type.is_file() {
+            return Err(invalid("Installation journals must be regular files."));
+        }
         let journal: InstallJournal = read_json(&path, MAX_METADATA_BYTES)?;
-        let install_root = PathBuf::from(&journal.install_root);
-        let staging_root = PathBuf::from(&journal.staging_root);
-        let receipt_path =
-            receipts_dir(data_dir, &journal.game_id).join(format!("{}.json", journal.artifact_id));
-        let committed = journal.committed && receipt_path.is_file();
+        if !safe_game_id(&journal.game_id) || !safe_artifact_id(&journal.artifact_id) {
+            return Err(invalid("Installation journal contains an invalid game or artifact ID."));
+        }
 
-        if committed {
-            // A durable receipt plus committed journal means file placement completed.
-            // Finish the state transition rather than undoing a completed install.
-            let _receipt: InstallReceipt = read_json(&receipt_path, MAX_METADATA_BYTES)?;
-            if let Some(record) = state
-                .games
-                .get_mut(&journal.game_id)
-                .and_then(|game| game.artifacts.get_mut(&journal.artifact_id))
-            {
-                record.download = DownloadState::Verified;
-                record.install = InstallState::Installed;
+        let saved_root = state
+            .games
+            .get(&journal.game_id)
+            .and_then(|game| game.install_root.as_deref())
+            .ok_or_else(|| invalid("Installation journal has no previously selected game root."))?;
+        let install_root_input = PathBuf::from(&journal.install_root);
+        let install_root = canonical_regular_directory(&install_root_input, "journal game root")?;
+        let saved_root = canonical_regular_directory(Path::new(saved_root), "saved game root")?;
+        if install_root != saved_root || install_root_input != install_root {
+            return Err(invalid(
+                "Installation journal game root does not match the previously selected game directory.",
+            ));
+        }
+
+        let staging_root_input = PathBuf::from(&journal.staging_root);
+        let staging_root = canonical_regular_directory(&staging_root_input, "journal staging root")?;
+        if staging_root_input != staging_root
+            || !staging_root.starts_with(&staging_base)
+            || staging_root == staging_base
+        {
+            return Err(invalid("Installation journal staging root is outside its transaction staging area."));
+        }
+        let backup_root = staging_root.join("backup");
+        if !require_regular_directory_if_present(&backup_root, "installation rollback directory")? {
+            // An empty backup directory is created before the first existing file is backed up.
+            if journal.files.iter().any(|file| file.had_existing) {
+                // It may still be absent if the transaction was journaled before touching files.
             }
-            let retained = staging_root.join("backup");
-            if !retained.is_dir()
-                || fs::read_dir(&retained)
-                    .map(|mut entries| entries.next().is_none())
-                    .unwrap_or(true)
-            {
-                let _ = fs::remove_dir_all(&staging_root);
+        }
+
+        let receipt_relative = format!("receipts/{}/{}.json", journal.game_id, journal.artifact_id);
+        ensure_no_symlink_ancestors(&remote, &receipt_relative)?;
+        let receipt_path = remote.join(&receipt_relative);
+        let receipt_exists = require_regular_file(&receipt_path, "installation receipt")?;
+
+        let mut file_paths = Vec::<String>::new();
+        for file in &journal.files {
+            let relative = safe_relative(&file.path)?;
+            let normalized = relative.to_string_lossy().replace('\\', "/");
+            if file_paths.iter().any(|existing| paths_conflict(&normalized, existing)) {
+                return Err(invalid(format!(
+                    "Installation journal contains conflicting output paths near {}.",
+                    file.path
+                )));
             }
-            let _ = fs::remove_file(&path);
+            file_paths.push(normalized);
+            let expected_backup = staging_root_input.join("backup").join(&relative);
+            if PathBuf::from(&file.backup) != expected_backup {
+                return Err(invalid(format!(
+                    "Installation journal backup for {} is outside its transaction directory.",
+                    file.path
+                )));
+            }
+            let backup_relative = PathBuf::from("backup").join(&relative);
+            let backup_relative = backup_relative.to_string_lossy().replace('\\', "/");
+            ensure_no_symlink_ancestors(&staging_root, &backup_relative)?;
+            let backup = backup_root.join(&relative);
+            let backup_exists = require_regular_file(&backup, "installation rollback backup")?;
+            if backup_exists && !file.had_existing {
+                return Err(invalid(format!(
+                    "Installation journal has an unexpected backup for new file {}.",
+                    file.path
+                )));
+            }
+            ensure_no_symlink_ancestors(&install_root, &file.path)?;
+            let target = install_root.join(&relative);
+            let _ = require_regular_file(&target, "installation rollback target")?;
+            if file.had_existing && !backup_exists && !target.exists() {
+                return Err(invalid(format!(
+                    "Installation journal cannot recover original file {} because both target and backup are missing.",
+                    file.path
+                )));
+            }
+        }
+
+        let record = state
+            .games
+            .get_mut(&journal.game_id)
+            .and_then(|game| game.artifacts.get_mut(&journal.artifact_id))
+            .ok_or_else(|| invalid("Installation journal has no matching persisted artifact state."))?;
+
+        if journal.committed && receipt_exists {
+            let receipt: InstallReceipt = read_json(&receipt_path, MAX_METADATA_BYTES)?;
+            if receipt.schema_version != SCHEMA_VERSION
+                || receipt.game_id != journal.game_id
+                || receipt.artifact_id != journal.artifact_id
+                || receipt.files.len() != journal.files.len()
+            {
+                return Err(invalid("Committed installation receipt does not match its journal."));
+            }
+            for (receipt_file, journal_file) in receipt.files.iter().zip(&journal.files) {
+                if receipt_file.path != journal_file.path {
+                    return Err(invalid("Committed installation receipt file list does not match its journal."));
+                }
+                let target = install_root.join(safe_relative(&journal_file.path)?);
+                let (size, hash) = hash_file(&target)?;
+                if size != receipt_file.size_bytes || !hash.eq_ignore_ascii_case(&receipt_file.sha256) {
+                    return Err(invalid(format!(
+                        "Committed installation file {} no longer matches its receipt.",
+                        journal_file.path
+                    )));
+                }
+            }
+            if let Some(retained_backup) = receipt.retained_backup_dir.as_deref() {
+                if retained_backup != backup_root.to_string_lossy() {
+                    return Err(invalid("Installation receipt retained backup path is outside its staging directory."));
+                }
+                let _ = canonical_regular_directory(&backup_root, "retained installation backup directory")?;
+            }
+            record.download = DownloadState::Verified;
+            record.install = InstallState::Installed;
+            if receipt.retained_backup_dir.is_none() {
+                fs::remove_dir_all(&staging_root)
+                    .map_err(|error| io_error("Could not remove completed installation staging directory", error))?;
+            }
+            fs::remove_file(&path)
+                .map_err(|error| io_error("Could not remove completed installation journal", error))?;
             continue;
         }
 
@@ -3197,37 +3349,35 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
         for file in journal.files.iter().rev() {
             let relative = safe_relative(&file.path)?;
             let target = install_root.join(&relative);
-            let backup = PathBuf::from(&file.backup);
-            if backup.exists() {
-                if fs::symlink_metadata(&target).is_ok() {
-                    fs::remove_file(&target).map_err(|error| {
-                        io_error("Could not roll back incomplete installation", error)
-                    })?;
+            let backup = backup_root.join(&relative);
+            let backup_exists = require_regular_file(&backup, "installation rollback backup")?;
+            let target_exists = require_regular_file(&target, "installation rollback target")?;
+            if backup_exists {
+                if target_exists {
+                    fs::remove_file(&target)
+                        .map_err(|error| io_error("Could not roll back incomplete installation", error))?;
                 }
                 if let Some(parent) = target.parent() {
-                    fs::create_dir_all(parent).map_err(|error| {
-                        io_error("Could not restore previous game directory", error)
-                    })?;
+                    fs::create_dir_all(parent)
+                        .map_err(|error| io_error("Could not restore previous game directory", error))?;
                 }
                 copy_file_atomic(&backup, &target)?;
                 fs::remove_file(&backup)
                     .map_err(|error| io_error("Could not remove restored backup file", error))?;
-            } else if !file.had_existing && fs::symlink_metadata(&target).is_ok() {
-                fs::remove_file(&target).map_err(|error| {
-                    io_error("Could not remove incomplete installed file", error)
-                })?;
+            } else if !file.had_existing && target_exists {
+                fs::remove_file(&target)
+                    .map_err(|error| io_error("Could not remove incomplete installed file", error))?;
             }
         }
-        if let Some(record) = state
-            .games
-            .get_mut(&journal.game_id)
-            .and_then(|game| game.artifacts.get_mut(&journal.artifact_id))
-        {
-            record.install = InstallState::Failed;
+        record.install = InstallState::Failed;
+        if receipt_exists {
+            fs::remove_file(&receipt_path)
+                .map_err(|error| io_error("Could not remove incomplete installation receipt", error))?;
         }
-        let _ = fs::remove_dir_all(&staging_root);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(receipt_path);
+        fs::remove_dir_all(&staging_root)
+            .map_err(|error| io_error("Could not remove rolled-back installation staging directory", error))?;
+        fs::remove_file(&path)
+            .map_err(|error| io_error("Could not remove rolled-back installation journal", error))?;
     }
     Ok(())
 }
