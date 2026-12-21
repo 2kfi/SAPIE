@@ -143,65 +143,154 @@ func decodeAssets(values map[string]json.RawMessage) (map[string]Asset,error) {
 	return result,nil
 }
 
-func validateArtifact(directory string,item Artifact,ids map[string]Artifact,gameID string) error {
-	file,err:=cleanRelative(item.File);if err!=nil || filepath.Base(file)!=file {return fmt.Errorf("artifact %s has unsafe filename %q",item.ID,item.File)}
-	if item.Kind!="base_package" && item.Kind!="addon" && item.Kind!="patch" {return fmt.Errorf("artifact %s has unsupported kind %q",item.ID,item.Kind)}
-	if item.Archive.Format!="tar.gz" || item.Archive.SizeBytes<=0 || !isSHA256(item.Archive.SHA256) {return fmt.Errorf("artifact %s has incomplete archive metadata",item.ID)}
-	if item.Archive.MaxSizeBytes>0 && item.Archive.SizeBytes>item.Archive.MaxSizeBytes {return fmt.Errorf("artifact %s exceeds max_size_bytes",item.ID)}
-	if item.Kind=="base_package" && (item.Archive.SizeBytes>maxCompressedArchive || (item.Archive.MaxSizeBytes>0 && item.Archive.MaxSizeBytes>maxCompressedArchive)) {return fmt.Errorf("base artifact %s exceeds the 2 GiB compressed limit",item.ID)}
-	archivePath:=filepath.Join(directory,file)
-	info,err:=os.Lstat(archivePath);if err!=nil{return fmt.Errorf("artifact %s archive: %w",item.ID,err)}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink!=0 {return fmt.Errorf("artifact %s archive is not a regular file",item.ID)}
-	size,hash,err:=shaFile(archivePath);if err!=nil{return err}
-	if size!=item.Archive.SizeBytes || !strings.EqualFold(hash,item.Archive.SHA256) {return fmt.Errorf("artifact %s archive size/hash mismatch",item.ID)}
-	if item.Download.Priority<0 || item.Download.Priority>1000 {return fmt.Errorf("artifact %s download priority must be 0-1000",item.ID)}
-	if item.Download.DependsOn==nil {return fmt.Errorf("artifact %s download.depends_on is required",item.ID)}
-	for _,dependency:=range item.Download.DependsOn {
-		if dependency.Status!="verified" {
-			return fmt.Errorf("artifact %s download dependency %s has unsupported status %q; only verified is supported",item.ID,dependency.ArtifactID,dependency.Status)
+func validateArtifact(directory string, item Artifact, ids map[string]Artifact, gameID string) error {
+	file, err := cleanRelative(item.File)
+	if err != nil || filepath.Base(file) != file {
+		return fmt.Errorf("artifact %s has unsafe filename %q", item.ID, item.File)
+	}
+	if item.Kind != "base_package" && item.Kind != "addon" && item.Kind != "patch" {
+		return fmt.Errorf("artifact %s has unsupported kind %q", item.ID, item.Kind)
+	}
+	if item.Archive.Format != "tar.gz" || item.Archive.SizeBytes <= 0 || !isSHA256(item.Archive.SHA256) {
+		return fmt.Errorf("artifact %s has incomplete archive metadata", item.ID)
+	}
+	if item.Archive.MaxSizeBytes > 0 && item.Archive.SizeBytes > item.Archive.MaxSizeBytes {
+		return fmt.Errorf("artifact %s exceeds max_size_bytes", item.ID)
+	}
+	if item.Kind == "base_package" && (item.Archive.SizeBytes > maxCompressedArchive || (item.Archive.MaxSizeBytes > 0 && item.Archive.MaxSizeBytes > maxCompressedArchive)) {
+		return fmt.Errorf("base artifact %s exceeds the 2 GiB compressed limit", item.ID)
+	}
+	archivePath := filepath.Join(directory, file)
+	info, err := os.Lstat(archivePath)
+	if err != nil {
+		return fmt.Errorf("artifact %s archive: %w", item.ID, err)
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("artifact %s archive is not a regular file", item.ID)
+	}
+	size, hash, err := shaFile(archivePath)
+	if err != nil {
+		return err
+	}
+	if size != item.Archive.SizeBytes || !strings.EqualFold(hash, item.Archive.SHA256) {
+		return fmt.Errorf("artifact %s archive size/hash mismatch", item.ID)
+	}
+	if item.Download.Priority < 0 || item.Download.Priority > 1000 {
+		return fmt.Errorf("artifact %s download priority must be 0-1000", item.ID)
+	}
+	if item.Download.DependsOn == nil {
+		return fmt.Errorf("artifact %s download.depends_on is required", item.ID)
+	}
+	for _, dependency := range item.Download.DependsOn {
+		if dependency.Status != "verified" {
+			return fmt.Errorf("artifact %s download dependency %s has unsupported status %q; only verified is supported", item.ID, dependency.ArtifactID, dependency.Status)
 		}
-		if _,ok:=ids[dependency.ArtifactID];!ok {
-			return fmt.Errorf("artifact %s download dependency references missing artifact %q",item.ID,dependency.ArtifactID)
+		if _, ok := ids[dependency.ArtifactID]; !ok {
+			return fmt.Errorf("artifact %s download dependency references missing artifact %q", item.ID, dependency.ArtifactID)
 		}
 	}
-	if err:=validateInstall(item);err!=nil{return fmt.Errorf("artifact %s: %w",item.ID,err)}
-	if err:=schema.CheckConditionShape(item.Install.DependsOn,"artifact "+item.ID+" install.depends_on");err!=nil{return err}
-	manifestPath,err:=cleanRelative(item.Install.WriteManifest);if err!=nil || !strings.HasPrefix(manifestPath,"manifests/") {return fmt.Errorf("artifact %s has unsafe write_manifest path",item.ID)}
-	manifestBytes,err:=os.ReadFile(filepath.Join(directory,filepath.FromSlash(manifestPath)));if err!=nil{return fmt.Errorf("artifact %s write manifest: %w",item.ID,err)}
-	if err:=schema.Validate("artifact-files-v1",manifestBytes);err!=nil{return fmt.Errorf("artifact %s write manifest schema: %w",item.ID,err)}
+	if err := validateInstall(item); err != nil {
+		return fmt.Errorf("artifact %s: %w", item.ID, err)
+	}
+	if err := schema.CheckConditionShape(item.Install.DependsOn, "artifact "+item.ID+" install.depends_on"); err != nil {
+		return err
+	}
+	manifestPath, err := cleanRelative(item.Install.WriteManifest)
+	if err != nil || !strings.HasPrefix(manifestPath, "manifests/") {
+		return fmt.Errorf("artifact %s has unsafe write_manifest path", item.ID)
+	}
+	manifestBytes, err := os.ReadFile(filepath.Join(directory, filepath.FromSlash(manifestPath)))
+	if err != nil {
+		return fmt.Errorf("artifact %s write manifest: %w", item.ID, err)
+	}
+	if err := schema.Validate("artifact-files-v1", manifestBytes); err != nil {
+		return fmt.Errorf("artifact %s write manifest schema: %w", item.ID, err)
+	}
 	var writeManifest FileManifest
-	if err:=json.Unmarshal(manifestBytes,&writeManifest);err!=nil{return err}
-	if writeManifest.ArtifactID!=item.ID{return fmt.Errorf("artifact %s write manifest identifies artifact %s",item.ID,writeManifest.ArtifactID)}
-	if len(writeManifest.Files)==0{return fmt.Errorf("artifact %s write manifest contains no files",item.ID)}
-	archivePaths:=map[string]FileEntry{}
-	outputPaths:=map[string]struct{}{}
-	for _,entry:=range writeManifest.Files {
-		archiveName:=entry.ArchivePath
-		if archiveName=="" { archiveName=entry.Path }
-		cleanArchive,err:=cleanRelative(archiveName);if err!=nil{return fmt.Errorf("artifact %s manifest archive path %q: %w",item.ID,archiveName,err)}
-		cleanOutput,err:=cleanRelative(entry.Path);if err!=nil{return fmt.Errorf("artifact %s manifest output path %q: %w",item.ID,entry.Path,err)}
-		key:=strings.ToLower(filepath.ToSlash(cleanOutput))
-		for existing := range outputPaths {
-			if pathsConflict(key, existing) {
-				return fmt.Errorf("artifact %s manifest has conflicting output paths %s and %s", item.ID, existing, key)
-			}
-		}
-		outputPaths[key]=struct{}{}
-		for existing := range archivePaths {
-			if pathsConflict(strings.ToLower(cleanArchive), strings.ToLower(existing)) {
-				return fmt.Errorf("artifact %s manifest has conflicting archive paths %s and %s", item.ID, existing, cleanArchive)
-			}
-		}
-		entry.ArchivePath=cleanArchive
-		mapped, mapErr := destinationPaths(cleanArchive, item.Install)
-		if mapErr != nil { return fmt.Errorf("artifact %s destination for %s: %w", item.ID, cleanArchive, mapErr) }
-		if len(mapped) == 0 { return fmt.Errorf("artifact %s archive path %s is not selected by its installation method", item.ID, cleanArchive) }
-		matchedOutput := false
-		for _, output := range mapped { if output == cleanOutput { matchedOutput = true; break } }
-		if !matchedOutput { return fmt.Errorf("artifact %s output path %s does not match its install destination", item.ID, cleanOutput) }
-		archivePaths[cleanArchive]=entry
+	if err := json.Unmarshal(manifestBytes, &writeManifest); err != nil {
+		return err
 	}
-	if err:=verifyArchive(archivePath,item.ID,archivePaths);err!=nil{return err}
+	if writeManifest.ArtifactID != item.ID {
+		return fmt.Errorf("artifact %s write manifest identifies artifact %s", item.ID, writeManifest.ArtifactID)
+	}
+	if len(writeManifest.Files) == 0 {
+		return fmt.Errorf("artifact %s write manifest contains no files", item.ID)
+	}
+
+	// A source archive member may fan out to multiple install destinations for
+	// explicit multi-step patches. Verify that each duplicate source entry has
+	// identical content metadata, then pass one source record to verifyArchive.
+	archivePaths := make(map[string]FileEntry, len(writeManifest.Files))
+	outputPaths := make(map[string]struct{}, len(writeManifest.Files))
+	for _, entry := range writeManifest.Files {
+		archiveName := entry.ArchivePath
+		if archiveName == "" {
+			archiveName = entry.Path
+		}
+		cleanArchive, err := cleanRelative(archiveName)
+		if err != nil {
+			return fmt.Errorf("artifact %s manifest archive path %q: %w", item.ID, archiveName, err)
+		}
+		cleanOutput, err := cleanRelative(entry.Path)
+		if err != nil {
+			return fmt.Errorf("artifact %s manifest output path %q: %w", item.ID, entry.Path, err)
+		}
+		outputKey := strings.ToLower(filepath.ToSlash(cleanOutput))
+		for existing := range outputPaths {
+			if pathsConflict(outputKey, existing) {
+				return fmt.Errorf("artifact %s manifest has conflicting output paths %s and %s", item.ID, existing, outputKey)
+			}
+		}
+		outputPaths[outputKey] = struct{}{}
+
+		archiveKey := strings.ToLower(filepath.ToSlash(cleanArchive))
+		var sameSource *FileEntry
+		for existingPath, existingEntry := range archivePaths {
+			existingKey := strings.ToLower(filepath.ToSlash(existingPath))
+			if existingKey == archiveKey {
+				if existingPath != cleanArchive {
+					return fmt.Errorf("artifact %s manifest uses case-colliding archive source paths %s and %s", item.ID, existingPath, cleanArchive)
+				}
+				copy := existingEntry
+				sameSource = &copy
+				break
+			}
+			if pathsConflict(archiveKey, existingKey) {
+				return fmt.Errorf("artifact %s manifest has conflicting archive paths %s and %s", item.ID, existingPath, cleanArchive)
+			}
+		}
+		if sameSource != nil {
+			if sameSource.Size != entry.Size ||
+				!strings.EqualFold(sameSource.SHA256, entry.SHA256) ||
+				sameSource.Mode != entry.Mode ||
+				sameSource.Type != entry.Type {
+				return fmt.Errorf("artifact %s manifest gives archive member %s inconsistent content metadata", item.ID, cleanArchive)
+			}
+		} else {
+			archivePaths[cleanArchive] = entry
+		}
+
+		mapped, mapErr := destinationPaths(cleanArchive, item.Install)
+		if mapErr != nil {
+			return fmt.Errorf("artifact %s destination for %s: %w", item.ID, cleanArchive, mapErr)
+		}
+		if len(mapped) == 0 {
+			return fmt.Errorf("artifact %s archive path %s is not selected by its installation method", item.ID, cleanArchive)
+		}
+		matchedOutput := false
+		for _, output := range mapped {
+			if output == cleanOutput {
+				matchedOutput = true
+				break
+			}
+		}
+		if !matchedOutput {
+			return fmt.Errorf("artifact %s output path %s does not match its install destination", item.ID, cleanOutput)
+		}
+	}
+	if err := verifyArchive(archivePath, item.ID, archivePaths); err != nil {
+		return err
+	}
 	return nil
 }
 
