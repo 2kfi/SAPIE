@@ -4172,11 +4172,11 @@ fn remote_store_view(s: &SapieApp) -> El {
 }
 
 fn downloads_view(s: &SapieApp) -> El {
-    let mut content = col().key("downloads-page").w_full().gap(12.0);
+    let mut content = col().key("downloads-page").w_full().gap(14.0);
     let header = row()
         .w_full()
         .center_y()
-        .gap(10.0)
+        .gap(14.0)
         .child(
             col()
                 .grow(1.0)
@@ -4230,14 +4230,16 @@ fn downloads_view(s: &SapieApp) -> El {
     else {
         content = content.child(card(
             "downloads-loading",
-            if s.busy { "Reading download activity" } else { "Download activity not loaded" },
-            vec![
-                body_text(if s.busy {
-                    "Loading the saved package states."
-                } else {
-                    "Refresh to read the download states saved on this PC."
-                }),
-            ],
+            if s.busy {
+                "Reading download activity"
+            } else {
+                "Download activity not loaded"
+            },
+            vec![body_text(if s.busy {
+                "Loading the saved package states."
+            } else {
+                "Refresh to read the download states saved on this PC."
+            })],
         ));
         return content;
     };
@@ -4261,11 +4263,12 @@ fn downloads_view(s: &SapieApp) -> El {
     }
     content = content.child(
         row()
+            .key("downloads-metrics")
             .w_full()
-            .gap(10.0)
-            .child(metric("Packages in history", &total.to_string()))
+            .gap(12.0)
+            .child(metric("Total Packages", &total.to_string()))
             .child(metric("Verified", &verified.to_string()))
-            .child(metric("Active or queued", &active.to_string()))
+            .child(metric("Active / Queued", &active.to_string()))
             .child(metric("Failed", &failed.to_string())),
     );
 
@@ -4295,7 +4298,9 @@ fn downloads_view(s: &SapieApp) -> El {
             .as_ref()
             .and_then(|catalog| catalog["games"].as_array())
             .and_then(|games| {
-                games.iter().find(|entry| entry["id"].as_str() == Some(game_id.as_str()))
+                games
+                    .iter()
+                    .find(|entry| entry["id"].as_str() == Some(game_id.as_str()))
             })
             .and_then(|entry| entry["name"].as_str())
             .map(str::to_owned)
@@ -4308,109 +4313,413 @@ fn downloads_view(s: &SapieApp) -> El {
             })
             .unwrap_or_else(|| format!("Game {game_id}"));
 
-        let completed = artifacts
-            .iter()
-            .filter(|artifact| artifact["download_state"].as_str() == Some("verified"))
-            .count();
+        let all_verified = !artifacts.is_empty()
+            && artifacts
+                .iter()
+                .all(|artifact| artifact["download_state"].as_str() == Some("verified"));
+        let all_installed = !artifacts.is_empty()
+            && artifacts
+                .iter()
+                .all(|artifact| artifact["install_state"].as_str() == Some("installed"));
         let failed_for_game = artifacts
             .iter()
             .any(|artifact| artifact["download_state"].as_str() == Some("failed"));
-        let active_for_game = artifacts.iter().any(|artifact| {
+        let downloading_for_game = artifacts.iter().any(|artifact| {
             matches!(
                 artifact["download_state"].as_str(),
-                Some("queued" | "downloading" | "downloaded" | "verifying")
+                Some("downloading" | "verifying")
             )
         });
-        let summary = if failed_for_game {
-            "One or more packages need attention".to_owned()
-        } else if active_for_game {
-            "Download in progress".to_owned()
-        } else if !artifacts.is_empty() && completed == artifacts.len() {
-            "All listed packages verified".to_owned()
+        let queued_for_game = artifacts
+            .iter()
+            .any(|artifact| artifact["download_state"].as_str() == Some("queued"));
+
+        let (game_state, game_state_color) = if failed_for_game {
+            ("Failed", tokens::danger())
+        } else if downloading_for_game {
+            ("Active", tokens::accent())
+        } else if queued_for_game {
+            ("Queued", tokens::info())
+        } else if all_installed {
+            ("Installed", tokens::success())
+        } else if all_verified {
+            ("Verified", tokens::success())
         } else {
-            format!("{completed} of {} packages verified", artifacts.len())
+            ("Pending", tokens::secondary())
         };
 
-        let mut rows = vec![
-            row()
-                .w_full()
-                .center_y()
-                .child(body_muted(format!("SAPIE GAME ID  {game_id}")))
-                .child(spacer())
-                .child(body_muted(summary)),
-        ];
-        for artifact in artifacts {
-            let artifact_id = artifact["artifact_id"].as_str().unwrap_or("package");
-            let download_state = artifact["download_state"].as_str().unwrap_or("pending");
-            let state_label = match download_state {
-                "queued" => "Queued",
-                "downloading" => "Downloading",
-                "downloaded" => "Downloaded",
-                "verifying" => "Verifying",
-                "verified" => "Verified",
-                "failed" => "Failed",
-                _ => "Not started",
-            };
-            let state_color = match download_state {
-                "verified" => tokens::success(),
-                "failed" => tokens::danger(),
-                "downloading" | "verifying" => tokens::accent(),
-                "queued" => tokens::info(),
-                _ => tokens::secondary(),
-            };
-            let downloaded = artifact["downloaded_bytes"].as_u64().unwrap_or_default();
-            let total_bytes = artifact["total_size_bytes"].as_u64().unwrap_or_default();
-            let percent = if total_bytes == 0 {
-                0
-            } else {
-                downloaded.saturating_mul(100).checked_div(total_bytes).unwrap_or(0).min(100)
-            };
-            let amount = if total_bytes == 0 {
-                format!("{} downloaded", format_download_bytes(downloaded))
-            } else {
-                format!(
-                    "{} of {} · {}%",
-                    format_download_bytes(downloaded),
-                    format_download_bytes(total_bytes),
-                    percent
+        let primary_artifact = artifacts
+            .iter()
+            .find(|artifact| {
+                matches!(
+                    artifact["download_state"].as_str(),
+                    Some("downloading" | "verifying")
                 )
-            };
-            let install_state = artifact["install_state"].as_str().unwrap_or("blocked");
-            rows.push(
-                col()
-                    .key(format!("downloads-artifact-{}-{}", game_id, artifact_id))
-                    .w_full()
-                    .gap(4.0)
-                    .padding(9.0)
-                    .radius(6.0)
+            })
+            .or_else(|| {
+                artifacts
+                    .iter()
+                    .find(|artifact| artifact["download_state"].as_str() == Some("queued"))
+            })
+            .or_else(|| artifacts.first());
+        let primary_downloaded = primary_artifact
+            .map(|artifact| artifact["downloaded_bytes"].as_u64().unwrap_or_default())
+            .unwrap_or_default();
+        let primary_total = primary_artifact
+            .map(|artifact| artifact["total_size_bytes"].as_u64().unwrap_or_default())
+            .unwrap_or_default();
+        let primary_percent = if primary_total == 0 {
+            0
+        } else {
+            primary_downloaded
+                .saturating_mul(100)
+                .checked_div(primary_total)
+                .unwrap_or(0)
+                .min(100)
+        };
+        let total_verified_size = artifacts.iter().fold(0u64, |sum, artifact| {
+            sum.saturating_add(artifact["total_size_bytes"].as_u64().unwrap_or_default())
+        });
+        let progress_amount = if primary_total == 0 {
+            format!("{} downloaded", format_download_bytes(primary_downloaded))
+        } else {
+            format!(
+                "{} of {} · {}%",
+                format_download_bytes(primary_downloaded),
+                format_download_bytes(primary_total),
+                primary_percent
+            )
+        };
+
+        let thumbnail_image = s
+            .remote_metadata
+            .as_ref()
+            .filter(|metadata| metadata["game_id"].as_str() == Some(game_id.as_str()))
+            .and_then(|metadata| metadata["cached_artwork"]["poster"].as_str())
+            .and_then(|path| s.image_cache.as_ref().map(|cache| cache.file(path, 240.0, 1.0)));
+        let thumbnail = if let Some(image) = thumbnail_image {
+            el()
+                .key(format!("downloads-cover-{}", stable_key(&game_id)))
+                .size(120.0, 68.0)
+                .radius(8.0)
+                .pixels_fit(image.pixels(), SurfaceFit::Fill)
+        } else {
+            let initial = name.chars().next().unwrap_or('G').to_ascii_uppercase().to_string();
+            el()
+                .key(format!("downloads-cover-{}", stable_key(&game_id)))
+                .size(120.0, 68.0)
+                .center()
+                .radius(8.0)
+                .fill(tokens::accent_soft())
+                .border(1.0, tokens::border())
+                .child(
+                    text(initial)
+                        .font(TextStyle::new(28.0, 700.0))
+                        .color(tokens::accent()),
+                )
+        };
+
+        let progress_block = if all_verified {
+            col()
+                .grow(2.0)
+                .gap(8.0)
+                .child(download_status_badge(
+                    format!("downloads-verified-{}", stable_key(&game_id)),
+                    "Verified",
+                    tokens::success(),
+                ))
+                .child(body_muted(format!(
+                    "{} · 100% · SHA-256 checked",
+                    format_download_bytes(total_verified_size)
+                )))
+        } else if let Some(_artifact) = primary_artifact {
+            col()
+                .grow(2.0)
+                .gap(8.0)
+                .child(download_progress_track(
+                    format!("downloads-main-progress-{}", stable_key(&game_id)),
+                    primary_percent,
+                    tokens::accent(),
+                ))
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(body_muted(progress_amount))
+                        .child(spacer())
+                        .child(
+                            text(format!("{primary_percent}%"))
+                                .font(meta_text_style())
+                                .color(tokens::secondary()),
+                        ),
+                )
+        } else {
+            col()
+                .grow(2.0)
+                .gap(6.0)
+                .child(download_status_badge(
+                    format!("downloads-pending-{}", stable_key(&game_id)),
+                    "No package progress",
+                    tokens::secondary(),
+                ))
+        };
+
+        let game_details = col()
+            .grow(1.1)
+            .min_w(170.0)
+            .gap(4.0)
+            .child(
+                text(name.clone())
+                    .font(body_text_style())
+                    .color(tokens::text_color()),
+            )
+            .child(body_muted(format!(
+                "ID {game_id} · {} packages",
+                artifacts.len()
+            )))
+            .child(download_status_badge(
+                format!("downloads-game-status-{}", stable_key(&game_id)),
+                game_state,
+                game_state_color,
+            ));
+
+        let mut header_row = row()
+            .w_full()
+            .center_y()
+            .gap(16.0)
+            .child(thumbnail)
+            .child(game_details)
+            .child(progress_block);
+
+        if all_verified && !all_installed {
+            let install_id = game_id.clone();
+            header_row = header_row.child(
+                row()
+                    .key(format!("downloads-install-{}", stable_key(&game_id)))
+                    .role("button")
+                    .label("Install")
+                    .focusable(true)
+                    .press_on_return()
+                    .cursor(Cursor::Pointer)
+                    .h(38.0)
+                    .px(14.0)
+                    .center()
+                    .radius(7.0)
                     .fill(tokens::panel())
+                    .border(1.0, tokens::accent())
+                    .hover_fill(tokens::accent_soft())
+                    .on_press(move |s: &mut SapieApp, _tx: &mut Tx| {
+                        s.install_remote_game(install_id.clone());
+                    })
                     .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .child(
-                                text(artifact_id.to_owned())
-                                    .font(body_text_style())
-                                    .color(tokens::text_color()),
-                            )
-                            .child(spacer())
-                            .child(
-                                text(state_label)
-                                    .font(meta_text_style())
-                                    .color(state_color),
-                            ),
-                    )
-                    .child(body_muted(format!("{amount} · install: {install_state}"))),
+                        text("Install")
+                            .font(button_text_style())
+                            .color(tokens::text_color()),
+                    ),
             );
         }
-        content = content.child(card(
-            format!("downloads-game-{game_id}"),
-            &name,
-            rows,
-        ));
+
+        let mut game_card = col()
+            .key(format!("downloads-game-{game_id}"))
+            .w_full()
+            .padding(18.0)
+            .gap(14.0)
+            .radius(9.0)
+            .fill(tokens::panel())
+            .border(1.0, tokens::border())
+            .child(header_row);
+
+        if !artifacts.is_empty() {
+            game_card = game_card.child(el().key(format!(
+                "downloads-divider-{}",
+                stable_key(&game_id)
+            )).w_full().h(1.0).fill(tokens::border()));
+
+            let mut package_rows = col()
+                .key(format!("downloads-packages-{}", stable_key(&game_id)))
+                .w_full()
+                .gap(8.0);
+            for artifact in &artifacts {
+                let artifact_id = artifact["artifact_id"].as_str().unwrap_or("package");
+                let download_state = artifact["download_state"].as_str().unwrap_or("pending");
+                let downloaded = artifact["downloaded_bytes"].as_u64().unwrap_or_default();
+                let total_bytes = artifact["total_size_bytes"].as_u64().unwrap_or_default();
+                let percent = if total_bytes == 0 {
+                    0
+                } else {
+                    downloaded
+                        .saturating_mul(100)
+                        .checked_div(total_bytes)
+                        .unwrap_or(0)
+                        .min(100)
+                };
+                let amount = if total_bytes == 0 {
+                    format!("{} downloaded", format_download_bytes(downloaded))
+                } else {
+                    format!(
+                        "{} of {} · {}%",
+                        format_download_bytes(downloaded),
+                        format_download_bytes(total_bytes),
+                        percent
+                    )
+                };
+                let (state_label, state_color) = match download_state {
+                    "queued" => ("Queued", tokens::info()),
+                    "downloading" => ("Downloading", tokens::accent()),
+                    "downloaded" => ("Downloaded", tokens::info()),
+                    "verifying" => ("Verifying", tokens::accent()),
+                    "verified" => ("Verified", tokens::success()),
+                    "failed" => ("Failed", tokens::danger()),
+                    _ => ("Not started", tokens::secondary()),
+                };
+                let install_state = artifact["install_state"].as_str().unwrap_or("blocked");
+
+                let mut badges = row()
+                    .gap(6.0)
+                    .center_y()
+                    .child(download_status_badge(
+                        format!(
+                            "downloads-package-state-{}-{}",
+                            stable_key(&game_id),
+                            stable_key(artifact_id)
+                        ),
+                        state_label,
+                        state_color,
+                    ));
+                match install_state {
+                    "installed" => {
+                        badges = badges.child(download_status_badge(
+                            format!(
+                                "downloads-package-install-{}-{}",
+                                stable_key(&game_id),
+                                stable_key(artifact_id)
+                            ),
+                            "Installed",
+                            tokens::success(),
+                        ));
+                    }
+                    "installing" => {
+                        badges = badges.child(download_status_badge(
+                            format!(
+                                "downloads-package-install-{}-{}",
+                                stable_key(&game_id),
+                                stable_key(artifact_id)
+                            ),
+                            "Installing",
+                            tokens::accent(),
+                        ));
+                    }
+                    "failed" => {
+                        badges = badges.child(download_status_badge(
+                            format!(
+                                "downloads-package-install-{}-{}",
+                                stable_key(&game_id),
+                                stable_key(artifact_id)
+                            ),
+                            "Install failed",
+                            tokens::danger(),
+                        ));
+                    }
+                    "blocked" if matches!(download_state, "queued" | "pending") => {
+                        badges = badges.child(download_status_badge(
+                            format!(
+                                "downloads-package-install-{}-{}",
+                                stable_key(&game_id),
+                                stable_key(artifact_id)
+                            ),
+                            "Install pending",
+                            tokens::warning(),
+                        ));
+                    }
+                    _ => {}
+                }
+
+                package_rows = package_rows.child(
+                    row()
+                        .key(format!("downloads-artifact-{game_id}-{artifact_id}"))
+                        .w_full()
+                        .gap(14.0)
+                        .padding(10.0)
+                        .center_y()
+                        .radius(8.0)
+                        .fill(Color::srgb_u8(11, 12, 17).alpha(0.55))
+                        .border(1.0, tokens::border())
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .min_w(170.0)
+                                .gap(2.0)
+                                .child(
+                                    text(artifact_id.to_owned())
+                                        .font(body_text_style())
+                                        .color(tokens::text_color()),
+                                )
+                                .child(body_muted(amount)),
+                        )
+                        .child(
+                            col()
+                                .grow(1.15)
+                                .min_w(130.0)
+                                .child(download_progress_track(
+                                    format!(
+                                        "downloads-package-progress-{}-{}",
+                                        stable_key(&game_id),
+                                        stable_key(artifact_id)
+                                    ),
+                                    percent,
+                                    if download_state == "verified" {
+                                        tokens::success()
+                                    } else {
+                                        tokens::accent()
+                                    },
+                                )),
+                        )
+                        .child(badges),
+                );
+            }
+            game_card = game_card.child(
+                col()
+                    .key(format!("downloads-package-tree-{}", stable_key(&game_id)))
+                    .w_full()
+                    .gap(8.0)
+                    .child(package_rows),
+            );
+        }
+
+        content = content.child(game_card);
     }
 
     content
+}
+
+fn download_progress_track(key: String, percent: u64, color: Color) -> El {
+    let filled = (percent.min(100) as f32).max(0.01);
+    let remaining = (100.0 - filled).max(0.01);
+    row()
+        .key(key)
+        .w_full()
+        .h(8.0)
+        .gap(0.0)
+        .radius(999.0)
+        .fill(tokens::elevated())
+        .child(el().h(8.0).grow(filled).radius(999.0).fill(color))
+        .child(spacer().grow(remaining))
+}
+
+fn download_status_badge(key: String, label: &str, color: Color) -> El {
+    row()
+        .key(key)
+        .h(24.0)
+        .px(9.0)
+        .center()
+        .radius(999.0)
+        .fill(color.alpha(0.14))
+        .border(1.0, color.alpha(0.28))
+        .child(
+            text(label.to_owned())
+                .font(meta_text_style())
+                .color(color),
+        )
 }
 
 fn format_download_bytes(bytes: u64) -> String {
@@ -6471,20 +6780,37 @@ fn card(key: impl Into<String>, title: impl Into<String>, children: Vec<El>) -> 
 }
 
 fn metric(label: &str, value: &str) -> El {
+    let (symbol, tone) = match label {
+        "Total Packages" => ("↓", tokens::secondary()),
+        "Verified" => ("✓", tokens::success()),
+        "Active / Queued" => ("◷", tokens::accent()),
+        "Failed" => ("⚠", tokens::secondary()),
+        _ => ("•", tokens::secondary()),
+    };
     col()
         .key(format!("downloads-metric-{}", stable_key(label)))
         .grow(1.0)
         .min_w(0.0)
-        .padding(12.0)
-        .gap(5.0)
-        .radius(6.0)
+        .padding(14.0)
+        .gap(7.0)
+        .radius(8.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
         .child(
-            text(label.to_owned())
-                .font(meta_text_style())
-                .color(tokens::secondary())
-                .wrap(),
+            row()
+                .gap(7.0)
+                .center_y()
+                .child(
+                    text(symbol)
+                        .font(meta_text_style())
+                        .color(tone),
+                )
+                .child(
+                    text(label.to_owned())
+                        .font(meta_text_style())
+                        .color(tokens::secondary())
+                        .wrap(),
+                ),
         )
         .child(
             text(value.to_owned())
