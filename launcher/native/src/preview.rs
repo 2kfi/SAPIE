@@ -209,6 +209,26 @@ pub fn prefetch_live_metadata() -> Result<usize, String> {
                 })
                 .count()
         });
+        let artwork_details = metadata.as_ref().map_or_else(Vec::new, |value| {
+            value
+                .artwork
+                .iter()
+                .map(|asset| {
+                    let cached_path = asset
+                        .cached_path
+                        .as_deref()
+                        .filter(|path| Path::new(path).is_file());
+                    json!({
+                        "kind": format!("{:?}", asset.kind).to_ascii_lowercase(),
+                        "source_url": asset.source_url,
+                        "cached": cached_path.is_some(),
+                        "cached_file": cached_path
+                            .and_then(|path| Path::new(path).file_name())
+                            .and_then(|name| name.to_str())
+                    })
+                })
+                .collect::<Vec<_>>()
+        });
         let provider_errors = errors
             .iter()
             .map(|error| {
@@ -239,6 +259,7 @@ pub fn prefetch_live_metadata() -> Result<usize, String> {
             "provider_sources": sources,
             "artwork_assets": artwork_count,
             "cached_artwork_files": cached_artwork_count,
+            "artwork_details": artwork_details,
             "provider_errors": provider_errors
         }));
     }
