@@ -4439,7 +4439,7 @@ fn downloads_view(s: &SapieApp) -> El {
                 ))
         };
 
-        let mut game_details = col()
+        let game_details = col()
             .grow(1.1)
             .min_w(170.0)
             .gap(4.0)
@@ -4457,10 +4457,6 @@ fn downloads_view(s: &SapieApp) -> El {
                 game_state,
                 game_state_color,
             ));
-
-        if game_details.children_is_empty() {
-            game_details = game_details.child(body_muted(" "));
-        }
 
         let mut header_row = row()
             .w_full()
@@ -4664,7 +4660,6 @@ fn downloads_view(s: &SapieApp) -> El {
                 col()
                     .key(format!("downloads-package-tree-{}", stable_key(&game_id)))
                     .w_full()
-                    .pl(18.0)
                     .gap(8.0)
                     .child(package_rows),
             );
