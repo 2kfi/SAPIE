@@ -132,6 +132,7 @@ pub struct SapieApp {
     password: SecretInput,
     add_path: TextEdit,
     add_appid: TextEdit,
+    auto_detect_metadata: bool,
     detection: Option<Value>,
     social: Option<Value>,
     social_page: Option<Page>,
@@ -237,6 +238,7 @@ impl SapieApp {
             password: SecretInput::default(),
             add_path: TextEdit::default(),
             add_appid: TextEdit::default(),
+            auto_detect_metadata: true,
             detection: None,
             social: None,
             social_page: None,
@@ -330,6 +332,9 @@ impl SapieApp {
         }
         if page == Page::Game {
             self.load_selected_game_options();
+        }
+        if page == Page::AddGame && self.remote_catalog.is_none() && !self.busy {
+            self.load_remote_catalog();
         }
         if page == Page::RemoteStore {
             self.load_remote_catalog();
@@ -981,7 +986,8 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
         return metadata_changed || progress_changed;
     };
     s.busy = false;
-    let refresh_metadata_after_state = matches!(&result, Ok(WorkResult::State { .. }));
+    let refresh_metadata_after_state = matches!(&result, Ok(WorkResult::State { .. }))
+        && (s.page != Page::AddGame || s.auto_detect_metadata);
     match result {
         Ok(WorkResult::State { state, message, page }) => {
             s.state = state;
@@ -1396,6 +1402,15 @@ fn scene_game_details_cruelty_squad(s: &mut SapieApp) {
 
 fn scene_add_game(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::AddGame, true);
+    s.remote_catalog = Some(json!({
+        "schema_version": 1,
+        "library_revision": 1,
+        "games": [
+            {"id":"042680","name":"Call of Duty: Modern Warfare 3","metadata":"042680/metadata.json","poster":null},
+            {"id":"413150","name":"Stardew Valley","metadata":"413150/metadata.json","poster":null},
+            {"id":"008190","name":"Just Cause 2","metadata":"008190/metadata.json","poster":null}
+        ]
+    }));
 }
 
 fn scene_friends(s: &mut SapieApp) {
@@ -1449,6 +1464,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
 
     let home_empty = s.page == Page::Home && s.state.games.is_empty();
     let library_page = s.page == Page::Library;
+    let add_game_page = s.page == Page::AddGame;
     let window_width = cx.core.window_size.0;
     let horizontal_padding = if s.page == Page::Game || home_empty {
         0.0
@@ -1467,6 +1483,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         Page::Activity => content_width.min(900.0),
         Page::Friends => content_width.min(760.0),
         Page::Library => content_width.min(1280.0),
+        Page::AddGame => content_width.min(1080.0),
         _ if narrow_page => content_width.min(760.0),
         _ => content_width,
     };
@@ -1495,10 +1512,16 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     }
 
     let page = page_view(s, page_width);
-    if narrow_page || library_page {
+    if narrow_page || library_page || add_game_page {
         content.push(
             row()
-                .key(if library_page { "library-page-center" } else { "narrow-page-center" })
+                .key(if library_page {
+                    "library-page-center"
+                } else if add_game_page {
+                    "add-game-page-center"
+                } else {
+                    "narrow-page-center"
+                })
                 .w_full()
                 .center()
                 .child(col().w(page_width).child(page)),
@@ -1518,6 +1541,8 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
             0.0
         } else if library_page {
             32.0
+        } else if add_game_page {
+            26.0
         } else {
             18.0
         })
@@ -1766,7 +1791,7 @@ fn nav_menu_row(key: &'static str, children: Vec<El>) -> El {
 }
 
 fn nav_tab(s: &SapieApp, page: Page, label: &'static str) -> El {
-    let selected = s.page == page;
+    let selected = s.page == page || (page == Page::Library && s.page == Page::AddGame);
     col()
         .key(format!("nav-tab-{}", page.key()))
         .w(76.0)
@@ -4405,10 +4430,10 @@ fn add_game_view(s: &SapieApp) -> El {
         "add-game-path-field",
         text_input(&s.add_path, body_text_style())
             .key("add-game-path")
-            .label("Executable path")
+            .label("Game executable path")
             .single_line()
             .color(tokens::text_color())
-            .placeholder("Path to game executable", tokens::muted())
+            .placeholder("Path to a game executable", tokens::muted())
             .on_edit(|s: &mut SapieApp| &mut s.add_path),
     );
     let browse = action_button("add-game-browse", "Browse...", false, |s, _| {
@@ -4420,45 +4445,381 @@ fn add_game_view(s: &SapieApp) -> El {
             s.detection = None;
         }
     });
-    let local_card = card(
-        "add-game-local-card",
-        "From this PC",
-        vec![
-            body_text("Add a game executable that is already installed on this machine."),
-            field_label("GAME EXECUTABLE"),
+
+    let choose_executable = row()
+        .key("add-game-file-picker")
+        .w_full()
+        .h(96.0)
+        .center()
+        .radius(6.0)
+        .fill(tokens::panel_hover())
+        .border(1.0, tokens::border())
+        .hover_fill(tokens::accent_soft())
+        .role("button")
+        .label("Choose a game executable from this PC")
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut SapieApp| {
+            if let Some(path) = rfd::FileDialog::new()
+                .set_title("Choose game executable")
+                .pick_file()
+            {
+                s.add_path.replace_text(path.display().to_string());
+                s.detection = None;
+            }
+        })
+        .child(
+            col()
+                .center()
+                .gap(4.0)
+                .child(
+                    text("↑")
+                        .font(TextStyle::new(24.0, 600.0))
+                        .color(tokens::accent()),
+                )
+                .child(
+                    text("Choose an executable")
+                        .font(body_text_style())
+                        .color(tokens::text_color()),
+                )
+                .child(body_muted("Select a game binary already installed on this PC.")),
+        );
+
+    let metadata_enabled = s.auto_detect_metadata;
+    let toggle_knob = el().size(14.0, 14.0).radius(7.0).fill(Color::WHITE);
+    let toggle_parts = if metadata_enabled {
+        vec![spacer(), toggle_knob]
+    } else {
+        vec![toggle_knob, spacer()]
+    };
+    let metadata_toggle = row()
+        .key("add-game-metadata-toggle")
+        .w_full()
+        .gap(9.0)
+        .center_y()
+        .role("switch")
+        .label("Auto-detect game metadata and artwork")
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut SapieApp| {
+            s.auto_detect_metadata = !s.auto_detect_metadata;
+        })
+        .child(
+            row()
+                .key("add-game-metadata-switch")
+                .w(36.0)
+                .h(20.0)
+                .px(3.0)
+                .center_y()
+                .gap(0.0)
+                .radius(10.0)
+                .fill(if metadata_enabled {
+                    tokens::accent()
+                } else {
+                    tokens::elevated()
+                })
+                .border(1.0, tokens::border())
+                .children(toggle_parts),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .gap(1.0)
+                .child(
+                    text("Auto-detect game metadata and artwork")
+                        .font(secondary_text_style())
+                        .color(tokens::text_color()),
+                )
+                .child(body_muted("Fetch available details after the game is added.")),
+        );
+
+    let local_card = col()
+        .key("add-game-local-card")
+        .grow(1.0)
+        .min_w(0.0)
+        .padding(18.0)
+        .gap(13.0)
+        .radius(8.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(
             row()
                 .w_full()
-                .gap(8.0)
                 .center_y()
-                .child(executable.grow(1.0))
-                .child(browse),
-            action_button("add-game-inspect", "Inspect executable", true, |s, _| {
-                s.inspect_selected_executable();
-            }),
-        ],
-    );
-    let server_card = card(
-        "add-game-server-card",
-        "From your SAPIE server",
+                .gap(12.0)
+                .child(
+                    el()
+                        .size(42.0, 42.0)
+                        .radius(21.0)
+                        .center()
+                        .fill(tokens::accent_soft())
+                        .child(
+                            text("↑")
+                                .font(TextStyle::new(21.0, 600.0))
+                                .color(tokens::accent()),
+                        ),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text("From this PC")
+                                .font(card_heading_style())
+                                .color(tokens::text_color()),
+                        )
+                        .child(body_muted("Add a game executable already installed on this machine.")),
+                ),
+        )
+        .child(choose_executable)
+        .child(
+            col()
+                .w_full()
+                .gap(6.0)
+                .child(field_label("GAME EXECUTABLE PATH"))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(executable.grow(1.0))
+                        .child(browse),
+                ),
+        )
+        .child(metadata_toggle)
+        .child(spacer())
+        .child(action_button("add-game-inspect", "Inspect executable", true, |s, _| {
+            s.inspect_selected_executable();
+        }));
+
+    let catalog_games = s
+        .remote_catalog
+        .as_ref()
+        .and_then(|catalog| catalog["games"].as_array());
+    let server_status = if s.preview_mode && catalog_games.is_some() {
+        "Preview catalogue"
+    } else if catalog_games.is_some() {
+        "Server online"
+    } else if s.busy {
+        "Checking server"
+    } else if s.offline || s.error.is_some() {
+        "Server unavailable"
+    } else {
+        "Server not checked"
+    };
+    let server_status_color = if s.preview_mode && catalog_games.is_some() {
+        tokens::accent()
+    } else if catalog_games.is_some() {
+        tokens::success()
+    } else if s.offline || s.error.is_some() {
+        tokens::warning()
+    } else {
+        tokens::secondary()
+    };
+
+    let mut featured_games = Vec::new();
+    if let Some(games) = catalog_games {
+        for game in games.iter().take(3) {
+            let id = game["id"].as_str().unwrap_or_default();
+            let name = game["name"].as_str().unwrap_or("Untitled game").to_owned();
+            let stable_id = if id.is_empty() { name.as_str() } else { id };
+            featured_games.push(
+                col()
+                    .key(format!("add-game-featured-{}", stable_key(stable_id)))
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(6.0)
+                    .child(
+                        el()
+                            .w_full()
+                            .h(68.0)
+                            .center()
+                            .radius(5.0)
+                            .fill(tokens::panel_hover())
+                            .border(1.0, tokens::border())
+                            .child(
+                                text("GAME")
+                                    .font(overline_text_style())
+                                    .color(tokens::secondary()),
+                            ),
+                    )
+                    .child(
+                        text(name)
+                            .font(secondary_text_style())
+                            .color(tokens::text_color())
+                            .max_lines(1),
+                    ),
+            );
+        }
+    }
+
+    let featured_content = if let Some(games) = catalog_games {
+        if games.is_empty() {
+            empty_state(
+                "No games published yet",
+                "Games published to this SAPIE server will appear here.",
+            )
+        } else {
+            col()
+                .key("add-game-featured-games")
+                .w_full()
+                .gap(8.0)
+                .child(section_title("AVAILABLE ON YOUR SERVER"))
+                .child(row().w_full().gap(8.0).children(featured_games))
+        }
+    } else if s.busy {
+        col()
+            .key("add-game-featured-loading")
+            .w_full()
+            .gap(5.0)
+            .child(section_title("SERVER CATALOGUE"))
+            .child(body_muted("Checking the games published by your server."))
+    } else if let Some(error) = &s.error {
+        col()
+            .key("add-game-featured-error")
+            .w_full()
+            .gap(5.0)
+            .child(section_title("SERVER CATALOGUE"))
+            .child(body_muted(format!("The catalogue could not be loaded: {error}")))
+    } else {
+        col()
+            .key("add-game-featured-unloaded")
+            .w_full()
+            .gap(5.0)
+            .child(section_title("SERVER CATALOGUE"))
+            .child(body_muted("The published game list appears here when your server responds."))
+    };
+
+    let server_card = col()
+        .key("add-game-server-card")
+        .grow(1.0)
+        .min_w(0.0)
+        .padding(18.0)
+        .gap(13.0)
+        .radius(8.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(10.0)
+                .child(
+                    el()
+                        .size(42.0, 42.0)
+                        .radius(21.0)
+                        .center()
+                        .fill(tokens::accent_soft())
+                        .child(
+                            text("▤")
+                                .font(TextStyle::new(20.0, 600.0))
+                                .color(tokens::accent()),
+                        ),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text("From your SAPIE server")
+                                .font(card_heading_style())
+                                .color(tokens::text_color()),
+                        )
+                        .child(body_muted("Browse games published on your server.")),
+                )
+                .child(action_button("add-game-server-refresh", "Refresh", false, |s, _| {
+                    s.load_remote_catalog();
+                })),
+        )
+        .child(
+            row()
+                .key("add-game-server-status")
+                .w_full()
+                .gap(7.0)
+                .center_y()
+                .padding(7.0)
+                .radius(14.0)
+                .fill(tokens::panel_hover())
+                .border(1.0, tokens::border())
+                .child(text("●").font(meta_text_style()).color(server_status_color))
+                .child(
+                    text(server_status)
+                        .font(secondary_text_style())
+                        .color(tokens::text_color()),
+                ),
+        )
+        .child(featured_content)
+        .child(body_muted(
+            "Packages are checked against their published SHA-256 hashes before installation.",
+        ))
+        .child(spacer())
+        .child(action_button(
+            "add-game-server-library",
+            "Browse server library",
+            false,
+            |s, _| s.navigate(Page::RemoteStore),
+        ));
+
+    let quick_tips = card(
+        "add-game-tips",
+        "Quick tips",
         vec![
-            body_text("Browse the catalogue published by your server and download a game to this PC."),
-            body_muted("Packages are checked against their published SHA-256 values before installation."),
-            action_button(
-                "add-game-server-library",
-                "Browse server library",
-                false,
-                |s, _| s.navigate(Page::RemoteStore),
-            ),
+            row()
+                .w_full()
+                .gap(12.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(3.0)
+                        .child(
+                            text("Inspect before adding")
+                                .font(secondary_text_style())
+                                .color(tokens::text_color()),
+                        )
+                        .child(body_muted("Review the detected architecture and Steam interfaces.")),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(3.0)
+                        .child(
+                            text("Metadata stays optional")
+                                .font(secondary_text_style())
+                                .color(tokens::text_color()),
+                        )
+                        .child(body_muted("Fetch available game details and artwork automatically.")),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(3.0)
+                        .child(
+                            text("Package integrity")
+                                .font(secondary_text_style())
+                                .color(tokens::text_color()),
+                        )
+                        .child(body_muted("Server packages are checked against published SHA-256 hashes.")),
+                ),
         ],
     );
 
     let mut content = col()
         .key("add-game-page")
         .w_full()
-        .gap(12.0)
+        .gap(14.0)
         .child(
             col()
-                .gap(3.0)
+                .key("add-game-header")
+                .w_full()
+                .center()
+                .gap(5.0)
                 .child(
                     text("ADD TO YOUR LIBRARY")
                         .font(meta_text_style())
@@ -4466,20 +4827,22 @@ fn add_game_view(s: &SapieApp) -> El {
                 )
                 .child(
                     text("How would you like to add a game?")
-                        .font(section_heading_style())
+                        .font(TextStyle::new(24.0, 650.0))
                         .color(tokens::text_color()),
                 )
                 .child(body_muted(
-                    "Choose a game already on this PC, or find one published by your SAPIE server.",
+                    "Choose a local game executable or browse games published by your SAPIE server.",
                 )),
         )
         .child(
             row()
+                .key("add-game-cards")
                 .w_full()
-                .gap(10.0)
-                .child(local_card.grow(1.0))
-                .child(server_card.grow(1.0)),
-        );
+                .gap(14.0)
+                .child(local_card)
+                .child(server_card),
+        )
+        .child(quick_tips);
 
     if let Some(detected) = &s.detection {
         let interfaces = detected["interfaces"]
@@ -4515,7 +4878,6 @@ fn add_game_view(s: &SapieApp) -> El {
 
     content
 }
-
 fn social_navigation(s: &SapieApp, active: Page) -> El {
     let friend_count = if s.preview_mode {
         s.preview_social["friends"].as_array().map(Vec::len)
@@ -6405,6 +6767,7 @@ mod tests {
             password: SecretInput::default(),
             add_path: TextEdit::default(),
             add_appid: TextEdit::default(),
+            auto_detect_metadata: true,
             detection: None,
             social: None,
             social_page: None,
@@ -7058,10 +7421,19 @@ mod tests {
     }
 
     #[test]
-    fn add_game_page_offers_local_and_server_sources_in_launcher_cards() {
+    fn add_game_page_matches_the_two_source_layout_and_shows_catalogue_entries() {
         let mut state = test_state();
         state.page = Page::AddGame;
         state.preview_mode = true;
+        state.remote_catalog = Some(json!({
+            "schema_version": 1,
+            "library_revision": 1,
+            "games": [
+                {"id":"042680","name":"Call of Duty: Modern Warfare 3"},
+                {"id":"413150","name":"Stardew Valley"},
+                {"id":"008190","name":"Just Cause 2"}
+            ]
+        }));
         let mut runtime = Runtime::new(
             state,
             view,
@@ -7069,10 +7441,19 @@ mod tests {
             Env { system_dark: true, scale: 1.0 },
         );
         runtime.frame(0.0);
+        assert!(runtime.find("add-game-page").is_some());
+        assert!(runtime.find("nav-tab-library").is_some());
+        assert!(runtime.find("add-game-header").is_some());
         assert!(runtime.find("add-game-local-card").is_some());
         assert!(runtime.find("add-game-server-card").is_some());
+        assert!(runtime.find("add-game-file-picker").is_some());
         assert!(runtime.find("add-game-browse").is_some());
+        assert!(runtime.find("add-game-metadata-toggle").is_some());
+        assert!(runtime.find("add-game-server-status").is_some());
+        assert!(runtime.find("add-game-featured-games").is_some());
+        assert!(runtime.find(&format!("add-game-featured-{}", stable_key("042680"))).is_some());
         assert!(runtime.find("add-game-server-library").is_some());
+        assert!(runtime.find("add-game-tips").is_some());
     }
 
     #[test]
