@@ -1,94 +1,50 @@
-# SAPIE web UI design
+# SAPIE Store UI
 
-Reading this as: a dark LAN game-server control UI for players and hosts, in a liquid-glass
-language, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+The browser WebUI is the Store surface for a SAPIE server. It is not a browser version of the desktop launcher and must not reproduce the launcher's Home, Library, Friends, Settings, social tools or application shell.
 
-Dials: ENERGY 1 / RHYTHM 2 / MOTION 1. The UI speaks quietly, varies row weight by content rather
-than by decoration, and spends its motion on one short first-load moment.
+## Product boundary
 
-## Colour
+The Store is a read-only catalog browser with direct package downloads.
 
-Each colour has one job. Neutral tones carry structure, ember marks the few places that need a
-decision.
+- Browse games published in the connected server's library.json.
+- Read only metadata, artwork and screenshots declared for each published game.
+- Show actual package entries, their kind, required/optional status, archive format and declared size.
+- Download the published archive files directly from the server.
+- Show honest empty, loading, unavailable and missing-metadata states.
 
-| Token | Value | Reason |
-| --- | --- | --- |
-| Background | `#0e1420` | The darkest plane lets the solid workspace sit clearly above it. |
-| Surface | `#1b2432` | The work area is neutral enough for dense text and tables. |
-| Quiet surface | `#16202e` | Rows and read-only panels recede without adding another hue. |
-| Text | `#e9eff7` | High-contrast near-white keeps primary values legible at small sizes. |
-| Muted | `#b3c3d6` | A cool secondary tone separates labels from values without a new accent. |
-| Ember accent | `#ff9b6a` | Warm ember is reserved for focus, state and the single primary action. |
-| On accent | `#16100d` | Dark ink on ember keeps button text readable. |
-| Status | `#8fe3b0` | Green is used only for a real online or unlocked state. |
-| Glass fill | `rgb(27 36 50 / 68%)` | The two glass panels inherit the surface hue so text stays grounded. |
-| Glass edge | `rgb(233 239 247 / 12%)` | A faint edge defines the glass boundary without a glow. |
+The web Store does not install or extract packages, verify downloaded content, register games in a local library, launch executables, or manage a user's local installation. Those operations belong to the native SAPIE launcher. Do not add fake Play, Install, Add to Library, account, friend, lobby or settings controls here.
 
-Measured contrast: text on surface 13.5:1, muted on surface 8.69:1, dark ink on ember 9.11:1,
-status on surface 10.25:1.
+## Data contract
 
-## Type
+The Store uses the public read-only routes described in docs/REMOTE-GAME-LIBRARY.md:
 
-| Role | Choice | Reason |
-| --- | --- | --- |
-| UI face | Manrope | Its compact shapes stay readable in dense rows and form labels. |
-| Machine face | IBM Plex Mono | Steam IDs, app IDs and lobby IDs are compared visually, so fixed width helps. |
-| Scale | 12/13/14/16/20/28 | The steps are close enough for utility density but still separate headings from metadata. |
-| Tracking | `-0.02em` on page titles only | A small tighten gives headings weight without all-caps styling. |
+- GET /api/v1/library returns the versioned catalog.
+- GET /api/v1/library/{game-id}/metadata.json returns the published game metadata.
+- Other declared artwork and package paths are fetched from /api/v1/library/{relative-path}.
 
-## Radius and surfaces
+No user session or admin token is needed for the published catalog. Keep every path relative to the catalog or game directory, reject traversal and unsafe segments, and encode each URL path segment separately. The server is the authority for which files are published.
 
-| Radius | Used for | Reason |
-| --- | --- | --- |
-| 4px | Status dots and tiny chips | Small elements should not look pill-shaped. |
-| 6px | Buttons, inputs, badges, nav items | A tight radius reads as a control, distinct from content. |
-| 10px | Rows, panels, states, toasts | Content blocks need a softer edge than controls. |
-| 16px | Rail, workspace, detail pane, login card | Only the largest page surfaces get the widest radius. |
+Display only data actually present in catalog and metadata. Never invent cover art, prices, ratings, review counts, release dates, download counts, player activity or availability claims. A missing poster gets a neutral unavailable-art tile. Missing metadata remains absent or is explicitly marked as unavailable.
 
-Glass is limited to the nav rail and detail pane. Those are the two persistent frames around the
-work area, so blur gives them a stable role. Everything else is solid, which keeps rows and tables
-easy to read over any wallpaper. The no-blur fallback uses the solid surface. Shadow marks the
-few surfaces that float above the work area: the two glass frames, the login card and the toast.
+Package links must target the actual installation.artifacts[].file path. Use the declared archive.format and archive.size_bytes. The server streams the file as an attachment and supports range requests. Do not implement browser installation or a second package-download protocol.
 
-## Icons
+## Visual direction
 
-The icons are hand-drawn line glyphs in `web/src/components/Icons.tsx`. They share a 24px grid,
-20px size, 1.7px stroke and currentColor fill, so they stay consistent without importing a
-library look.
+Use the current SAPIE identity from design/identity.md and design/tokens.css:
 
-| Icon | Reason |
-| --- | --- |
-| Friends | Two outlined people directly names the friends list. |
-| Games | A gamepad directly names the games route. |
-| Profile | A single person directly names the account route. |
-| Live | A pulse line fits live sessions without a broadcast cliche. |
-| Lock | A padlock explains that the pane cannot change data. |
-| Eye / Eye off | The pair makes password visibility obvious and reversible. |
-| S mark | The product initial is a text placeholder, not an invented logo asset. |
+- Dark charcoal application background and quiet near-black navigation surface.
+- Violet accent used sparingly for active Store context, focus and download affordances.
+- Use the shared interface and machine-value font tokens.
+- Compact desktop-launcher density, restrained separators, small radii and artwork-first browsing.
+- A narrow SAPIE top bar with a single Store context. Do not reproduce the desktop launcher's full navigation.
 
-## Spacing and hierarchy
+Avoid marketing-page hero layouts, generic admin dashboards, glass effects, decorative gradients, neon glow, giant rounded cards and excessive purple controls. On wide screens, use a browsable cover grid with a focused details/package pane; collapse the inspector below the grid on smaller screens. Keep the catalog usable with keyboard and touch input.
 
-Spacing runs on 4/8/12/16/20/24/32. Rows use 12px vertical padding, panels 16px and page surfaces
-20px, which keeps the utility density high without crowding. Hierarchy comes from size and weight:
-friend and lobby names are 16px bold, body values are 14px, metadata is 12px muted mono. Empty,
-loading and error states use the same 10px radius surface so failures read as part of the same
-system.
+## Interaction and accessibility
 
-## Motion
-
-The GSAP timeline in `Shell.tsx` runs once on first authenticated mount. It brings in the rail
-mark, workspace heading and detail heading over roughly 0.3s. Nav icons use a `contextSafe`
-tween on click so event-created motion is reverted with the component. `useGSAP` receives a scope
-ref and handles cleanup. When `prefers-reduced-motion: reduce` is set, the timeline and pulse are
-skipped. There are no per-card reveals, no fake delays and no looping animation.
-
-## Theme
-
-Dark only. There is no light theme and no theme toggle in 0.4.
-
-Reason: this is a LAN control surface for a self-hosted game server. It is read beside a running
-game, often in a dim room, and the product has one authored palette. A second light palette would
-split the single token source in `design/tokens.css`, add a preference to persist and maintain, and
-needs its own contrast and state verification. The user chose dark-only for 0.4, so the web UI
-consumes the one dark token set and spends the saved effort on real social and session flows.
-The OS `color-scheme` stays `dark` in the tokens. There is no setting claiming a toggle exists.
+- Catalog refresh must make a real catalog request.
+- Search filters the loaded published titles by name or game ID.
+- Selecting a game fetches its metadata and exposes real download links.
+- Use buttons for in-page selection and anchors for actual file downloads.
+- Provide meaningful accessible names, visible focus, alt text and reduced-motion support.
+- Keep the interface read-only apart from selecting, searching, refreshing and downloading published files.
