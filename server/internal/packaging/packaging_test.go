@@ -242,6 +242,78 @@ func TestDependencyCyclesAndMultiStepDestinationMapping(t *testing.T) {
 	if _,err:=destinationPaths("unmapped/file.bin",item);err==nil{t.Fatal("unmapped archive path unexpectedly accepted")}
 }
 
+func TestMultiStepArtifactCanMapOneArchiveMemberToMultipleDestinations(t *testing.T) {
+	root := t.TempDir()
+	sourceRoot := filepath.Join(root, "source")
+	packageRoot := filepath.Join(root, "package")
+	sourcePath := filepath.Join(sourceRoot, "payload", "root", "shared.bin")
+	if err := os.MkdirAll(filepath.Dir(sourcePath), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(packageRoot, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sourcePath, []byte("shared patch payload"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+
+	install := Install{
+		Method: "steps",
+		Steps: []InstallStep{
+			{
+				Method: "extract",
+				Source: "payload/root",
+				Destination: Destination{Root: "game", Path: "."},
+			},
+			{
+				Method: "extract",
+				Source: "payload/root",
+				Destination: Destination{Root: "game", Path: "zone/maps"},
+			},
+		},
+		DependsOn: map[string]any{"all": []any{}},
+		Overwrite: true,
+	}
+	artifact, err := writeArtifact(
+		sourceRoot,
+		packageRoot,
+		"patch-001",
+		"artifacts/patch.tar.gz",
+		"patch",
+		false,
+		[]string{"payload/root/shared.bin"},
+		install,
+		70,
+		0,
+	)
+	if err != nil {
+		t.Fatalf("write multi-destination artifact: %v", err)
+	}
+
+	manifestBytes, err := os.ReadFile(filepath.Join(packageRoot, filepath.FromSlash(artifact.Install.WriteManifest)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest FileManifest
+	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if len(manifest.Files) != 2 {
+		t.Fatalf("manifest output count = %d, want 2", len(manifest.Files))
+	}
+	if manifest.Files[0].ArchivePath != "payload/root/shared.bin" ||
+		manifest.Files[1].ArchivePath != "payload/root/shared.bin" {
+		t.Fatalf("manifest source paths = %#v", manifest.Files)
+	}
+	if manifest.Files[0].Path == manifest.Files[1].Path {
+		t.Fatalf("multi-step outputs are not distinct: %#v", manifest.Files)
+	}
+
+	if err := validateArtifact(packageRoot, artifact, map[string]Artifact{artifact.ID: artifact}, "123456"); err != nil {
+		t.Fatalf("validate multi-destination artifact: %v", err)
+	}
+}
+
 func TestPublishedPackageIsServedByRemoteLibraryHTTPHandler(t *testing.T) {
 	temp := t.TempDir()
 	source := filepath.Join(temp, "source")
