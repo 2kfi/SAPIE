@@ -79,6 +79,14 @@ pub struct MetadataSource {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
+pub struct GameRating {
+    pub score: u8,
+    pub out_of: u8,
+    pub source_label: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct GameMetadata {
     pub app_id: u32,
     pub title: Option<String>,
@@ -87,6 +95,7 @@ pub struct GameMetadata {
     pub developers: Vec<String>,
     pub publishers: Vec<String>,
     pub release_date: Option<String>,
+    pub rating: Option<GameRating>,
     pub genres: Vec<String>,
     pub categories: Vec<String>,
     pub platforms: Vec<String>,
@@ -106,6 +115,7 @@ impl GameMetadata {
             || self.short_description.is_some()
             || self.description.is_some()
             || self.release_date.is_some()
+            || self.rating.is_some()
             || self.age_rating.is_some()
             || self.official_website.is_some()
             || self.system_requirements.is_some()
@@ -125,6 +135,9 @@ impl GameMetadata {
         fill(&mut self.short_description, other.short_description);
         fill(&mut self.description, other.description);
         fill(&mut self.release_date, other.release_date);
+        if self.rating.is_none() {
+            self.rating = other.rating;
+        }
         fill(&mut self.age_rating, other.age_rating);
         fill(&mut self.official_website, other.official_website);
         if self.system_requirements.is_none() {
@@ -776,6 +789,16 @@ fn parse_steam_response(app_id: u32, response: &Value) -> Result<GameMetadata, S
         release_date: data
             .get("release_date")
             .and_then(|value| text_field(value, "date")),
+        rating: data
+            .get("metacritic")
+            .and_then(|value| value.get("score"))
+            .and_then(Value::as_u64)
+            .filter(|score| *score <= 100)
+            .map(|score| GameRating {
+                score: score as u8,
+                out_of: 100,
+                source_label: "Metacritic".to_owned(),
+            }),
         developers: string_list(data.get("developers")),
         publishers: string_list(data.get("publishers")),
         genres: object_description_list(data.get("genres")),
@@ -1184,6 +1207,7 @@ mod tests {
           "developers": ["Valve"],
           "publishers": ["Valve"],
           "release_date": {"date": "16 Nov, 2004"},
+          "metacritic": {"score": 92},
           "genres": [{"id": "1", "description": "Action"}],
           "categories": [{"id": 2, "description": "Single-player"}],
           "platforms": {"windows": true, "mac": false, "linux": true},
@@ -1216,6 +1240,8 @@ mod tests {
             Some("Earth is under occupation.")
         );
         assert_eq!(metadata.developers, ["Valve"]);
+        assert_eq!(metadata.rating.as_ref().map(|rating| (rating.score, rating.out_of)), Some((92, 100)));
+        assert_eq!(metadata.rating.as_ref().map(|rating| rating.source_label.as_str()), Some("Metacritic"));
         assert_eq!(metadata.genres, ["Action"]);
         assert_eq!(metadata.platforms, ["linux", "windows"]);
         assert_eq!(metadata.game_modes, ["Single-player"]);
@@ -1249,6 +1275,7 @@ mod tests {
         let metadata = parse_steam_response(123, &value).unwrap();
         assert_eq!(metadata.title.as_deref(), Some("Example"));
         assert!(metadata.description.is_none());
+        assert!(metadata.rating.is_none());
         assert!(metadata.developers.is_empty());
         assert!(metadata.official_website.is_none());
         assert!(metadata.system_requirements.is_none());
@@ -1256,6 +1283,21 @@ mod tests {
             .artwork
             .iter()
             .any(|asset| asset.kind == ArtworkKind::Cover));
+    }
+
+    #[test]
+    fn metacritic_rating_is_optional_and_rejects_out_of_range_scores() {
+        let valid = serde_json::json!({
+            "123": {"success": true, "data": {"type": "game", "metacritic": {"score": 84}}}
+        });
+        let rating = parse_steam_response(123, &valid).unwrap().rating.unwrap();
+        assert_eq!((rating.score, rating.out_of), (84, 100));
+        assert_eq!(rating.source_label, "Metacritic");
+
+        let invalid = serde_json::json!({
+            "123": {"success": true, "data": {"type": "game", "metacritic": {"score": 101}}}
+        });
+        assert!(parse_steam_response(123, &invalid).unwrap().rating.is_none());
     }
 
     #[test]
