@@ -222,6 +222,7 @@ func validateArtifact(directory string, item Artifact, ids map[string]Artifact, 
 	// identical content metadata, then pass one source record to verifyArchive.
 	archivePaths := make(map[string]FileEntry, len(writeManifest.Files))
 	outputPaths := make(map[string]struct{}, len(writeManifest.Files))
+	var expandedOutputBytes int64
 	for _, entry := range writeManifest.Files {
 		archiveName := entry.ArchivePath
 		if archiveName == "" {
@@ -235,6 +236,10 @@ func validateArtifact(directory string, item Artifact, ids map[string]Artifact, 
 		if err != nil {
 			return fmt.Errorf("artifact %s manifest output path %q: %w", item.ID, entry.Path, err)
 		}
+		if entry.Size > maxExpandedBytes-expandedOutputBytes {
+			return fmt.Errorf("artifact %s staged outputs exceed the expanded-size limit of %d bytes", item.ID, maxExpandedBytes)
+		}
+		expandedOutputBytes += entry.Size
 		outputKey := strings.ToLower(filepath.ToSlash(cleanOutput))
 		for existing := range outputPaths {
 			if pathsConflict(outputKey, existing) {
