@@ -5940,7 +5940,7 @@ mod tests {
             Env { system_dark: true, scale: 1.0 },
         );
         runtime.frame(0.0);
-        assert!(runtime.find("home-empty-feature").is_some());
+        assert!(runtime.find("home-empty-feature-layout").is_some());
         assert!(runtime.find("home-featured").is_none());
 
         let mut populated = test_state();
