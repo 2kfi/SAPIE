@@ -4504,7 +4504,7 @@ fn downloads_view(s: &SapieApp) -> El {
             .border(1.0, tokens::border())
             .child(header_row);
 
-        if artifacts.len() > 1 {
+        if !artifacts.is_empty() {
             game_card = game_card.child(el().key(format!(
                 "downloads-divider-{}",
                 stable_key(&game_id)
