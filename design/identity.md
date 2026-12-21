@@ -130,3 +130,17 @@ Heroic, the identity has failed and goes back to G1.
 | No store, download or install entry. Games are added from disk. | No such feature exists and no dead control may be shown. |
 | No fake art and no invented game metadata. | Covers and names must come from the user or the server. |
 | Status tokens keep their semantic names and the ember is retired. | One accent plus four statuses is easier to audit than a warm brand accent and a separate warning colour. |
+
+
+## SAPIE launcher refresh override (2026-12)
+
+The following direction overrides the older left-sidebar and lavender-accent guidance above for the Rune-native launcher:
+
+- Use a compact top navigation with a SAPIE menu, Home, Library, Social menu, a single Preview indicator, notifications and account menu. Do not render a persistent left sidebar.
+- Use `#0B0C10` for the app background, `#151821` for panels, `#8B5CF6` for the accent, and `#9CA3AF` for secondary and muted text. Keep borders quiet and focus rings explicit.
+- Keep Settings, Logs and social surfaces at a readable maximum width of 760px. Prefer label/value rows, hairline dividers and compact controls.
+- Library list rows are compact, left-aligned and keyboard accessible. The full row opens details; row actions remain individually operable.
+- The login surface uses an original, repository-bundled high-resolution illustration. Do not copy game art, third-party logos or the external reference photograph.
+- Game detail heroes may use a full-bleed game artwork crop with a dark lower fade. Never invent metadata such as ratings, years or screenshots when a provider has not supplied it.
+- SAPIE is not a game downloader. For a game that has no executable or is not configured, offer an honest locate/configure path rather than a fabricated installer action.
+- Keep all existing Rune-native command wiring and behavior. This is a presentation refresh, not a frontend framework migration.

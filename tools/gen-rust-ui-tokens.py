@@ -14,7 +14,7 @@ TARGET = ROOT / "launcher" / "native" / "src" / "tokens.rs"
 
 TOKENS = {
     "bg": "--bg-app",
-    "sidebar": "--bg-sidebar",
+    "about": "--bg-about",
     "panel": "--bg-panel",
     "panel_hover": "--bg-panel-hover",
     "elevated": "--bg-elevated",

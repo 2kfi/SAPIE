@@ -271,6 +271,22 @@ jobs:
           name: sapie-rune-ui-pngs
           path: launcher/native/target/ui-snapshots/*.png
           if-no-files-found: warn
+      - name: Capture the five reference screens at 1344x756
+        if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          snapshots="launcher/native/target/reference-viewport"
+          mkdir -p "$snapshots"
+          app="launcher/native/target/release/sapie-launcher"
+          for scene in home-empty library library-list library-selected game-details-stardew-valley activity friends; do
+            "$app" --snap "$snapshots/$scene.png" --scene "$scene" --size 1344x756 --scale 1
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && runner.os == 'Linux'
+        with:
+          name: sapie-rune-reference-viewport
+          path: launcher/native/target/reference-viewport/*.png
+          if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
         with:
