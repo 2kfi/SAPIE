@@ -1,6 +1,7 @@
 package packaging
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -89,27 +90,88 @@ func runInit(args []string,out io.Writer)error{
 	return nil
 }
 
-func runMetadata(args []string,out io.Writer)error{
-	if len(args)==0||args[0]!="set"{return fmt.Errorf("usage: SAPIE-package metadata set --id ID [metadata flags]")}
-	var id,work,release string
+func runMetadata(args []string, out io.Writer) error {
+	if len(args) == 0 || args[0] != "set" {
+		return fmt.Errorf("usage: SAPIE-package metadata set --id ID [metadata flags]")
+	}
+	var id, work, release, shortDescription, description, ageRating, officialWebsite, requirementsPath string
 	var steam uint
 	var nonSteam bool
-	var developers,publishers,genres stringList
-	_,err:=parseFlags("metadata set",args[1:],func(f *flag.FlagSet){
-		f.StringVar(&id,"id","","Six-digit game ID")
-		f.StringVar(&work,"work-dir",defaultWorkDir(),"Package working root")
-		f.StringVar(&release,"release-date","","ISO release date (YYYY-MM-DD)")
-		f.UintVar(&steam,"steam-appid",0,"Steam App ID")
-		f.BoolVar(&nonSteam,"non-steam",false,"Explicitly mark the game as non-Steam")
-		f.Var(&developers,"developer","Developer name (repeatable)")
-		f.Var(&publishers,"publisher","Publisher name (repeatable)")
-		f.Var(&genres,"genre","Genre (repeatable)")
+	var developers, publishers, genres, categories, platforms, gameModes, sources stringList
+	_, err := parseFlags("metadata set", args[1:], func(f *flag.FlagSet) {
+		f.StringVar(&id, "id", "", "Six-digit game ID")
+		f.StringVar(&work, "work-dir", defaultWorkDir(), "Package working root")
+		f.StringVar(&release, "release-date", "", "ISO release date (YYYY-MM-DD)")
+		f.UintVar(&steam, "steam-appid", 0, "Steam App ID")
+		f.BoolVar(&nonSteam, "non-steam", false, "Explicitly mark the game as non-Steam")
+		f.Var(&developers, "developer", "Developer name (repeatable)")
+		f.Var(&publishers, "publisher", "Publisher name (repeatable)")
+		f.Var(&genres, "genre", "Genre (repeatable)")
+		f.Var(&categories, "category", "Category (repeatable)")
+		f.Var(&platforms, "platform", "Supported platform (repeatable)")
+		f.Var(&gameModes, "game-mode", "Game mode (repeatable)")
+		f.StringVar(&shortDescription, "short-description", "", "Short game description")
+		f.StringVar(&description, "description", "", "Game description text")
+		f.StringVar(&ageRating, "age-rating", "", "Age-rating classification")
+		f.StringVar(&officialWebsite, "official-website", "", "Official game website URL")
+		f.StringVar(&requirementsPath, "system-requirements", "", "Path to a JSON object containing system requirements")
+		f.Var(&sources, "metadata-source", "Source as provider|URL|RFC3339-timestamp (repeatable)")
 	})
-	if err!=nil{return err};if err=require(id,"id");err!=nil{return err}
-	if uint64(steam)>uint64(4294967295){return fmt.Errorf("--steam-appid exceeds uint32")}
-	directory,err:=projectDir(work,id);if err!=nil{return err}
-	if err:=SetMetadata(directory,release,uint32(steam),nonSteam,developers,publishers,genres);err!=nil{return err}
-	fmt.Fprintf(out,"Updated metadata for %s\n",id)
+	if err != nil {
+		return err
+	}
+	if err := require(id, "id"); err != nil {
+		return err
+	}
+	if uint64(steam) > uint64(4294967295) {
+		return fmt.Errorf("--steam-appid exceeds uint32")
+	}
+	details := MetadataDetails{
+		ReleaseDate: release,
+		SteamAppID: uint32(steam),
+		NonSteam: nonSteam,
+		Developers: developers,
+		Publishers: publishers,
+		Genres: genres,
+		Categories: categories,
+		Platforms: platforms,
+		GameModes: gameModes,
+		ShortDescription: shortDescription,
+		Description: description,
+		AgeRating: ageRating,
+		OfficialWebsite: officialWebsite,
+	}
+	if requirementsPath != "" {
+		data, err := os.ReadFile(requirementsPath)
+		if err != nil {
+			return fmt.Errorf("read system requirements: %w", err)
+		}
+		if err := json.Unmarshal(data, &details.SystemRequirements); err != nil {
+			return fmt.Errorf("decode system requirements JSON: %w", err)
+		}
+		if details.SystemRequirements == nil {
+			return fmt.Errorf("system requirements JSON must contain an object")
+		}
+	}
+	for _, raw := range sources {
+		parts := strings.SplitN(raw, "|", 3)
+		if len(parts) != 3 {
+			return fmt.Errorf("invalid --metadata-source %q: expected provider|URL|RFC3339-timestamp", raw)
+		}
+		details.MetadataSources = append(details.MetadataSources, MetadataSource{
+			Provider: parts[0],
+			URL: parts[1],
+			RetrievedAt: parts[2],
+		})
+	}
+	directory, err := projectDir(work, id)
+	if err != nil {
+		return err
+	}
+	if err := SetMetadataDetails(directory, details); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Updated metadata for %s\n", id)
 	return nil
 }
 
