@@ -136,6 +136,20 @@ pub fn install_remote_artifact(game_id: &str, artifact_id: &str) -> Result<Value
     serde_json::to_value(result).map_err(|error| error.to_string())
 }
 
+/// Uninstall managed remote files, restore retained pre-install versions, and unregister the game.
+pub fn uninstall_remote_game(game_id: &str) -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let result = remote_library::uninstall_game(game_id, &data_dir)
+        .map_err(|error| error.to_string())?;
+
+    current.games.retain(|_, record| record.remote_game_id.as_deref() != Some(game_id));
+    state::save(&platform, &current).map_err(|error| error.to_string())?;
+
+    serde_json::to_value(result).map_err(|error| error.to_string())
+}
+
 pub fn remote_install_progress(game_id: &str) -> Result<Value, String> {
     let platform = SystemPlatform;
     let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
