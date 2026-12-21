@@ -886,6 +886,40 @@ fn artifact_progress_preserves_live_download_state_and_byte_counts() {
 }
 
 #[test]
+fn all_artifact_progress_groups_persisted_packages_by_game() {
+    let temp = std::env::temp_dir().join(format!("sapie-progress-overview-{}", unique_stamp()));
+    let mut state = PersistedRemoteState {
+        schema_version: SCHEMA_VERSION,
+        games: BTreeMap::new(),
+    };
+
+    let first = artifact_state_mut(&mut state, "123456", "base-001");
+    first.download = DownloadState::Verified;
+    first.install = InstallState::Installed;
+    first.downloaded_bytes = 32 * 1024 * 1024;
+    first.total_size_bytes = 32 * 1024 * 1024;
+
+    let second = artifact_state_mut(&mut state, "654321", "base-001");
+    second.download = DownloadState::Downloading;
+    second.downloaded_bytes = 8 * 1024 * 1024;
+    second.total_size_bytes = 64 * 1024 * 1024;
+
+    save_state(&temp, &state).unwrap();
+
+    let overview = all_artifact_progress(&temp).unwrap();
+    assert_eq!(overview.len(), 2);
+    assert_eq!(overview[0].game_id, "123456");
+    assert_eq!(overview[0].artifacts.len(), 1);
+    assert_eq!(overview[0].artifacts[0].download_state, DownloadState::Verified);
+    assert_eq!(overview[0].artifacts[0].install_state, InstallState::Installed);
+    assert_eq!(overview[1].game_id, "654321");
+    assert_eq!(overview[1].artifacts[0].download_state, DownloadState::Downloading);
+    assert_eq!(overview[1].artifacts[0].downloaded_bytes, 8 * 1024 * 1024);
+
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
 fn download_worker_reports_downloading_downloaded_and_verifying_states() {
     use std::net::TcpListener;
 

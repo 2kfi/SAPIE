@@ -343,6 +343,13 @@ pub struct ArtifactProgress {
     pub total_size_bytes: u64,
 }
 
+/// Persisted artifact progress grouped by remote game.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GameArtifactProgress {
+    pub game_id: String,
+    pub artifacts: Vec<ArtifactProgress>,
+}
+
 enum DownloadEvent {
     Progress {
         artifact_id: String,
@@ -1207,6 +1214,37 @@ pub fn artifact_progress(data_dir: &Path, game_id: &str) -> Result<Vec<ArtifactP
             install_state: record.install,
             downloaded_bytes: record.downloaded_bytes,
             total_size_bytes: record.total_size_bytes,
+        })
+        .collect())
+}
+
+/// Return persisted download and install activity for every game.
+pub fn all_artifact_progress(data_dir: &Path) -> Result<Vec<GameArtifactProgress>> {
+    let path = state_path(data_dir);
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let state: PersistedRemoteState = read_json(&path, MAX_METADATA_BYTES)?;
+    if state.schema_version != SCHEMA_VERSION {
+        return Err(invalid("Unsupported remote installation state version."));
+    }
+    Ok(state
+        .games
+        .iter()
+        .filter(|(_, game)| !game.artifacts.is_empty())
+        .map(|(game_id, game)| GameArtifactProgress {
+            game_id: game_id.clone(),
+            artifacts: game
+                .artifacts
+                .iter()
+                .map(|(artifact_id, record)| ArtifactProgress {
+                    artifact_id: artifact_id.clone(),
+                    download_state: record.download,
+                    install_state: record.install,
+                    downloaded_bytes: record.downloaded_bytes,
+                    total_size_bytes: record.total_size_bytes,
+                })
+                .collect(),
         })
         .collect())
 }
