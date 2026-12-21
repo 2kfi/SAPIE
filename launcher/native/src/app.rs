@@ -5613,12 +5613,13 @@ mod tests {
 
     #[test]
     fn library_grid_breakpoints_and_tile_widths_match_desktop_layouts() {
-        assert_eq!(library_columns(643.0), 3);
-        assert_eq!(library_columns(1023.0), 5);
-        assert_eq!(library_columns(1223.0), 6);
-        assert_eq!(library_tile_width(643.0), 205.0);
-        assert!((library_tile_width(1023.0) - 193.4).abs() < 0.1);
-        assert!((library_tile_width(1223.0) - 192.16).abs() < 0.1);
+        assert_eq!(library_columns(643.0), 2);
+        assert_eq!(library_columns(918.0), 3);
+        assert_eq!(library_columns(1023.0), 3);
+        assert_eq!(library_columns(1223.0), 4);
+        assert_eq!(library_tile_width(643.0), 260.0);
+        assert_eq!(library_tile_width(918.0), 260.0);
+        assert_eq!(library_tile_width(1023.0), 260.0);
     }
 
     #[test]
@@ -5792,7 +5793,9 @@ mod tests {
             runtime.frame(0.0);
             assert!(runtime.find("library-inspector").is_some());
             assert!(runtime.find("library-inspector-play").is_none());
-            assert!(runtime.find("library-inspector-details").is_some());
+            assert!(runtime.find("library-inspector-folder").is_some());
+            assert!(runtime.find("library-game-menu-").is_some());
+            assert!(runtime.find("library-inspector-details").is_none());
         }
     }
 
@@ -5972,6 +5975,56 @@ mod tests {
         assert!(monogram_svg(None).is_none());
         assert_eq!(monogram_svg(Some(1930)), monogram_svg(Some(1930)));
         assert_ne!(monogram_svg(Some(1930)), monogram_svg(Some(440)));
+    }
+
+    #[test]
+    fn activity_summary_distinguishes_missing_data_from_real_zero_counts() {
+        assert_eq!(activity_summary(&Value::Null), (None, None, None));
+        assert_eq!(
+            activity_summary(&json!({"stats": [], "achievements": []})),
+            (Some(0), Some(0), Some(0))
+        );
+        assert_eq!(
+            activity_summary(&json!({
+                "stats": [{"name": "playtime", "value": 12}],
+                "achievements": [
+                    {"id": "first", "achieved": true},
+                    {"id": "second", "achieved": false}
+                ]
+            })),
+            (Some(1), Some(2), Some(1))
+        );
+    }
+
+    #[test]
+    fn friends_and_activity_render_the_shared_social_navigation() {
+        let mut friends = test_state();
+        scene_friends(&mut friends);
+        let mut runtime = Runtime::new(
+            friends,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        for key in ["social-navigation", "social-tabs", "social-tab-friends", "friends-group-online"] {
+            assert!(runtime.find(key).is_some(), "friends screen missing {key}");
+        }
+
+        let mut activity = test_state();
+        scene_activity(&mut activity);
+        let mut runtime = Runtime::new(
+            activity,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        for key in ["activity-page", "social-navigation", "social-tab-activity", "activity-kpis", "activity-empty-states"] {
+            assert!(runtime.find(key).is_some(), "activity screen missing {key}");
+        }
+        assert!(runtime.find("activity-stats-empty").is_some());
+        assert!(runtime.find("activity-achievements-empty").is_some());
     }
 
     #[test]
