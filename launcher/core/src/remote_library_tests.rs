@@ -527,6 +527,8 @@ fn committed_install_recovery_keeps_files_and_finishes_state() {
         schema_version: 1,
         games: BTreeMap::new(),
     };
+    state.games.entry("123456".into()).or_default().install_root =
+        Some(install_root.to_string_lossy().into_owned());
     artifact_state_mut(&mut state, "123456", "base").install = InstallState::Installing;
     recover_install_journals(&data_dir, &mut state).unwrap();
     assert_eq!(fs::read(&target).unwrap(), b"verified");
