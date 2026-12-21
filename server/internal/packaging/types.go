@@ -36,6 +36,24 @@ type MetadataSource struct {
 	RetrievedAt string `json:"retrieved_at"`
 }
 
+type MetadataDetails struct {
+	ReleaseDate string
+	SteamAppID uint32
+	NonSteam bool
+	Developers []string
+	Publishers []string
+	Genres []string
+	Categories []string
+	Platforms []string
+	GameModes []string
+	ShortDescription string
+	Description string
+	AgeRating string
+	OfficialWebsite string
+	SystemRequirements map[string]any
+	MetadataSources []MetadataSource
+}
+
 type Asset struct {
 	Path     string `json:"path"`
 	MIMEType string `json:"mime_type"`
