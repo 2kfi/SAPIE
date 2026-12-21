@@ -278,7 +278,7 @@ func TestMultiStepArtifactCanMapOneArchiveMemberToMultipleDestinations(t *testin
 		sourceRoot,
 		packageRoot,
 		"patch-001",
-		"artifacts/patch.tar.gz",
+		"patch.tar.gz",
 		"patch",
 		false,
 		[]string{"payload/root/shared.bin"},
