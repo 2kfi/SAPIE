@@ -6108,6 +6108,29 @@ fn card(key: impl Into<String>, title: impl Into<String>, children: Vec<El>) -> 
         .children(children)
 }
 
+fn metric(label: &str, value: &str) -> El {
+    col()
+        .key(format!("downloads-metric-{}", stable_key(label)))
+        .grow(1.0)
+        .min_w(0.0)
+        .padding(12.0)
+        .gap(5.0)
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(
+            text(label.to_owned())
+                .font(meta_text_style())
+                .color(tokens::secondary())
+                .wrap(),
+        )
+        .child(
+            text(value.to_owned())
+                .font(section_heading_style())
+                .color(tokens::text_color()),
+        )
+}
+
 fn section_title(title: impl Into<String>) -> El {
     text(title.into())
         .font(overline_text_style())
