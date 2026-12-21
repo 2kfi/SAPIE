@@ -4495,7 +4495,7 @@ fn downloads_view(s: &SapieApp) -> El {
         }
 
         let mut game_card = col()
-            .key(format!("downloads-game-{}", stable_key(&game_id)))
+            .key(format!("downloads-game-{game_id}"))
             .w_full()
             .padding(18.0)
             .gap(14.0)
@@ -4611,11 +4611,7 @@ fn downloads_view(s: &SapieApp) -> El {
 
                 package_rows = package_rows.child(
                     row()
-                        .key(format!(
-                            "downloads-artifact-{}-{}",
-                            stable_key(&game_id),
-                            stable_key(artifact_id)
-                        ))
+                        .key(format!("downloads-artifact-{game_id}-{artifact_id}"))
                         .w_full()
                         .gap(14.0)
                         .padding(10.0)
