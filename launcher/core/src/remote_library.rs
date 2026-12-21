@@ -3248,12 +3248,7 @@ fn recover_install_journals(data_dir: &Path, state: &mut PersistedRemoteState) -
             return Err(invalid("Installation journal staging root is outside its transaction staging area."));
         }
         let backup_root = staging_root.join("backup");
-        if !require_regular_directory_if_present(&backup_root, "installation rollback directory")? {
-            // An empty backup directory is created before the first existing file is backed up.
-            if journal.files.iter().any(|file| file.had_existing) {
-                // It may still be absent if the transaction was journaled before touching files.
-            }
-        }
+        let _ = require_regular_directory_if_present(&backup_root, "installation rollback directory")?;
 
         let receipt_relative = format!("receipts/{}/{}.json", journal.game_id, journal.artifact_id);
         ensure_no_symlink_ancestors(&remote, &receipt_relative)?;
