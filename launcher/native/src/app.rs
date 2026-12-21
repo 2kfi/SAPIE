@@ -4401,18 +4401,6 @@ fn field_label(label: &'static str) -> El {
     text(label).font(type_::LABEL).color(tokens::secondary())
 }
 
-fn disabled_control(key: &'static str, label: &'static str) -> El {
-    row()
-        .key(key)
-        .h(34.0)
-        .px(12.0)
-        .center_y()
-        .radius(6.0)
-        .fill(tokens::panel_hover())
-        .border(1.0, tokens::border())
-        .child(text(label).font(type_::LABEL).color(tokens::muted()))
-}
-
 fn action_button(
     key: impl Into<String>,
     label: impl Into<String>,
@@ -4669,19 +4657,6 @@ fn key_value(key: &str, value: &str, mono: bool) -> El {
                 ),
         )
         .child(el().w_full().h(1.0).fill(Color::WHITE.alpha(0.055)))
-}
-
-fn metric(label: &str, value: &str) -> El {
-    col()
-        .w_full()
-        .grow(1.0)
-        .padding(12.0)
-        .gap(3.0)
-        .radius(6.0)
-        .fill(tokens::panel())
-        .border(1.0, tokens::border())
-        .child(text(value.to_owned()).font(type_::TITLE).color(tokens::text_color()))
-        .child(body_muted(label.to_owned()))
 }
 
 fn remote_empty(s: &SapieApp, loading: &str, empty: &str) -> El {
