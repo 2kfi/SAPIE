@@ -1683,7 +1683,7 @@ fn home_empty_feature(
 
 fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
     let compact = content_width < 720.0;
-    let glow_width = content_width.min(1120.0).max(320.0);
+    let glow_width = content_width.clamp(320.0, 1120.0);
     let mut main = col()
         .key("home-empty-main")
         .w_full()
