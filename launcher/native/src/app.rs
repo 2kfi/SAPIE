@@ -50,6 +50,7 @@ enum Page {
     Home,
     Library,
     RemoteStore,
+    Downloads,
     Game,
     AddGame,
     Friends,
@@ -69,6 +70,7 @@ impl Page {
             Self::Home => "home",
             Self::Library => "library",
             Self::RemoteStore => "remote-store",
+            Self::Downloads => "downloads",
             Self::Game => "game",
             Self::AddGame => "add-game",
             Self::Friends => "friends",
@@ -107,6 +109,7 @@ enum WorkResult {
     },
     Detection(Value),
     RemoteCatalog(Value),
+    RemoteDownloadOverview(Value),
     RemoteMetadata { game_id: String, value: Value },
     RemoteInstall { value: Value },
     RemoteProgress { value: Value },
@@ -178,6 +181,7 @@ pub struct SapieApp {
     remote_install_root: Option<String>,
     remote_install_game_id: Option<String>,
     remote_progress: Option<Value>,
+    remote_download_overview: Option<Value>,
     preview_social: Value,
 }
 
@@ -286,6 +290,7 @@ impl SapieApp {
             remote_install_root: None,
             remote_install_game_id: None,
             remote_progress: None,
+            remote_download_overview: None,
             preview_social: preview::social_state(),
         }
     }
@@ -329,6 +334,9 @@ impl SapieApp {
         if page == Page::RemoteStore {
             self.load_remote_catalog();
         }
+        if page == Page::Downloads {
+            self.load_download_overview();
+        }
         if page == Page::Logs {
             self.log_cache = if self.preview_mode {
                 String::new()
@@ -356,6 +364,49 @@ impl SapieApp {
         self.begin_work("Fetching the remote game catalog", move || {
             let value = service::fetch_remote_catalog()?;
             Ok(WorkResult::RemoteCatalog(value))
+        });
+    }
+
+    fn load_download_overview(&mut self) {
+        if self.preview_mode {
+            self.remote_download_overview = Some(json!([
+                {
+                    "game_id": "123456",
+                    "artifacts": [
+                        {
+                            "artifact_id": "base-001",
+                            "download_state": "downloading",
+                            "install_state": "blocked",
+                            "downloaded_bytes": 503316480,
+                            "total_size_bytes": 1073741824
+                        },
+                        {
+                            "artifact_id": "patch-001",
+                            "download_state": "queued",
+                            "install_state": "blocked",
+                            "downloaded_bytes": 0,
+                            "total_size_bytes": 134217728
+                        }
+                    ]
+                },
+                {
+                    "game_id": "654321",
+                    "artifacts": [
+                        {
+                            "artifact_id": "base-001",
+                            "download_state": "verified",
+                            "install_state": "blocked",
+                            "downloaded_bytes": 268435456,
+                            "total_size_bytes": 268435456
+                        }
+                    ]
+                }
+            ]));
+            return;
+        }
+        self.begin_work("Loading download activity", move || {
+            let value = service::remote_download_overview()?;
+            Ok(WorkResult::RemoteDownloadOverview(value))
         });
     }
 
@@ -389,6 +440,7 @@ impl SapieApp {
             return;
         }
         self.remote_install_game_id = Some(game_id.clone());
+        self.page = Page::Downloads;
         self.begin_work("Downloading required game packages", move || {
             let value = service::download_remote_game(&game_id)?;
             Ok(WorkResult::RemoteProgress { value })
@@ -401,6 +453,7 @@ impl SapieApp {
             return;
         }
         self.remote_install_game_id = Some(game_id.clone());
+        self.page = Page::Downloads;
         self.begin_work("Downloading optional game package", move || {
             let value = service::download_remote_artifact(&game_id, &artifact_id)?;
             Ok(WorkResult::RemoteProgress { value })
@@ -884,11 +937,19 @@ fn setup(s: &mut SapieApp, waker: Waker) {
 fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
     let mut metadata_changed = false;
     let mut progress_changed = false;
-    if s.busy && s.page == Page::RemoteStore && !s.preview_mode {
+    if s.busy && matches!(s.page, Page::RemoteStore | Page::Downloads) && !s.preview_mode {
         if let Some(game_id) = s.remote_install_game_id.as_deref() {
             if let Ok(progress) = service::remote_install_progress(game_id) {
                 if s.remote_progress.as_ref() != Some(&progress) {
                     s.remote_progress = Some(progress);
+                    progress_changed = true;
+                }
+            }
+        }
+        if s.page == Page::Downloads {
+            if let Ok(overview) = service::remote_download_overview() {
+                if s.remote_download_overview.as_ref() != Some(&overview) {
+                    s.remote_download_overview = Some(overview);
                     progress_changed = true;
                 }
             }
@@ -964,6 +1025,10 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.offline = false;
             s.notice = Some("Remote game catalog refreshed.".to_owned());
         }
+        Ok(WorkResult::RemoteDownloadOverview(value)) => {
+            s.remote_download_overview = Some(value);
+            s.offline = false;
+        }
         Ok(WorkResult::RemoteMetadata { game_id, value }) => {
             s.remote_install_game_id = Some(game_id.clone());
             s.remote_install_root = value["is_installed"].as_bool().unwrap_or(false)
@@ -975,6 +1040,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
         }
         Ok(WorkResult::RemoteProgress { value }) => {
             s.remote_progress = Some(value);
+            s.remote_download_overview = service::remote_download_overview().ok();
             s.remote_install_status = Some("Package downloads completed and passed SHA-256 verification.".to_owned());
             s.notice = s.remote_install_status.clone();
             s.offline = false;
@@ -1071,6 +1137,7 @@ pub fn spec() -> AppSpec<SapieApp> {
             ("library-empty", scene_library_empty),
             ("library", scene_library),
             ("remote-store", scene_remote_store),
+            ("downloads", scene_downloads),
             ("library-selected", scene_library_selected),
             ("library-list", scene_library_list),
             ("game-details", scene_game_details),
@@ -1171,6 +1238,7 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
         })
     };
     s.log_cache = String::new();
+    s.remote_download_overview = None;
 }
 
 fn preview_social_page(page: Page, social: &Value) -> Option<Value> {
@@ -1224,6 +1292,51 @@ fn scene_library(s: &mut SapieApp) {
 fn scene_remote_store(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::RemoteStore, true);
     s.load_remote_catalog();
+}
+
+fn scene_downloads(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::Downloads, true);
+    s.remote_catalog = Some(json!({
+        "schema_version": 1,
+        "library_revision": 1,
+        "games": [
+            {"id":"123456","name":"Example Steam Game","metadata":"123456/metadata.json","poster":null},
+            {"id":"654321","name":"Example Standalone Game","metadata":"654321/metadata.json","poster":null}
+        ]
+    }));
+    s.remote_download_overview = Some(json!([
+        {
+            "game_id": "123456",
+            "artifacts": [
+                {
+                    "artifact_id": "base-001",
+                    "download_state": "downloading",
+                    "install_state": "blocked",
+                    "downloaded_bytes": 503316480,
+                    "total_size_bytes": 1073741824
+                },
+                {
+                    "artifact_id": "patch-001",
+                    "download_state": "queued",
+                    "install_state": "blocked",
+                    "downloaded_bytes": 0,
+                    "total_size_bytes": 134217728
+                }
+            ]
+        },
+        {
+            "game_id": "654321",
+            "artifacts": [
+                {
+                    "artifact_id": "base-001",
+                    "download_state": "verified",
+                    "install_state": "blocked",
+                    "downloaded_bytes": 268435456,
+                    "total_size_bytes": 268435456
+                }
+            ]
+        }
+    ]));
 }
 
 fn scene_library_selected(s: &mut SapieApp) {
@@ -1558,6 +1671,7 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
         Some("sapie") => {
             items.push(nav_menu_row("sapie-menu-row", vec![
                 menu_page_item("nav-remote-store", "Remote Store", Page::RemoteStore),
+                menu_page_item("nav-downloads", "Downloads", Page::Downloads),
                 menu_page_item("nav-settings", "Settings", Page::Settings),
                 menu_page_item("nav-logs", "Logs", Page::Logs),
                 action_button("nav-check-updates", "Check for updates", false, |s, _| {
@@ -1756,6 +1870,7 @@ fn page_view(s: &SapieApp, content_width: f32) -> El {
         Page::Home => home_view(s, content_width),
         Page::Library => library_view(s, content_width),
         Page::RemoteStore => remote_store_view(s),
+        Page::Downloads => downloads_view(s),
         Page::Game => game_view(s, content_width),
         Page::AddGame => add_game_view(s),
         Page::Friends => friends_view(s),
@@ -1891,24 +2006,24 @@ fn home_empty_primary_button() -> El {
             s.add_appid.clear();
             s.navigate(Page::AddGame);
         })
-        .child(text("Add your first game").font(button_text_style()).color(Color::WHITE))
+        .child(text("Add a game from this PC").font(button_text_style()).color(Color::WHITE))
 }
 
-fn home_empty_library_link() -> El {
+fn home_empty_server_link() -> El {
     row()
-        .key("home-empty-library")
+        .key("home-empty-server")
         .role("button")
-        .label("Open library")
+        .label("Browse games published by your SAPIE server")
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
         .h(46.0)
-        .px(4.0)
+        .px(8.0)
         .center()
         .hover_fill(Color::WHITE.alpha(0.035))
-        .on_press(|s: &mut SapieApp, _tx: &mut Tx| s.navigate(Page::Library))
+        .on_press(|s: &mut SapieApp, _tx: &mut Tx| s.navigate(Page::RemoteStore))
         .child(
-            text("Open library  ›")
+            text("Browse server library  ›")
                 .font(TextStyle::new(14.5, 500.0))
                 .color(Color::srgb_u8(156, 149, 173)),
         )
@@ -1984,7 +2099,7 @@ fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
                 .pb(12.0)
                 .center()
                 .child(
-                    text("Make yourself at home")
+                    text("Your library starts here")
                         .key("home-empty-title")
                         .font(TextStyle::new(if compact { 32.0 } else { 40.0 }, 600.0))
                         .color(Color::srgb_u8(245, 243, 250)),
@@ -1996,7 +2111,7 @@ fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
                 .pb(32.0)
                 .center()
                 .child(
-                    text("Add games you already own to launch them and play with your server.")
+                    text("Add a game already on this PC, or browse games published by your SAPIE server.")
                         .key("home-empty-subtitle")
                         .font(TextStyle::new(16.0, 400.0))
                         .color(Color::srgb_u8(156, 149, 173))
@@ -2009,7 +2124,7 @@ fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
                 .center()
                 .gap(if compact { 14.0 } else { 24.0 })
                 .child(home_empty_primary_button())
-                .child(home_empty_library_link()),
+                .child(home_empty_server_link()),
         );
 
     main = main.child(hero);
@@ -2119,7 +2234,7 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
                         )
                         .child(
                             text(if games.is_empty() {
-                                "Make yourself at home"
+                                "Your library starts here"
                             } else {
                                 "Ready when you are"
                             })
@@ -2299,30 +2414,50 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
             content_width,
         ));
     } else {
+        let greeting = s
+            .state
+            .persona_name
+            .as_deref()
+            .filter(|name| !name.trim().is_empty())
+            .map(|name| format!("Welcome back, {name}"))
+            .unwrap_or_else(|| "Welcome to SAPIE".to_owned());
         page = page.child(
-            row()
+            col()
                 .key("home-empty-feature")
                 .w_full()
-                .min_h(250.0)
-                .padding(22.0)
-                .gap(20.0)
+                .gap(14.0)
+                .padding(18.0)
                 .radius(8.0)
                 .fill(tokens::panel())
                 .border(1.0, tokens::border())
-                .center_y()
                 .child(
-                    col()
-                        .w(74.0)
-                        .h(74.0)
-                        .center()
-                        .radius(12.0)
-                        .fill(tokens::accent_soft())
-                        .child(brand_mark(s, 48.0)),
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .gap(4.0)
+                                .child(
+                                    text("YOUR GAMES, IN ONE PLACE")
+                                        .font(meta_text_style())
+                                        .color(tokens::accent()),
+                                )
+                                .child(
+                                    text(greeting)
+                                        .font(section_heading_style())
+                                        .color(tokens::text_color()),
+                                )
+                                .child(body_muted(
+                                    "Your library is empty. Add a game from this PC or download one from your SAPIE server.",
+                                )),
+                        )
+                        .child(brand_mark(s, 42.0)),
                 )
                 .child(
-                    col()
-                        .grow(1.0)
-                        .gap(8.0)
+                    row()
+                        .w_full()
+                        .gap(10.0)
                         .child(
                             text("YOUR LIBRARY, YOUR RULES")
                                 .font(meta_text_style())
@@ -2365,7 +2500,7 @@ fn home_view(s: &SapieApp, content_width: f32) -> El {
                 .gap(5.0)
                 .child(section_title("BUILT AROUND YOUR GAMES"))
                 .child(body_muted(
-                    "SAPIE keeps your game setup, friends and multiplayer tools together. No storefront or extra launcher account is required.",
+                    "Your library stays focused on games you own, with setup and multiplayer tools kept in one place.",
                 )),
         );
     }
@@ -3705,25 +3840,61 @@ fn remote_store_view(s: &SapieApp) -> El {
         .child(
             col()
                 .grow(1.0)
-                .gap(2.0)
-                .child(text("Discover and install games").font(TextStyle::new(24.0, 700.0)).color(tokens::text_color()))
-                .child(body_muted("Packages are downloaded from your SAPIE server, verified, then installed into SAPIE's managed remote-games directory.")),
+                .gap(3.0)
+                .child(
+                    text("YOUR SAPIE SERVER")
+                        .font(meta_text_style())
+                        .color(tokens::accent()),
+                )
+                .child(
+                    text("Browse the server library")
+                        .font(section_heading_style())
+                        .color(tokens::text_color()),
+                )
+                .child(body_muted(
+                    "Games published by your server are available here. Review a package before downloading it to this PC.",
+                )),
         )
-        .child(action_button("remote-store-refresh", "Refresh catalog", false, |s, _| s.load_remote_catalog()));
+        .child(
+            row()
+                .gap(8.0)
+                .child(action_button(
+                    "remote-store-downloads",
+                    "Downloads",
+                    false,
+                    |s, _| s.navigate(Page::Downloads),
+                ))
+                .child(action_button(
+                    "remote-store-refresh",
+                    "Refresh",
+                    false,
+                    |s, _| s.load_remote_catalog(),
+                )),
+        );
     content = content.child(header);
 
     if let Some(catalog) = &s.remote_catalog {
         let games = catalog["games"].as_array().cloned().unwrap_or_default();
-        content = content.child(body_muted(format!(
-            "{} published games · library revision {}",
-            games.len(),
-            catalog["library_revision"].as_u64().unwrap_or_default()
-        )));
+        content = content.child(
+            row()
+                .w_full()
+                .center_y()
+                .child(section_title("PUBLISHED GAMES"))
+                .child(spacer())
+                .child(body_muted(format!(
+                    "{} available · revision {}",
+                    games.len(),
+                    catalog["library_revision"].as_u64().unwrap_or_default()
+                ))),
+        );
         if games.is_empty() {
             content = content.child(card(
                 "remote-store-empty",
                 "No published games",
-                vec![body_text("This SAPIE server has not published any games yet.")],
+                vec![
+                    body_text("This SAPIE server has not published any games yet."),
+                    body_muted("Published games will appear here after the server administrator updates the library."),
+                ],
             ));
         } else {
             let mut cards = Vec::new();
@@ -3731,42 +3902,74 @@ fn remote_store_view(s: &SapieApp) -> El {
                 let id = game["id"].as_str().unwrap_or_default().to_owned();
                 let name = game["name"].as_str().unwrap_or("Unknown game").to_owned();
                 let selected = s.remote_selected_game.as_deref() == Some(id.as_str());
+                let already_registered = s
+                    .state
+                    .games
+                    .values()
+                    .any(|record| record.remote_game_id.as_deref() == Some(id.as_str()));
+                let initial = name.chars().next().unwrap_or('G').to_string();
                 let selected_id = id.clone();
                 cards.push(
                     row()
                         .key(format!("remote-game-{}", stable_key(&id)))
                         .w_full()
                         .center_y()
-                        .gap(10.0)
-                        .padding(10.0)
-                        .radius(6.0)
+                        .gap(12.0)
+                        .padding(12.0)
+                        .radius(8.0)
                         .fill(if selected { tokens::panel_hover() } else { tokens::panel() })
                         .border(1.0, if selected { tokens::accent() } else { tokens::border() })
                         .child(
+                            el()
+                                .size(54.0, 72.0)
+                                .center()
+                                .radius(5.0)
+                                .fill(tokens::accent_soft())
+                                .child(text(initial).font(section_heading_style()).color(tokens::accent())),
+                        )
+                        .child(
                             col()
                                 .grow(1.0)
-                                .gap(2.0)
+                                .gap(3.0)
                                 .child(text(name.clone()).font(body_text_style()).color(tokens::text_color()))
-                                .child(body_muted(format!("SAPIE game ID: {id}"))),
+                                .child(
+                                    text(format!("SAPIE GAME ID  {id}"))
+                                        .font(meta_text_style())
+                                        .color(tokens::secondary()),
+                                )
+                                .child(body_muted(if already_registered {
+                                    "Already in your library"
+                                } else {
+                                    "Published by your server"
+                                })),
                         )
                         .child(action_button(
                             format!("remote-game-open-{}", stable_key(&id)),
-                            if selected { "Selected" } else { "Details" },
+                            if selected { "Selected" } else { "View details" },
                             selected,
                             move |s, _| s.open_remote_game(selected_id.clone()),
                         )),
                 );
             }
-            content = content.child(col().w_full().gap(6.0).children(cards));
+            content = content.child(col().w_full().gap(8.0).children(cards));
         }
+    } else if s.busy {
+        content = content.child(card(
+            "remote-store-loading",
+            "Loading server library",
+            vec![
+                body_text("Fetching the published game catalogue."),
+                body_muted("The list will appear when the server responds."),
+            ],
+        ));
     } else {
         content = content.child(card(
             "remote-store-unloaded",
-            "Remote catalog",
+            "Connect to your server library",
             vec![
-                body_text("Fetch the catalog published by your configured SAPIE server."),
-                body_muted("The catalog is small. Full metadata and artwork are fetched only when you open a game."),
-                action_button("remote-store-load", "Load remote catalog", true, |s, _| s.load_remote_catalog()),
+                body_text("Load the catalogue published by your configured SAPIE server."),
+                body_muted("Game metadata and artwork are fetched only when you open a listing."),
+                action_button("remote-store-load", "Load catalogue", true, |s, _| s.load_remote_catalog()),
             ],
         ));
     }
@@ -3943,6 +4146,260 @@ fn remote_store_view(s: &SapieApp) -> El {
     content
 }
 
+fn downloads_view(s: &SapieApp) -> El {
+    let mut content = col().key("downloads-page").w_full().gap(12.0);
+    let header = row()
+        .w_full()
+        .center_y()
+        .gap(10.0)
+        .child(
+            col()
+                .grow(1.0)
+                .gap(3.0)
+                .child(
+                    text("LOCAL ACTIVITY")
+                        .font(meta_text_style())
+                        .color(tokens::accent()),
+                )
+                .child(
+                    text("Downloads")
+                        .font(section_heading_style())
+                        .color(tokens::text_color()),
+                )
+                .child(body_muted(
+                    "Track package downloads from your SAPIE server. Verified archives remain available for installation.",
+                )),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .child(action_button(
+                    "downloads-server-library",
+                    "Browse server library",
+                    true,
+                    |s, _| s.navigate(Page::RemoteStore),
+                ))
+                .child(action_button(
+                    "downloads-refresh",
+                    "Refresh",
+                    false,
+                    |s, _| s.load_download_overview(),
+                )),
+        );
+    content = content.child(header);
+
+    if let Some(error) = &s.error {
+        content = content.child(banner(
+            "downloads-error",
+            "Could not refresh download activity",
+            error,
+            tokens::danger(),
+        ));
+    }
+
+    let Some(downloads) = s
+        .remote_download_overview
+        .as_ref()
+        .and_then(Value::as_array)
+        .cloned()
+    else {
+        content = content.child(card(
+            "downloads-loading",
+            if s.busy { "Reading download activity" } else { "Download activity not loaded" },
+            vec![
+                body_text(if s.busy {
+                    "Loading the saved package states."
+                } else {
+                    "Refresh to read the download states saved on this PC."
+                }),
+            ],
+        ));
+        return content;
+    };
+
+    let mut total = 0usize;
+    let mut active = 0usize;
+    let mut verified = 0usize;
+    let mut failed = 0usize;
+    for game in &downloads {
+        if let Some(artifacts) = game["artifacts"].as_array() {
+            for artifact in artifacts {
+                total += 1;
+                match artifact["download_state"].as_str().unwrap_or("pending") {
+                    "queued" | "downloading" | "downloaded" | "verifying" => active += 1,
+                    "verified" => verified += 1,
+                    "failed" => failed += 1,
+                    _ => {}
+                }
+            }
+        }
+    }
+    content = content.child(
+        row()
+            .w_full()
+            .gap(10.0)
+            .child(metric("Packages in history", &total.to_string()))
+            .child(metric("Verified", &verified.to_string()))
+            .child(metric("Active or queued", &active.to_string()))
+            .child(metric("Failed", &failed.to_string())),
+    );
+
+    if downloads.is_empty() {
+        content = content.child(card(
+            "downloads-empty",
+            "No downloads yet",
+            vec![
+                body_text("Packages you download from your server will appear here."),
+                body_muted("Download progress and SHA-256 verification results are saved locally."),
+                action_button(
+                    "downloads-empty-browse",
+                    "Browse server library",
+                    true,
+                    |s, _| s.navigate(Page::RemoteStore),
+                ),
+            ],
+        ));
+        return content;
+    }
+
+    for game in downloads {
+        let game_id = game["game_id"].as_str().unwrap_or_default().to_owned();
+        let artifacts = game["artifacts"].as_array().cloned().unwrap_or_default();
+        let name = s
+            .remote_catalog
+            .as_ref()
+            .and_then(|catalog| catalog["games"].as_array())
+            .and_then(|games| {
+                games.iter().find(|entry| entry["id"].as_str() == Some(game_id.as_str()))
+            })
+            .and_then(|entry| entry["name"].as_str())
+            .map(str::to_owned)
+            .or_else(|| {
+                s.remote_metadata
+                    .as_ref()
+                    .filter(|metadata| metadata["game_id"].as_str() == Some(game_id.as_str()))
+                    .and_then(|metadata| metadata["game"]["friendly_name"].as_str())
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| format!("Game {game_id}"));
+
+        let completed = artifacts
+            .iter()
+            .filter(|artifact| artifact["download_state"].as_str() == Some("verified"))
+            .count();
+        let failed_for_game = artifacts
+            .iter()
+            .any(|artifact| artifact["download_state"].as_str() == Some("failed"));
+        let active_for_game = artifacts.iter().any(|artifact| {
+            matches!(
+                artifact["download_state"].as_str(),
+                Some("queued" | "downloading" | "downloaded" | "verifying")
+            )
+        });
+        let summary = if failed_for_game {
+            "One or more packages need attention".to_owned()
+        } else if active_for_game {
+            "Download in progress".to_owned()
+        } else if !artifacts.is_empty() && completed == artifacts.len() {
+            "All listed packages verified".to_owned()
+        } else {
+            format!("{completed} of {} packages verified", artifacts.len())
+        };
+
+        let mut rows = vec![
+            row()
+                .w_full()
+                .center_y()
+                .child(body_muted(format!("SAPIE GAME ID  {game_id}")))
+                .child(spacer())
+                .child(body_muted(summary)),
+        ];
+        for artifact in artifacts {
+            let artifact_id = artifact["artifact_id"].as_str().unwrap_or("package");
+            let download_state = artifact["download_state"].as_str().unwrap_or("pending");
+            let state_label = match download_state {
+                "queued" => "Queued",
+                "downloading" => "Downloading",
+                "downloaded" => "Downloaded",
+                "verifying" => "Verifying",
+                "verified" => "Verified",
+                "failed" => "Failed",
+                _ => "Not started",
+            };
+            let state_color = match download_state {
+                "verified" => tokens::success(),
+                "failed" => tokens::danger(),
+                "downloading" | "verifying" => tokens::accent(),
+                "queued" => tokens::info(),
+                _ => tokens::secondary(),
+            };
+            let downloaded = artifact["downloaded_bytes"].as_u64().unwrap_or_default();
+            let total_bytes = artifact["total_size_bytes"].as_u64().unwrap_or_default();
+            let percent = if total_bytes == 0 {
+                0
+            } else {
+                downloaded.saturating_mul(100).checked_div(total_bytes).unwrap_or(0).min(100)
+            };
+            let amount = if total_bytes == 0 {
+                format!("{} downloaded", format_download_bytes(downloaded))
+            } else {
+                format!(
+                    "{} of {} · {}%",
+                    format_download_bytes(downloaded),
+                    format_download_bytes(total_bytes),
+                    percent
+                )
+            };
+            let install_state = artifact["install_state"].as_str().unwrap_or("blocked");
+            rows.push(
+                col()
+                    .key(format!("downloads-artifact-{}-{}", game_id, artifact_id))
+                    .w_full()
+                    .gap(4.0)
+                    .padding(9.0)
+                    .radius(6.0)
+                    .fill(tokens::panel())
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .child(
+                                text(artifact_id.to_owned())
+                                    .font(body_text_style())
+                                    .color(tokens::text_color()),
+                            )
+                            .child(spacer())
+                            .child(
+                                text(state_label)
+                                    .font(meta_text_style())
+                                    .color(state_color),
+                            ),
+                    )
+                    .child(body_muted(format!("{amount} · install: {install_state}"))),
+            );
+        }
+        content = content.child(card(
+            format!("downloads-game-{game_id}"),
+            &name,
+            rows,
+        ));
+    }
+
+    content
+}
+
+fn format_download_bytes(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 * 1024 {
+        format!("{:.1} GiB", bytes as f64 / 1_073_741_824.0)
+    } else if bytes >= 1024 * 1024 {
+        format!("{:.1} MiB", bytes as f64 / 1_048_576.0)
+    } else if bytes >= 1024 {
+        format!("{:.0} KiB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
 fn add_game_view(s: &SapieApp) -> El {
     let executable = input_container(
         "add-game-path-field",
@@ -3963,24 +4420,73 @@ fn add_game_view(s: &SapieApp) -> El {
             s.detection = None;
         }
     });
-    let mut content = vec![
-        text("Add a game you already own")
-            .font(section_heading_style())
-            .color(tokens::text_color()),
-        body_text("Choose the executable. SAPIE inspects the original Steam library before making changes."),
-        field_label("Executable"),
-        executable,
-        browse,
-        action_button("add-game-inspect", "Inspect executable", true, |s, _| {
-            s.inspect_selected_executable();
-        }),
-    ];
+    let local_card = card(
+        "add-game-local-card",
+        "From this PC",
+        vec![
+            body_text("Add a game executable that is already installed on this machine."),
+            field_label("GAME EXECUTABLE"),
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(executable.grow(1.0))
+                .child(browse),
+            action_button("add-game-inspect", "Inspect executable", true, |s, _| {
+                s.inspect_selected_executable();
+            }),
+        ],
+    );
+    let server_card = card(
+        "add-game-server-card",
+        "From your SAPIE server",
+        vec![
+            body_text("Browse the catalogue published by your server and download a game to this PC."),
+            body_muted("Packages are checked against their published SHA-256 values before installation."),
+            action_button(
+                "add-game-server-library",
+                "Browse server library",
+                false,
+                |s, _| s.navigate(Page::RemoteStore),
+            ),
+        ],
+    );
+
+    let mut content = col()
+        .key("add-game-page")
+        .w_full()
+        .gap(12.0)
+        .child(
+            col()
+                .gap(3.0)
+                .child(
+                    text("ADD TO YOUR LIBRARY")
+                        .font(meta_text_style())
+                        .color(tokens::accent()),
+                )
+                .child(
+                    text("How would you like to add a game?")
+                        .font(section_heading_style())
+                        .color(tokens::text_color()),
+                )
+                .child(body_muted(
+                    "Choose a game already on this PC, or find one published by your SAPIE server.",
+                )),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .child(local_card.grow(1.0))
+                .child(server_card.grow(1.0)),
+        );
+
     if let Some(detected) = &s.detection {
         let interfaces = detected["interfaces"]
             .as_array()
             .map(|items| items.len().to_string())
             .unwrap_or_else(|| "0".into());
-        content.push(card(
+        content = content.child(card(
             "add-game-inspection-result",
             "Inspection result",
             vec![
@@ -3988,7 +4494,7 @@ fn add_game_view(s: &SapieApp) -> El {
                 key_value("Interface era", detected["era"].as_str().unwrap_or("unknown"), false),
                 key_value("Original library", detected["original_library"].as_str().unwrap_or("Not detected"), true),
                 key_value("Interfaces found", &interfaces, false),
-                field_label("Steam App ID"),
+                field_label("STEAM APP ID"),
                 input_container(
                     "add-game-appid-field",
                     text_input(&s.add_appid, body_text_style())
@@ -4006,7 +4512,8 @@ fn add_game_view(s: &SapieApp) -> El {
             ],
         ));
     }
-    col().key("add-game-page").w_full().gap(12.0).children(content)
+
+    content
 }
 
 fn social_navigation(s: &SapieApp, active: Page) -> El {
@@ -5601,6 +6108,29 @@ fn card(key: impl Into<String>, title: impl Into<String>, children: Vec<El>) -> 
         .children(children)
 }
 
+fn metric(label: &str, value: &str) -> El {
+    col()
+        .key(format!("downloads-metric-{}", stable_key(label)))
+        .grow(1.0)
+        .min_w(0.0)
+        .padding(12.0)
+        .gap(5.0)
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(
+            text(label.to_owned())
+                .font(meta_text_style())
+                .color(tokens::secondary())
+                .wrap(),
+        )
+        .child(
+            text(value.to_owned())
+                .font(section_heading_style())
+                .color(tokens::text_color()),
+        )
+}
+
 fn section_title(title: impl Into<String>) -> El {
     text(title.into())
         .font(overline_text_style())
@@ -5924,6 +6454,7 @@ mod tests {
             remote_install_root: None,
             remote_install_game_id: None,
             remote_progress: None,
+            remote_download_overview: None,
             preview_social: preview::social_state(),
         }
     }
@@ -6503,6 +7034,8 @@ mod tests {
         );
         runtime.frame(0.0);
         assert!(runtime.find("home-empty-feature-layout").is_some());
+        assert!(runtime.find("home-empty-add").is_some());
+        assert!(runtime.find("home-empty-server").is_some());
         assert!(runtime.find("home-featured").is_none());
 
         let mut populated = test_state();
@@ -6522,6 +7055,54 @@ mod tests {
         assert!(runtime.find("home-recent").is_some());
         assert!(runtime.find("home-library").is_some());
         assert!(runtime.find("home-featured-play").is_none());
+    }
+
+    #[test]
+    fn add_game_page_offers_local_and_server_sources_in_launcher_cards() {
+        let mut state = test_state();
+        state.page = Page::AddGame;
+        state.preview_mode = true;
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("add-game-local-card").is_some());
+        assert!(runtime.find("add-game-server-card").is_some());
+        assert!(runtime.find("add-game-browse").is_some());
+        assert!(runtime.find("add-game-server-library").is_some());
+    }
+
+    #[test]
+    fn downloads_page_groups_saved_package_progress_by_game() {
+        let mut state = test_state();
+        state.page = Page::Downloads;
+        state.preview_mode = true;
+        state.remote_catalog = Some(json!({
+            "games": [{"id":"123456","name":"Example Steam Game"}]
+        }));
+        state.remote_download_overview = Some(json!([{
+            "game_id": "123456",
+            "artifacts": [{
+                "artifact_id": "base-001",
+                "download_state": "downloading",
+                "install_state": "blocked",
+                "downloaded_bytes": 8 * 1024 * 1024,
+                "total_size_bytes": 32 * 1024 * 1024
+            }]
+        }]));
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("downloads-page").is_some());
+        assert!(runtime.find("downloads-game-123456").is_some());
+        assert!(runtime.find("downloads-artifact-123456-base-001").is_some());
     }
 
     #[test]
@@ -6602,6 +7183,7 @@ mod tests {
             Page::Home,
             Page::Library,
             Page::RemoteStore,
+            Page::Downloads,
             Page::Game,
             Page::AddGame,
             Page::Friends,
@@ -6657,7 +7239,7 @@ mod tests {
             "home-empty-subtitle",
             "home-empty-actions",
             "home-empty-add",
-            "home-empty-library",
+            "home-empty-server",
             "home-empty-footer",
             "home-empty-feature-library",
             "home-empty-feature-server",
@@ -6680,6 +7262,7 @@ mod tests {
             ("library-empty", scene_library_empty, Page::Library),
             ("library", scene_library, Page::Library),
             ("remote-store", scene_remote_store, Page::RemoteStore),
+            ("downloads", scene_downloads, Page::Downloads),
             ("library-selected", scene_library_selected, Page::Library),
             ("library-list", scene_library_list, Page::Library),
             ("game-details", scene_game_details, Page::Game),

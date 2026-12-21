@@ -159,6 +159,15 @@ pub fn remote_install_progress(game_id: &str) -> Result<Value, String> {
     serde_json::to_value(progress).map_err(|error| error.to_string())
 }
 
+/// Read the complete local download history without requiring a server request.
+pub fn remote_download_overview() -> Result<Value, String> {
+    let platform = SystemPlatform;
+    let data_dir = platform.paths().data_dir().map_err(|error| error.to_string())?;
+    let progress = remote_library::all_artifact_progress(&data_dir)
+        .map_err(|error| error.to_string())?;
+    serde_json::to_value(progress).map_err(|error| error.to_string())
+}
+
 pub fn load_state() -> Result<LauncherState, String> {
     let platform = SystemPlatform;
     state::load(&platform).map_err(|error| error.to_string())
