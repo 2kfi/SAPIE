@@ -7239,7 +7239,7 @@ mod tests {
             "home-empty-subtitle",
             "home-empty-actions",
             "home-empty-add",
-            "home-empty-library",
+            "home-empty-server",
             "home-empty-footer",
             "home-empty-feature-library",
             "home-empty-feature-server",
