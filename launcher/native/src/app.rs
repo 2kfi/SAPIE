@@ -4985,10 +4985,14 @@ mod tests {
         runtime.frame(0.0);
         assert!(runtime.find("friend-request-form").is_some());
         assert!(runtime.find(&format!("friend-invite-{loqman}")).is_some());
+        assert!(runtime.find(&format!("friend-menu-{loqman}")).is_some());
+        assert!(runtime.find(&format!("friend-menu-{james}")).is_some());
+        assert!(runtime.find(&format!("friend-invite-{james}")).is_none());
+        click_preview_control(&mut runtime, &format!("friend-menu-{loqman}"));
         assert!(runtime.find(&format!("friend-block-{loqman}")).is_some());
         assert!(runtime.find(&format!("friend-remove-{loqman}")).is_some());
+        click_preview_control(&mut runtime, &format!("friend-menu-{james}"));
         assert!(runtime.find(&format!("friend-block-{james}")).is_some());
-        assert!(runtime.find(&format!("friend-invite-{james}")).is_none());
 
         let mut requests = test_state();
         scene_requests(&mut requests);
@@ -5068,6 +5072,7 @@ mod tests {
             assert_eq!(state.preview_social["invites"][0]["sent_by"], "2kfi");
         });
 
+        click_preview_control(&mut runtime, &format!("friend-menu-{loqman}"));
         click_preview_control(&mut runtime, &format!("friend-block-{loqman}"));
         runtime.update(|state, _| {
             assert!(
@@ -5087,6 +5092,7 @@ mod tests {
         });
 
         let james = stable_key("preview-james");
+        click_preview_control(&mut runtime, &format!("friend-menu-{james}"));
         click_preview_control(&mut runtime, &format!("friend-remove-{james}"));
         runtime.update(|state, _| {
             assert!(state.preview_social["friends"].as_array().unwrap().is_empty());
