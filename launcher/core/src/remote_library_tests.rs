@@ -277,6 +277,71 @@ fn multi_step_manifest_paths_map_to_the_declared_destinations() {
 }
 
 #[test]
+fn multi_step_install_can_copy_one_archive_member_to_multiple_destinations() {
+    let temporary = tempfile::tempdir().unwrap();
+    let archive_path = temporary.path().join("patch.tar.gz");
+    let contents = b"shared patch payload";
+    write_test_tar_gz(
+        &archive_path,
+        &[("payload/root/shared.bin", contents.as_slice())],
+    );
+
+    let mut artifact = base_artifact("patch-001", false, empty_dependency());
+    artifact.install = InstallDefinition {
+        method: "steps".into(),
+        destination: None,
+        steps: vec![
+            InstallStep {
+                method: "extract".into(),
+                source: "payload/root".into(),
+                destination: Destination {
+                    root: "game".into(),
+                    path: ".".into(),
+                },
+            },
+            InstallStep {
+                method: "extract".into(),
+                source: "payload/root".into(),
+                destination: Destination {
+                    root: "game".into(),
+                    path: "zone/maps".into(),
+                },
+            },
+        ],
+        depends_on: empty_dependency(),
+        write_manifest: "manifests/patch-001.files.json".into(),
+        overwrite: true,
+    };
+
+    let manifest = manifest_from_verified_archive(&archive_path, &artifact).unwrap();
+    assert_eq!(manifest.files.len(), 2);
+    assert_eq!(manifest.files[0].archive_path, Some("payload/root/shared.bin".into()));
+    assert_eq!(manifest.files[1].archive_path, Some("payload/root/shared.bin".into()));
+    validate_file_manifest(&manifest, &artifact).unwrap();
+
+    let install_root = temporary.path().join("game");
+    let data_dir = temporary.path().join("data");
+    fs::create_dir_all(&install_root).unwrap();
+    let staging = extract_archive(
+        &archive_path,
+        &manifest,
+        &artifact,
+        &install_root,
+        &data_dir,
+    )
+    .unwrap();
+
+    assert_eq!(
+        fs::read(staging.join("files/shared.bin")).unwrap(),
+        contents
+    );
+    assert_eq!(
+        fs::read(staging.join("files/zone/maps/shared.bin")).unwrap(),
+        contents
+    );
+}
+
+#[test]
 fn atomic_install_copy_works_between_independent_directories() {
     let temp = std::env::temp_dir().join(format!("sapie-atomic-copy-{}", unique_stamp()));
     let source_dir = temp.join("source-volume");
