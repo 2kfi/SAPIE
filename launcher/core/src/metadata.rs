@@ -1240,8 +1240,20 @@ mod tests {
             Some("Earth is under occupation.")
         );
         assert_eq!(metadata.developers, ["Valve"]);
-        assert_eq!(metadata.rating.as_ref().map(|rating| (rating.score, rating.out_of)), Some((92, 100)));
-        assert_eq!(metadata.rating.as_ref().map(|rating| rating.source_label.as_str()), Some("Metacritic"));
+        assert_eq!(
+            metadata
+                .rating
+                .as_ref()
+                .map(|rating| (rating.score, rating.out_of)),
+            Some((92, 100))
+        );
+        assert_eq!(
+            metadata
+                .rating
+                .as_ref()
+                .map(|rating| rating.source_label.as_str()),
+            Some("Metacritic")
+        );
         assert_eq!(metadata.genres, ["Action"]);
         assert_eq!(metadata.platforms, ["linux", "windows"]);
         assert_eq!(metadata.game_modes, ["Single-player"]);
@@ -1297,7 +1309,10 @@ mod tests {
         let invalid = serde_json::json!({
             "123": {"success": true, "data": {"type": "game", "metacritic": {"score": 101}}}
         });
-        assert!(parse_steam_response(123, &invalid).unwrap().rating.is_none());
+        assert!(parse_steam_response(123, &invalid)
+            .unwrap()
+            .rating
+            .is_none());
     }
 
     #[test]

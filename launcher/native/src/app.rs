@@ -1967,8 +1967,8 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
     let search = el()
         .key("library-search-field")
         .w(200.0)
-        .h(34.0)
-        .px(10.0)
+        .h(38.0)
+        .px(11.0)
         .center_y()
         .radius(6.0)
         .fill(tokens::panel())
@@ -3135,7 +3135,7 @@ fn social_nav_tab(page: Page, label: String, active: Page) -> El {
     let selected = page == active;
     row()
         .key(format!("social-tab-{}", page.key()))
-.h(34.0)
+        .h(34.0)
         .px(13.0)
         .center()
         .radius(6.0)
@@ -3147,7 +3147,7 @@ fn social_nav_tab(page: Page, label: String, active: Page) -> El {
         .fill(if selected { tokens::accent() } else { Color::TRANSPARENT })
         .hover_fill(if selected { tokens::accent().brightness(1.06) } else { tokens::panel_hover() })
         .on_press(move |s: &mut SapieApp| s.navigate(page))
-        .child(text(label).font(meta_text_style()).color(if selected {
+        .child(text(label).font(navigation_text_style()).color(if selected {
             Color::WHITE
         } else {
             tokens::secondary()
@@ -4431,6 +4431,10 @@ fn overline_text_style() -> TextStyle {
     TextStyle::new(11.0, 650.0)
 }
 
+fn navigation_text_style() -> TextStyle {
+    TextStyle::new(13.0, 550.0)
+}
+
 fn button_text_style() -> TextStyle {
     TextStyle::new(13.0, 600.0)
 }
@@ -4646,7 +4650,7 @@ fn card(key: impl Into<String>, title: impl Into<String>, children: Vec<El>) -> 
         .radius(6.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
-        .child(text(heading).font(section_heading_style()).color(tokens::text_color()))
+        .child(text(heading).font(card_heading_style()).color(tokens::text_color()))
         .children(children)
 }
 
