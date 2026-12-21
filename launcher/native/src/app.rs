@@ -3072,7 +3072,307 @@ fn add_game_view(s: &SapieApp) -> El {
     col().key("add-game-page").w_full().gap(12.0).children(content)
 }
 
+fn social_navigation(s: &SapieApp, active: Page) -> El {
+    let friend_count = if s.preview_mode {
+        s.preview_social["friends"].as_array().map(Vec::len)
+    } else {
+        s.social.as_ref()
+            .filter(|_| s.social_page == Some(Page::Friends))
+            .and_then(|value| value["friends"].as_array())
+            .map(Vec::len)
+    };
+    let friends_label = friend_count
+        .map(|count| format!("Friends ({count})"))
+        .unwrap_or_else(|| "Friends".to_owned());
+
+    col()
+        .key("social-navigation")
+        .w_full()
+        .gap(9.0)
+        .child(text("Social").font(type_::TITLE).color(tokens::text_color()))
+        .child(
+            row()
+                .key("social-tabs")
+                .w_full()
+                .h(40.0)
+                .padding(4.0)
+                .gap(4.0)
+                .radius(8.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border())
+                .child(social_nav_tab(Page::Friends, friends_label, active))
+                .child(social_nav_tab(Page::Requests, "Requests".to_owned(), active))
+                .child(social_nav_tab(Page::Blocked, "Blocked".to_owned(), active))
+                .child(social_nav_tab(Page::Lobbies, "Lobbies".to_owned(), active))
+                .child(social_nav_tab(Page::Activity, "Activity".to_owned(), active)),
+        )
+}
+
+fn social_nav_tab(page: Page, label: String, active: Page) -> El {
+    let selected = page == active;
+    row()
+        .key(format!("social-tab-{}", page.key()))
+        .h(31.0)
+        .px(12.0)
+        .center()
+        .radius(6.0)
+        .role("tab")
+        .label(label.clone())
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .fill(if selected { tokens::accent() } else { Color::TRANSPARENT })
+        .hover_fill(if selected { tokens::accent().brightness(1.06) } else { tokens::panel_hover() })
+        .on_press(move |s: &mut SapieApp| s.navigate(page))
+        .child(text(label).font(type_::LABEL).color(if selected {
+            Color::WHITE
+        } else {
+            tokens::secondary()
+        }))
+}
+
+fn friend_overflow_menu(s: &SapieApp, id: &str) -> El {
+    let menu_key = format!("friend:{}", stable_key(id));
+    let is_open = s.metadata_menu_open.as_deref() == Some(menu_key.as_str());
+    let toggle_key = menu_key.clone();
+    let friend_id = id.to_owned();
+    let mut menu = col()
+        .key(format!("friend-overflow-{}", stable_key(id)))
+        .gap(3.0)
+        .child(action_button(
+            format!("friend-menu-{}", stable_key(id)),
+            "⋯",
+            false,
+            move |s, _| {
+                s.metadata_menu_open = if s.metadata_menu_open.as_deref() == Some(toggle_key.as_str()) {
+                    None
+                } else {
+                    Some(toggle_key.clone())
+                };
+            },
+        ));
+    if is_open {
+        let block_id = friend_id.clone();
+        menu = menu.child(action_button(
+            format!("friend-block-{}", stable_key(id)),
+            "Block",
+            false,
+            move |s, _| {
+                s.metadata_menu_open = None;
+                s.run_social_action(
+                    Page::Friends,
+                    "POST",
+                    format!("/friends/{block_id}/block"),
+                    None,
+                    "Account blocked.",
+                );
+            },
+        ));
+        let remove_id = friend_id.clone();
+        menu = menu.child(action_button(
+            format!("friend-remove-{}", stable_key(id)),
+            "Remove",
+            false,
+            move |s, _| {
+                s.metadata_menu_open = None;
+                s.run_social_action(
+                    Page::Friends,
+                    "DELETE",
+                    format!("/friends/{remove_id}"),
+                    None,
+                    "Friend removed.",
+                );
+            },
+        ));
+    }
+    menu
+}
+
+fn friend_row(s: &SapieApp, friend: &Value) -> El {
+    let id = value_string(friend, &["steam_id", "id"]);
+    let name = value_string(friend, &["persona_name", "username", "steam_id"]);
+    let presence = presence_label(&friend["persona_state"]);
+    let online = presence_rank(&friend["persona_state"]) == 0;
+    let rich_presence = value_string(friend, &["rich_presence"]);
+    let connect_str = value_string(friend, &["connect_str"]);
+    let subtitle = if online && !rich_presence.is_empty() {
+        rich_presence
+    } else {
+        presence.clone()
+    };
+
+    let avatar_label = name.chars().next().unwrap_or('•').to_uppercase().collect::<String>();
+    let avatar = el()
+        .size(36.0, 36.0)
+        .radius(18.0)
+        .center()
+        .fill(tokens::accent_soft())
+        .child(text(avatar_label).font(type_::BODY).color(tokens::accent()));
+
+    let mut actions = row().gap(6.0).center_y();
+    if online && !connect_str.is_empty() && !id.is_empty() {
+        let invite_id = id.clone();
+        let invite_connect = connect_str.clone();
+        actions = actions.child(action_button(
+            format!("friend-invite-{}", stable_key(&id)),
+            "Invite",
+            true,
+            move |s, _| {
+                s.run_social_action(
+                    Page::Friends,
+                    "POST",
+                    format!("/friends/{invite_id}/invite"),
+                    Some(json!({"connect_str": invite_connect})),
+                    "Lobby invite sent.",
+                );
+            },
+        ));
+    }
+    actions = actions.child(friend_overflow_menu(s, &id));
+
+    row()
+        .key(format!("friend-{}", stable_key(&id)))
+        .w_full()
+        .h(66.0)
+        .px(12.0)
+        .gap(11.0)
+        .center_y()
+        .radius(7.0)
+        .fill(tokens::panel())
+        .border(1.0, Color::WHITE.alpha(0.055))
+        .hover_fill(tokens::panel_hover())
+        .child(avatar)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(text(name).font(type_::BODY).color(tokens::text_color()).max_lines(1))
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(text("●").font(type_::LABEL).color(presence_color(&presence)))
+                        .child(text(subtitle).font(type_::LABEL).color(if online {
+                            tokens::success()
+                        } else {
+                            tokens::secondary()
+                        }).max_lines(1)),
+                ),
+        )
+        .child(actions)
+}
+
 fn friends_view(s: &SapieApp) -> El {
+    let add_friend = row()
+        .key("friend-request-form")
+        .w_full()
+        .gap(9.0)
+        .center_y()
+        .padding(8.0)
+        .radius(7.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(text("♙").font(type_::TITLE).color(tokens::secondary()))
+        .child(
+            text_input(&s.friend_name, type_::BODY)
+                .key("friend-name")
+                .label("Username or Steam ID to add")
+                .single_line()
+                .color(tokens::text_color())
+                .placeholder("Enter username or Steam ID...", tokens::muted())
+                .on_edit(|s: &mut SapieApp| &mut s.friend_name)
+                .grow(1.0),
+        )
+        .child(action_button("friend-send-request", "Send request", true, |s, _| {
+            let username = s.friend_name.text.trim().to_owned();
+            if username.is_empty() {
+                s.error = Some("Enter a username before sending a friend request.".into());
+                return;
+            }
+            if username.chars().all(|character| character.is_ascii_digit()) {
+                s.error = Some("This server currently accepts friend requests by username, not Steam ID.".into());
+                return;
+            }
+            s.friend_name.clear();
+            s.run_social_action(
+                Page::Friends,
+                "POST",
+                "/friends/requests".into(),
+                Some(service::request_body_username(&username)),
+                "Friend request sent.",
+            );
+        }));
+
+    let navigation = social_navigation(s, Page::Friends);
+    let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Friends)) else {
+        return col()
+            .key("friends-page")
+            .w_full()
+            .gap(14.0)
+            .child(navigation)
+            .child(add_friend)
+            .child(remote_empty(s, "Loading friends", "The server has not returned a friend list."));
+    };
+
+    let friends = value["friends"].as_array().cloned().unwrap_or_default();
+    let online: Vec<Value> = friends.iter()
+        .filter(|friend| presence_rank(&friend["persona_state"]) == 0)
+        .cloned()
+        .collect();
+    let away: Vec<Value> = friends.iter()
+        .filter(|friend| presence_rank(&friend["persona_state"]) == 1)
+        .cloned()
+        .collect();
+    let offline: Vec<Value> = friends.iter()
+        .filter(|friend| presence_rank(&friend["persona_state"]) == 2)
+        .cloned()
+        .collect();
+    let unknown: Vec<Value> = friends.iter()
+        .filter(|friend| presence_rank(&friend["persona_state"]) == 3)
+        .cloned()
+        .collect();
+
+    let mut groups = col().key("friends-list").w_full().gap(14.0);
+    if friends.is_empty() {
+        groups = groups.child(empty_state(
+            "No friends yet",
+            "Send a friend request by entering their SAPIE username above.",
+        ));
+    } else {
+        for (label, members) in [
+            ("ONLINE", online),
+            ("AWAY", away),
+            ("OFFLINE", offline),
+            ("STATUS UNAVAILABLE", unknown),
+        ] {
+            if members.is_empty() {
+                continue;
+            }
+            let mut rows = col().key(format!("friends-group-{}", label.to_ascii_lowercase().replace(' ', "-")))
+                .w_full()
+                .gap(7.0);
+            rows = rows.child(text(format!("{label} — {}", members.len()))
+                .font(type_::LABEL)
+                .color(tokens::muted()));
+            let mut list = col().w_full().gap(6.0);
+            for friend in &members {
+                list = list.child(friend_row(s, friend));
+            }
+            groups = groups.child(rows.child(list));
+        }
+    }
+
+    col()
+        .key("friends-page")
+        .w_full()
+        .gap(15.0)
+        .child(navigation)
+        .child(add_friend)
+        .child(groups)
+}
+
+
     let add_friend = row()
         .key("friend-request-form")
         .w_full()
