@@ -2208,6 +2208,7 @@ pub fn install_optional_artifact(
                 "Artifact {artifact_id} is not in game {game_id}'s manifest."
             ))
         })?;
+    ensure_optional_artifact(artifact)?;
     let root_info = fs::symlink_metadata(install_root)
         .map_err(|error| io_error("Could not inspect saved game installation root", error))?;
     if root_info.file_type().is_symlink() || !root_info.is_dir() {
@@ -2285,6 +2286,16 @@ pub fn install_optional_artifact(
         game_status: game_status(&metadata, &state),
         installed_artifacts: installed,
     })
+}
+
+fn ensure_optional_artifact(artifact: &Artifact) -> Result<()> {
+    if artifact.required_for_game_install {
+        return Err(invalid(format!(
+            "Artifact {} is required for the base game and must be installed through install_game.",
+            artifact.id
+        )));
+    }
+    Ok(())
 }
 
 fn manifest_from_verified_archive(
@@ -2909,12 +2920,18 @@ fn extract_archive(
                 "Archive file {path} does not match its declared size."
             )));
         }
+        let output_count = u64::try_from(file_infos.len())
+            .map_err(|_| invalid("Archive file has too many installation destinations."))?;
+        let staged_size = entry
+            .size()
+            .checked_mul(output_count)
+            .ok_or_else(|| invalid("Staged output size overflowed."))?;
         expanded = expanded
-            .checked_add(entry.size())
+            .checked_add(staged_size)
             .ok_or_else(|| invalid("Archive expanded size overflowed."))?;
         if expanded > MAX_EXPANDED_BYTES {
             return Err(invalid(
-                "Archive exceeds the expanded-size or file-count safety limit.",
+                "Archive exceeds the expanded-size or file-count safety limit after destination mapping.",
             ));
         }
 
