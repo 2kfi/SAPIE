@@ -935,20 +935,32 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             let restored = value["restored_files"].as_u64().unwrap_or_default();
             let preserved = value["preserved_files"].as_u64().unwrap_or_default();
             let backups = value["recovery_backups_retained"].as_bool().unwrap_or(false);
-            let mut message = format!(
-                "Uninstalled {game_id}: removed {removed} package files, restored {restored} original files, and preserved {preserved} modified files."
-            );
+            let complete = value["complete"].as_bool().unwrap_or(false);
+            let mut message = if complete {
+                format!(
+                    "Uninstalled {game_id}: removed {removed} package files and restored {restored} original files."
+                )
+            } else {
+                format!(
+                    "Uninstall incomplete for {game_id}: removed {removed} package files, restored {restored} originals, and left {preserved} modified files untouched. Fix or remove those files, then retry uninstall."
+                )
+            };
             if backups {
-                message.push_str(" Recovery backups were retained in SAPIE's application data because modified files were preserved.");
+                message.push_str(" Recovery backups remain in SAPIE's application data until uninstall completes.");
             }
             s.remote_install_status = Some(message.clone());
-            s.remote_install_root = None;
+            if complete {
+                s.remote_install_root = None;
+                if let Some(metadata) = s.remote_metadata.as_mut() {
+                    metadata["is_installed"] = json!(false);
+                    metadata["remote_install_root"] = Value::Null;
+                }
+            }
             s.remote_install_game_id = Some(game_id.clone());
             s.remote_progress = service::remote_install_progress(&game_id).ok();
             s.pending_remote_uninstall = None;
-            if let Some(metadata) = s.remote_metadata.as_mut() {
-                metadata["is_installed"] = json!(false);
-                metadata["remote_install_root"] = Value::Null;
+            if s.selected_game.as_ref().is_some_and(|path| !s.state.games.contains_key(path)) {
+                s.selected_game = None;
             }
             s.notice = Some(message);
             s.offline = false;
@@ -3049,7 +3061,7 @@ fn remote_store_view(s: &SapieApp) -> El {
                     "Confirm game uninstall",
                     vec![
                         body_text("SAPIE removes installed files only when their contents still match the recorded package hashes. Original files replaced by packages are restored; files you changed are kept."),
-                        body_muted("Downloaded package archives remain cached for a later reinstall. If modified files prevent safe restoration, the original backups are retained in SAPIE application data."),
+                        body_muted("Downloaded package archives remain cached. If modified files prevent uninstall from completing, the launcher keeps the install record and recovery backups so you can fix those files and retry."),
                         row()
                             .gap(8.0)
                             .child(action_button(
