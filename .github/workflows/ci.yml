@@ -278,7 +278,7 @@ jobs:
           snapshots="launcher/native/target/reference-viewport"
           mkdir -p "$snapshots"
           app="launcher/native/target/release/sapie-launcher"
-          for scene in home-empty library library-list library-selected game-details-stardew-valley activity friends add-game; do
+          for scene in home-empty library library-list library-selected game-details-stardew-valley activity friends library-empty add-game; do
             "$app" --snap "$snapshots/$scene.png" --scene "$scene" --size 1344x756 --scale 1
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

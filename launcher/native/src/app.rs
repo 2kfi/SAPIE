@@ -166,6 +166,7 @@ pub struct SapieApp {
     nav_caret: Option<Image>,
     nav_bell: Option<Image>,
     library_search_icon: Option<Image>,
+    library_empty_icon: Option<Image>,
     hero_fade: Option<Image>,
     about_feedback: Option<String>,
     licenses_open: bool,
@@ -276,6 +277,7 @@ impl SapieApp {
             nav_caret: None,
             nav_bell: None,
             library_search_icon: None,
+            library_empty_icon: None,
             hero_fade: None,
             about_feedback: None,
             licenses_open: false,
@@ -932,6 +934,7 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     s.nav_caret = Some(cache.load(include_bytes!("../assets/nav-caret.svg").as_slice()));
     s.nav_bell = Some(cache.load(include_bytes!("../assets/nav-bell.svg").as_slice()));
     s.library_search_icon = Some(cache.load(include_bytes!("../assets/library-search.svg").as_slice()));
+    s.library_empty_icon = Some(cache.load(include_bytes!("../assets/game-library-icon.svg").as_slice()));
     s.hero_fade = Some(cache.load(include_bytes!("../assets/game-hero-fade.svg").as_slice()));
     s.login_background = Some(cache.load(include_bytes!("../assets/login-background-4k.svg").as_slice()));
     s.image_cache = Some(cache);
@@ -1289,6 +1292,10 @@ fn scene_home(s: &mut SapieApp) {
 
 fn scene_library_empty(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::Library, false);
+    s.state.username = Some("2kfi".to_owned());
+    s.state.persona_name = Some("2kfi".to_owned());
+    // The footer snapshot pill is the preview indicator for this empty-state scene.
+    s.notice = None;
 }
 
 fn scene_library(s: &mut SapieApp) {
@@ -1540,7 +1547,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .py(if s.page == Page::Game || home_empty {
             0.0
         } else if library_page {
-            32.0
+            36.0
         } else if add_game_page {
             26.0
         } else {
@@ -1554,7 +1561,13 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .role("window")
         .w_full()
         .h_full()
-        .fill(if home_empty || library_page { Color::srgb_u8(14, 12, 19) } else { tokens::bg() });
+        .fill(if home_empty {
+            Color::srgb_u8(14, 12, 19)
+        } else if library_page {
+            Color::srgb_u8(12, 13, 18)
+        } else {
+            tokens::bg()
+        });
     if s.page == Page::Game {
         root = root.child(
             col()
@@ -1614,7 +1627,7 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
     let mut bar = row()
         .key("top-navigation")
         .w_full()
-        .h(if empty_home || s.page == Page::Library { 56.0 } else { 54.0 })
+        .h(if s.page == Page::Library { 60.0 } else if empty_home { 56.0 } else { 54.0 })
         .px(if (empty_home || s.page == Page::Library) && !compact_navigation { 28.0 } else { 18.0 })
         .center_y()
         .gap(10.0)
@@ -2630,6 +2643,173 @@ fn game_is_ready(record: &GameRecord) -> bool {
         && (record.is_remote() || record.configured)
 }
 
+
+fn library_empty_action_button(
+    key: &'static str,
+    label: &'static str,
+    primary: bool,
+    on_press: impl Fn(&mut SapieApp, &mut Tx) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(44.0)
+        .px(18.0)
+        .center()
+        .radius(8.0)
+        .fill(if primary { tokens::accent() } else { Color::WHITE.alpha(0.025) })
+        .border(
+            1.0,
+            if primary { Color::WHITE.alpha(0.12) } else { tokens::border() },
+        )
+        .hover_fill(if primary {
+            tokens::accent().brightness(1.08)
+        } else {
+            tokens::elevated()
+        })
+        .press_fill(if primary {
+            tokens::accent().brightness(0.92)
+        } else {
+            tokens::border()
+        })
+        .on_press(on_press)
+        .child(
+            text(label)
+                .font(TextStyle::new(14.0, 600.0))
+                .color(Color::WHITE),
+        )
+}
+
+fn library_empty_state(s: &SapieApp, content_width: f32) -> El {
+    let compact = content_width < 720.0;
+    let card_height = if compact { 350.0 } else { 386.0 };
+    let glow_width = content_width.clamp(300.0, 960.0);
+
+    let icon = if let Some(icon) = &s.library_empty_icon {
+        el()
+            .key("library-empty-icon")
+            .size(96.0, 96.0)
+            .pixels_fit(icon.pixels(), SurfaceFit::Fit)
+    } else {
+        el().key("library-empty-icon").size(96.0, 96.0)
+    };
+
+    let add_action = library_empty_action_button(
+        "library-empty-add-game",
+        "Add your first game",
+        true,
+        |s, _| {
+            s.detection = None;
+            s.add_path.clear();
+            s.add_appid.clear();
+            s.navigate(Page::AddGame);
+        },
+    );
+    let browse_action = library_empty_action_button(
+        "library-empty-browse-server",
+        "Browse server library",
+        false,
+        |s, _| s.navigate(Page::RemoteStore),
+    );
+    let actions = if compact {
+        col()
+            .key("library-empty-actions")
+            .center()
+            .gap(8.0)
+            .child(add_action)
+            .child(browse_action)
+    } else {
+        row()
+            .key("library-empty-actions")
+            .center()
+            .gap(12.0)
+            .child(add_action)
+            .child(browse_action)
+    };
+
+    let hero = col()
+        .key("library-empty-hero")
+        .w_full()
+        .center()
+        .gap(0.0)
+        .child(icon)
+        .child(
+            col()
+                .w_full()
+                .pt(if compact { 18.0 } else { 26.0 })
+                .pb(8.0)
+                .center()
+                .child(
+                    text("Your library is waiting")
+                        .key("library-empty-title")
+                        .font(TextStyle::new(24.0, 700.0))
+                        .color(Color::srgb_u8(243, 244, 246)),
+                ),
+        )
+        .child(
+            col()
+                .w(if compact { content_width.min(600.0) } else { 660.0 })
+                .pb(24.0)
+                .center()
+                .child(
+                    text("Add a game installed on this PC or browse packages published by your SAPIE server. Executables are inspected before anything changes.")
+                        .key("library-empty-description")
+                        .font(TextStyle::new(14.0, 400.0))
+                        .color(tokens::secondary())
+                        .wrap(),
+                ),
+        )
+        .child(actions);
+
+    let mut card = col()
+        .key("library-empty")
+        .w_full()
+        .h(card_height)
+        .center()
+        .radius(14.0)
+        .fill(Color::srgb_u8(19, 21, 29))
+        .border(1.0, Color::srgb_u8(35, 38, 52));
+
+    if let Some(glow) = &s.home_empty_glow {
+        card = card.child(
+            el()
+                .key("library-empty-ambient-glow")
+                .absolute(((content_width - glow_width) * 0.5).max(0.0), 0.0)
+                .size(glow_width, card_height)
+                .pixels_fit(glow.pixels(), SurfaceFit::Fit),
+        );
+    }
+
+    card.child(hero)
+}
+
+fn library_preview_footer() -> El {
+    row()
+        .key("library-preview-snapshot")
+        .h(34.0)
+        .px(13.0)
+        .center_y()
+        .gap(8.0)
+        .radius(17.0)
+        .fill(Color::srgb_u8(19, 21, 29))
+        .border(1.0, tokens::border())
+        .child(
+            el()
+                .size(8.0, 8.0)
+                .radius(4.0)
+                .fill(tokens::accent()),
+        )
+        .child(
+            text("Preview snapshot · No live account records loaded")
+                .font(TextStyle::new(12.0, 400.0))
+                .color(tokens::muted()),
+        )
+}
+
 fn library_view(s: &SapieApp, content_width: f32) -> El {
     let all_count = s.state.games.len();
     let recent_count = s.state.games.values().filter(|game| game.last_played.is_some()).count();
@@ -2663,8 +2843,8 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
     };
     let search = row()
         .key("library-search-field")
-        .w(240.0)
-        .h(36.0)
+        .w(280.0)
+        .h(38.0)
         .px(11.0)
         .center_y()
         .gap(8.0)
@@ -2686,7 +2866,7 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
                 .on_edit(|s: &mut SapieApp| &mut s.search),
         );
 
-    let header = row()
+    let mut header = row()
         .key("library-header")
         .w_full()
         .center_y()
@@ -2696,16 +2876,18 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
             col()
                 .grow(1.0)
                 .gap(1.0)
-                .child(text(collection_title).font(TextStyle::new(22.0, 600.0)).color(Color::srgb_u8(245, 243, 250)))
-                .child(text(format!("{} games", games.len())).font(TextStyle::new(13.0, 400.0)).color(Color::srgb_u8(111, 105, 125))),
+                .child(text(collection_title).font(TextStyle::new(24.0, 600.0)).color(Color::srgb_u8(245, 243, 250)))
+                .child(text(format!("{} games", games.len())).font(TextStyle::new(13.0, 400.0)).color(tokens::muted())),
         )
-        .child(search)
-        .child(action_button("library-add-game", "Add game", true, |s, _| {
+        .child(search);
+    if !s.state.games.is_empty() {
+        header = header.child(action_button("library-add-game", "Add game", true, |s, _| {
             s.detection = None;
             s.add_path.clear();
             s.add_appid.clear();
             s.navigate(Page::AddGame);
         }));
+    }
 
     let filters = row()
         .key("library-filters")
@@ -2748,36 +2930,29 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
         );
 
     let collection = if games.is_empty() {
-        let (heading, description) = if s.state.games.is_empty() {
-            ("Your library is waiting", "Add a game you already own. SAPIE will inspect the executable before changing any files.")
-        } else if !query.is_empty() {
-            ("No matching games", "Try another search, or clear the current filter.")
+        if s.state.games.is_empty() {
+            library_empty_state(s, content_width)
         } else {
-            ("Nothing here yet", "Games that match this collection will appear here.")
-        };
-        col()
-            .key("library-empty")
-            .w_full()
-            .padding(22.0)
-            .gap(8.0)
-            .radius(6.0)
-            .fill(tokens::panel())
-            .border(1.0, tokens::border())
-            .child(text(heading).font(card_heading_style()).color(tokens::text_color()))
-            .child(body_muted(description))
-            .child(if s.state.games.is_empty() {
-                action_button("library-empty-add-game", "Add your first game", true, |s, _| {
-                    s.detection = None;
-                    s.add_path.clear();
-                    s.add_appid.clear();
-                    s.navigate(Page::AddGame);
-                })
+            let (heading, description) = if !query.is_empty() {
+                ("No matching games", "Try another search, or clear the current filter.")
             } else {
-                action_button("library-reset-filters", "Show all games", false, |s, _| {
+                ("Nothing here yet", "Games that match this collection will appear here.")
+            };
+            col()
+                .key("library-filtered-empty")
+                .w_full()
+                .padding(22.0)
+                .gap(8.0)
+                .radius(6.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border())
+                .child(text(heading).font(card_heading_style()).color(tokens::text_color()))
+                .child(body_muted(description))
+                .child(action_button("library-reset-filters", "Show all games", false, |s, _| {
                     s.library_filter = LibraryFilter::All;
                     s.search.clear();
-                })
-            })
+                }))
+        }
     } else {
         match s.library_layout {
             LibraryLayout::Grid => library_grid(s, &games, content_width),
@@ -2810,13 +2985,23 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
         collection
     };
 
-    col()
+    let mut page = col()
         .key("library-page")
         .w_full()
         .gap(0.0)
         .child(header)
         .child(filters)
-        .child(library_content)
+        .child(library_content);
+    if s.preview_mode && s.state.games.is_empty() {
+        page = page.child(
+            col()
+                .w_full()
+                .pt(22.0)
+                .center()
+                .child(library_preview_footer()),
+        );
+    }
+    page
 }
 
 fn library_selection_panel(s: &SapieApp, width: f32) -> El {
@@ -2948,12 +3133,16 @@ fn library_filter_tab(
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .h(32.0)
+        .h(34.0)
         .px(12.0)
         .gap(6.0)
         .center_y()
         .radius(8.0)
         .fill(if selected { tokens::accent_soft() } else { Color::TRANSPARENT })
+        .border(
+            1.0,
+            if selected { tokens::accent().alpha(0.35) } else { Color::WHITE.alpha(0.07) },
+        )
         .hover_fill(tokens::panel_hover())
         .on_press(move |s: &mut SapieApp| s.library_filter = filter)
         .child(text(label).font(meta_text_style()).color(if selected { tokens::text_color() } else { tokens::secondary() }))
@@ -2974,7 +3163,7 @@ fn library_toolbar_button(
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .h(32.0)
+        .h(34.0)
         .px(12.0)
         .center()
         .radius(8.0)
@@ -7127,6 +7316,7 @@ mod tests {
             nav_caret: None,
             nav_bell: None,
             library_search_icon: None,
+            library_empty_icon: None,
             hero_fade: None,
             about_feedback: None,
             licenses_open: false,
@@ -7426,6 +7616,53 @@ mod tests {
         runtime.update(|state, _| {
             assert!(state.preview_social["outgoing"].as_array().unwrap().is_empty());
         });
+    }
+
+    #[test]
+    fn empty_library_matches_reference_and_both_actions_navigate() {
+        let mut state = test_state();
+        scene_library_empty(&mut state);
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1344.0, 756.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+
+        for key in [
+            "library-header",
+            "library-search-field",
+            "library-filters",
+            "library-empty",
+            "library-empty-icon",
+            "library-empty-title",
+            "library-empty-description",
+            "library-empty-actions",
+            "library-empty-add-game",
+            "library-empty-browse-server",
+            "library-preview-snapshot",
+            "preview-pill",
+            "nav-account-menu",
+        ] {
+            assert!(runtime.find(key).is_some(), "empty Library missing {key}");
+        }
+        assert!(runtime.find("library-add-game").is_none());
+
+        click_preview_control(&mut runtime, "library-empty-add-game");
+        runtime.update(|state, _| assert_eq!(state.page, Page::AddGame));
+
+        let mut state = test_state();
+        scene_library_empty(&mut state);
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1344.0, 756.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        click_preview_control(&mut runtime, "library-empty-browse-server");
+        runtime.update(|state, _| assert_eq!(state.page, Page::RemoteStore));
     }
 
     #[test]
