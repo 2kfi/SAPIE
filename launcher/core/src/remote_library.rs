@@ -3100,7 +3100,6 @@ fn validate_file_manifest(manifest: &ArtifactFileManifest, artifact: &Artifact) 
     Ok(())
 }
 
-
 fn installation_output_paths(
     archive_path: &Path,
     install: &InstallDefinition,
@@ -3341,7 +3340,6 @@ fn extract_archive(
     cleanup.keep = true;
     Ok(stage_root)
 }
-
 
 fn archive_entry_path(value: &str) -> Result<String> {
     let value = value.trim_start_matches("./");
