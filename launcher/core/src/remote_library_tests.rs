@@ -1259,3 +1259,138 @@ fn dependency_cycles_are_rejected() {
     acyclic.insert("base".into(), Vec::new());
     assert!(detect_cycles(&acyclic).is_ok());
 }
+
+
+fn add_uninstall_receipt(
+    data_dir: &Path,
+    install_root: &Path,
+    artifact_id: &str,
+    installed: &[u8],
+    backup: Option<&[u8]>,
+    installed_at: u64,
+) {
+    fs::create_dir_all(install_root.join("bin")).unwrap();
+    fs::write(install_root.join("bin/game.exe"), installed).unwrap();
+
+    let backup_root = backup.map(|bytes| {
+        let stage = remote_root(data_dir)
+            .join("staging")
+            .join(format!("123456-{artifact_id}"));
+        let backup_root = stage.join("backup");
+        fs::create_dir_all(backup_root.join("bin")).unwrap();
+        fs::write(backup_root.join("bin/game.exe"), bytes).unwrap();
+        backup_root
+    });
+
+    let receipt_dir = receipts_dir(data_dir, "123456");
+    fs::create_dir_all(&receipt_dir).unwrap();
+    let receipt = InstallReceipt {
+        schema_version: SCHEMA_VERSION,
+        game_id: "123456".into(),
+        artifact_id: artifact_id.into(),
+        installed_at,
+        files: vec![ReceiptFile {
+            path: "bin/game.exe".into(),
+            size_bytes: installed.len() as u64,
+            sha256: hex_sha256(installed),
+        }],
+        retained_backup_dir: backup_root
+            .as_ref()
+            .map(|path| path.to_string_lossy().into_owned()),
+    };
+    fs::write(
+        receipt_dir.join(format!("{artifact_id}.json")),
+        serde_json::to_vec_pretty(&receipt).unwrap(),
+    )
+    .unwrap();
+
+    let mut state = if state_path(data_dir).is_file() {
+        read_json(&state_path(data_dir), MAX_METADATA_BYTES).unwrap()
+    } else {
+        PersistedRemoteState {
+            schema_version: SCHEMA_VERSION,
+            games: BTreeMap::new(),
+        }
+    };
+    let game = state.games.entry("123456".into()).or_default();
+    game.install_root = Some(install_root.to_string_lossy().into_owned());
+    game.artifacts.entry(artifact_id.into()).or_default().install = InstallState::Installed;
+    save_state(data_dir, &state).unwrap();
+}
+
+#[test]
+fn uninstall_removes_package_files_and_restores_originals_in_reverse_install_order() {
+    let temp = std::env::temp_dir().join(format!("sapie-uninstall-chain-{}", unique_stamp()));
+    let data_dir = temp.join("data");
+    let install_root = temp.join("game");
+    fs::create_dir_all(&data_dir).unwrap();
+    fs::create_dir_all(&install_root).unwrap();
+
+    add_uninstall_receipt(
+        &data_dir,
+        &install_root,
+        "base",
+        b"base-version",
+        Some(b"original-version"),
+        100,
+    );
+    add_uninstall_receipt(
+        &data_dir,
+        &install_root,
+        "patch",
+        b"patched-version",
+        Some(b"base-version"),
+        101,
+    );
+
+    let result = uninstall_game("123456", &data_dir).unwrap();
+    assert_eq!(result.removed_files, 2);
+    assert_eq!(result.restored_files, 2);
+    assert_eq!(result.preserved_files, 0);
+    assert!(!result.recovery_backups_retained);
+    assert_eq!(
+        fs::read(install_root.join("bin/game.exe")).unwrap(),
+        b"original-version"
+    );
+
+    let state = load_state(&data_dir).unwrap();
+    let game = state.games.get("123456").unwrap();
+    assert!(game.install_root.is_none());
+    assert!(game.artifacts.values().all(|artifact| artifact.install == InstallState::Blocked));
+    assert!(!receipts_dir(&data_dir, "123456").exists());
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
+fn uninstall_preserves_modified_files_and_keeps_the_original_backup_for_recovery() {
+    let temp = std::env::temp_dir().join(format!("sapie-uninstall-modified-{}", unique_stamp()));
+    let data_dir = temp.join("data");
+    let install_root = temp.join("game");
+    fs::create_dir_all(&data_dir).unwrap();
+    fs::create_dir_all(&install_root).unwrap();
+
+    add_uninstall_receipt(
+        &data_dir,
+        &install_root,
+        "base",
+        b"package-version",
+        Some(b"original-version"),
+        100,
+    );
+    fs::write(install_root.join("bin/game.exe"), b"user-modified-version").unwrap();
+
+    let result = uninstall_game("123456", &data_dir).unwrap();
+    assert_eq!(result.removed_files, 0);
+    assert_eq!(result.restored_files, 0);
+    assert_eq!(result.preserved_files, 1);
+    assert!(result.recovery_backups_retained);
+    assert_eq!(
+        fs::read(install_root.join("bin/game.exe")).unwrap(),
+        b"user-modified-version"
+    );
+    let backup = remote_root(&data_dir)
+        .join("staging/123456-base/backup/bin/game.exe");
+    assert_eq!(fs::read(backup).unwrap(), b"original-version");
+    assert!(receipts_dir(&data_dir, "123456").join("base.json").is_file());
+    let _ = fs::remove_dir_all(temp);
+}
