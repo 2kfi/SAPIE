@@ -396,26 +396,76 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 		if err := decodeOneJSON(manifestBytes, &writeManifest); err != nil || writeManifest.ArtifactID != item.ID || len(writeManifest.Files) == 0 {
 			return nil, fmt.Errorf("artifact %s write manifest identity or files are invalid", item.ID)
 		}
-		seenOutput := map[string]struct{}{}
-		seenArchive := map[string]struct{}{}
+		type archiveMember struct {
+			path string
+			size int64
+			hash string
+		}
+		seenOutput := make(map[string]struct{}, len(writeManifest.Files))
+		seenArchive := make(map[string]archiveMember, len(writeManifest.Files))
 		for _, entry := range writeManifest.Files {
-			if err := validateRelativePath(entry.Path); err != nil || (entry.ArchivePath != "" && validateRelativePath(entry.ArchivePath) != nil) || entry.Type != "file" || entry.SizeBytes < 0 || !validSHA256(entry.SHA256) {
+			if err := validateRelativePath(entry.Path); err != nil ||
+				(entry.ArchivePath != "" && validateRelativePath(entry.ArchivePath) != nil) ||
+				entry.Type != "file" || entry.SizeBytes < 0 || !validSHA256(entry.SHA256) {
 				return nil, fmt.Errorf("artifact %s has an unsafe write manifest entry", item.ID)
 			}
+			outputKey := strings.ToLower(path.Clean(entry.Path))
 			for existing := range seenOutput {
-				if libraryPathsConflict(entry.Path, existing) {
+				if libraryPathsConflict(outputKey, existing) {
 					return nil, fmt.Errorf("artifact %s has conflicting output paths %s and %s", item.ID, existing, entry.Path)
 				}
 			}
-			seenOutput[entry.Path] = struct{}{}
+			seenOutput[outputKey] = struct{}{}
+
 			archiveName := entry.ArchivePath
-			if archiveName == "" { archiveName = entry.Path }
-			for existing := range seenArchive {
-				if libraryPathsConflict(archiveName, existing) {
-					return nil, fmt.Errorf("artifact %s has conflicting archive paths %s and %s", item.ID, existing, archiveName)
+			if archiveName == "" {
+				archiveName = entry.Path
+			}
+			archiveKey := strings.ToLower(path.Clean(archiveName))
+			if existing, exists := seenArchive[archiveKey]; exists {
+				// Multi-step patch manifests may map one source archive member to
+				// more than one output path, but every mapping must describe the
+				// same source bytes and preserve the exact archive path spelling.
+				if existing.path != archiveName || existing.size != entry.SizeBytes ||
+					!strings.EqualFold(existing.hash, entry.SHA256) {
+					return nil, fmt.Errorf("artifact %s has inconsistent mappings for archive member %s", item.ID, archiveName)
+				}
+			} else {
+				for existingKey, existing := range seenArchive {
+					if libraryPathsConflict(archiveKey, existingKey) {
+						return nil, fmt.Errorf("artifact %s has conflicting archive paths %s and %s", item.ID, existing.path, archiveName)
+					}
+				}
+				seenArchive[archiveKey] = archiveMember{path: archiveName, size: entry.SizeBytes, hash: entry.SHA256}
+			}
+
+			mapped, mapErr := publishedOutputPaths(archiveName, item)
+			if mapErr != nil {
+				return nil, fmt.Errorf("artifact %s destination for %s: %w", item.ID, archiveName, mapErr)
+			}
+			matches := false
+			for _, output := range mapped {
+				if output == entry.Path {
+					matches = true
+					break
 				}
 			}
-			seenArchive[archiveName] = struct{}{}
+			if !matches {
+				return nil, fmt.Errorf("artifact %s manifest output %s does not match its installation destinations", item.ID, entry.Path)
+			}
+		}
+		// Require every installation destination for each source archive member;
+		// a truncated write manifest must not silently omit one side of a patch.
+		for _, member := range seenArchive {
+			mapped, mapErr := publishedOutputPaths(member.path, item)
+			if mapErr != nil {
+				return nil, fmt.Errorf("artifact %s destination for %s: %w", item.ID, member.path, mapErr)
+			}
+			for _, output := range mapped {
+				if _, exists := seenOutput[strings.ToLower(path.Clean(output))]; !exists {
+					return nil, fmt.Errorf("artifact %s write manifest is missing mapped output %s", item.ID, output)
+				}
+			}
 		}
 		fullArchive := game.ID + "/" + item.File
 		fullManifest := manifestPath
@@ -668,6 +718,50 @@ func decodeOneJSON(data []byte, target any) error {
 		return err
 	}
 	return nil
+}
+
+func publishedOutputPaths(archivePath string, item artifact) ([]string, error) {
+	if err := validateRelativePath(archivePath); err != nil {
+		return nil, err
+	}
+	switch item.Install.Method {
+	case "extract":
+		destination := item.Install.Destination.Path
+		if destination == "." {
+			return []string{archivePath}, nil
+		}
+		output := path.Join(destination, archivePath)
+		if err := validateRelativePath(output); err != nil {
+			return nil, err
+		}
+		return []string{output}, nil
+	case "steps":
+		outputs := make([]string, 0, len(item.Install.Steps))
+		for _, step := range item.Install.Steps {
+			source := path.Clean(step.Source)
+			if source != "." && archivePath != source && !strings.HasPrefix(archivePath, source+"/") {
+				continue
+			}
+			relative := archivePath
+			if source != "." {
+				relative = strings.TrimPrefix(strings.TrimPrefix(archivePath, source), "/")
+			}
+			output := relative
+			if step.Destination.Path != "." {
+				output = path.Join(step.Destination.Path, relative)
+			}
+			if err := validateRelativePath(output); err != nil {
+				return nil, err
+			}
+			outputs = append(outputs, output)
+		}
+		if len(outputs) == 0 {
+			return nil, fmt.Errorf("archive member is not selected by any installation step")
+		}
+		return outputs, nil
+	default:
+		return nil, fmt.Errorf("unsupported install method %q", item.Install.Method)
+	}
 }
 
 func validatePublishedInstall(item artifact) error {
