@@ -5,7 +5,7 @@ use rune::{
     AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Latest, ScrollSpec, SecretInput,
     SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, spacer, text, text_input, secret_input,
 };
-use sapie_core::metadata::{preferred_cover_path, ArtworkKind, GameMetadata, GameRating};
+use sapie_core::metadata::{preferred_cover_path, ArtworkAsset, ArtworkKind, GameMetadata, GameRating};
 use sapie_core::platform::{Platform, SystemPlatform};
 use sapie_core::state::{GameRecord, LauncherState};
 use serde_json::{json, Value};
@@ -155,6 +155,7 @@ pub struct SapieApp {
     licenses_open: bool,
     cover_images: HashMap<String, Image>,
     hero_images: HashMap<String, Image>,
+    detail_hero_images: HashMap<String, Image>,
     screenshot_images: HashMap<String, Vec<Image>>,
     screenshot_open: Option<(String, usize)>,
     metadata: HashMap<String, GameMetadata>,
@@ -250,6 +251,7 @@ impl SapieApp {
             licenses_open: false,
             cover_images: HashMap::new(),
             hero_images: HashMap::new(),
+            detail_hero_images: HashMap::new(),
             screenshot_images: HashMap::new(),
             screenshot_open: None,
             metadata,
@@ -509,6 +511,7 @@ impl SapieApp {
         };
         self.cover_images.clear();
         self.hero_images.clear();
+        self.detail_hero_images.clear();
         self.screenshot_images.clear();
         for (path, record) in &self.state.games {
             let game_metadata = self.metadata.get(path);
@@ -526,14 +529,33 @@ impl SapieApp {
                 self.cover_images.insert(path.clone(), image);
             }
 
-            let hero_path = game_metadata.and_then(|metadata| {
+            let library_art_path = game_metadata.and_then(|metadata| {
                 metadata
                     .artwork
                     .iter()
-                    .find(|asset| asset.kind == ArtworkKind::Hero)
+                    .find(|asset| asset.kind == ArtworkKind::Header)
                     .and_then(|asset| asset.cached_path.as_deref())
                     .filter(|value| Path::new(value).is_file())
                     .or_else(|| {
+                        metadata
+                            .artwork
+                            .iter()
+                            .find(|asset| asset.kind == ArtworkKind::Hero)
+                            .and_then(|asset| asset.cached_path.as_deref())
+                            .filter(|value| Path::new(value).is_file())
+                    })
+            });
+            if let Some(art_path) = library_art_path {
+                self.hero_images
+                    .insert(path.clone(), cache.file(art_path, 1024.0, 1.0));
+            }
+
+            let detail_hero_path = game_metadata
+                .and_then(preferred_detail_hero_asset)
+                .and_then(|asset| asset.cached_path.as_deref())
+                .filter(|value| Path::new(value).is_file())
+                .or_else(|| {
+                    game_metadata.and_then(|metadata| {
                         metadata
                             .artwork
                             .iter()
@@ -541,10 +563,12 @@ impl SapieApp {
                             .and_then(|asset| asset.cached_path.as_deref())
                             .filter(|value| Path::new(value).is_file())
                     })
-            });
-            if let Some(hero_path) = hero_path {
-                self.hero_images
-                    .insert(path.clone(), cache.file(hero_path, 1024.0, 1.0));
+                });
+            if let Some(detail_hero_path) = detail_hero_path {
+                self.detail_hero_images.insert(
+                    path.clone(),
+                    cache.file(detail_hero_path, 1600.0, 1.0),
+                );
             }
 
             let screenshots = game_metadata
@@ -2579,6 +2603,23 @@ fn state_has_server(state: &LauncherState) -> bool {
     state.server.as_deref().is_some_and(|server| !server.trim().is_empty())
 }
 
+fn preferred_detail_hero_asset(metadata: &GameMetadata) -> Option<&ArtworkAsset> {
+    metadata
+        .artwork
+        .iter()
+        .filter(|asset| asset.kind == ArtworkKind::Hero && asset.cached_path.is_some())
+        .max_by_key(|asset| {
+            let source = asset.source_url.to_ascii_lowercase();
+            if source.contains("background_raw") {
+                3
+            } else if source.contains("background") {
+                2
+            } else {
+                1
+            }
+        })
+}
+
 fn cover_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> El {
     let image = s.hero_images.get(&record.exe_path)
         .or_else(|| s.cover_images.get(&record.exe_path));
@@ -2605,7 +2646,9 @@ fn cover_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> 
 }
 
 fn hero_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> El {
-    if let Some(image) = s.hero_images.get(&record.exe_path) {
+    if let Some(image) = s.detail_hero_images.get(&record.exe_path)
+        .or_else(|| s.hero_images.get(&record.exe_path))
+    {
         el()
             .size(width, height)
             .radius(4.0)
@@ -3099,36 +3142,60 @@ fn social_navigation(s: &SapieApp, active: Page) -> El {
         .map(|count| format!("Friends ({count})"))
         .unwrap_or_else(|| "Friends".to_owned());
 
-    col()
-        .key("social-navigation")
+    let tabs = row()
+        .key("social-tabs")
         .w_full()
-        .padding(12.0)
-        .gap(0.0)
-        .radius(8.0)
+        .h(40.0)
+        .padding(4.0)
+        .gap(4.0)
+        .radius(20.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
-        .child(
-            row()
-                .key("social-heading")
-                .w_full()
-                .h(36.0)
-                .center_y()
-                .child(text("Social").font(section_heading_style()).color(tokens::text_color())),
-        )
-        .child(el().w_full().h(1.0).fill(tokens::border()))
-        .child(
-            row()
-                .key("social-tabs")
-                .w_full()
-                .h(46.0)
-                .pt(6.0)
-                .gap(5.0)
-                .child(social_nav_tab(Page::Friends, friends_label, active))
-                .child(social_nav_tab(Page::Requests, "Requests".to_owned(), active))
-                .child(social_nav_tab(Page::Blocked, "Blocked".to_owned(), active))
-                .child(social_nav_tab(Page::Lobbies, "Lobbies".to_owned(), active))
-                .child(social_nav_tab(Page::Activity, "Activity".to_owned(), active)),
-        )
+        .child(social_nav_tab(Page::Friends, friends_label, active))
+        .child(social_nav_tab(Page::Requests, "Requests".to_owned(), active))
+        .child(social_nav_tab(Page::Blocked, "Blocked".to_owned(), active))
+        .child(social_nav_tab(Page::Lobbies, "Lobbies".to_owned(), active))
+        .child(social_nav_tab(Page::Activity, "Activity".to_owned(), active));
+
+    if active == Page::Friends {
+        col()
+            .key("social-navigation")
+            .w_full()
+            .gap(12.0)
+            .child(text("Social").font(page_heading_style()).color(tokens::text_color()))
+            .child(tabs)
+    } else {
+        col()
+            .key("social-navigation")
+            .w_full()
+            .padding(12.0)
+            .gap(0.0)
+            .radius(8.0)
+            .fill(tokens::panel())
+            .border(1.0, tokens::border())
+            .child(
+                row()
+                    .key("social-heading")
+                    .w_full()
+                    .h(36.0)
+                    .center_y()
+                    .child(text("Social").font(section_heading_style()).color(tokens::text_color())),
+            )
+            .child(el().w_full().h(1.0).fill(tokens::border()))
+            .child(
+                row()
+                    .key("social-tabs")
+                    .w_full()
+                    .h(46.0)
+                    .pt(6.0)
+                    .gap(5.0)
+                    .child(social_nav_tab(Page::Friends, friends_label, active))
+                    .child(social_nav_tab(Page::Requests, "Requests".to_owned(), active))
+                    .child(social_nav_tab(Page::Blocked, "Blocked".to_owned(), active))
+                    .child(social_nav_tab(Page::Lobbies, "Lobbies".to_owned(), active))
+                    .child(social_nav_tab(Page::Activity, "Activity".to_owned(), active)),
+            )
+    }
 }
 
 fn social_nav_tab(page: Page, label: String, active: Page) -> El {
@@ -3138,7 +3205,7 @@ fn social_nav_tab(page: Page, label: String, active: Page) -> El {
         .h(34.0)
         .px(13.0)
         .center()
-        .radius(6.0)
+        .radius(18.0)
         .role("tab")
         .label(label.clone())
         .focusable(true)
@@ -3810,7 +3877,7 @@ fn activity_view(s: &SapieApp) -> El {
         if stats.is_empty() {
             activity_empty_panel(
                 "activity-stats-empty",
-                "▥",
+                "▂▅▇",
                 "No stats synced yet",
                 "Launch a game from your library to start recording playtime and stats.",
                 "activity-go-library",
@@ -3823,7 +3890,7 @@ fn activity_view(s: &SapieApp) -> El {
     } else {
         activity_empty_panel(
             "activity-stats-unavailable",
-            "▥",
+            "▂▅▇",
             "Stats unavailable",
             "The server has not returned a stats collection for this account.",
             "activity-go-library",
@@ -3836,7 +3903,7 @@ fn activity_view(s: &SapieApp) -> El {
         if achievements.is_empty() {
             activity_empty_panel(
                 "activity-achievements-empty",
-                "♜",
+                "🏆",
                 "No achievements recorded",
                 "Achievements synced by your SAPIE server will appear here.",
                 "activity-check-sync",
@@ -3855,7 +3922,7 @@ fn activity_view(s: &SapieApp) -> El {
     } else {
         activity_empty_panel(
             "activity-achievements-unavailable",
-            "♜",
+            "🏆",
             "Achievement data unavailable",
             "The server has not returned an achievement collection for this account.",
             "activity-check-sync",
@@ -3896,8 +3963,8 @@ fn activity_view(s: &SapieApp) -> El {
                 .key("activity-kpis")
                 .w_full()
                 .gap(12.0)
-                .child(activity_metric("▥", "Stored stats", &stat_value, tokens::accent()))
-                .child(activity_metric("♜", "Achievements", &achievement_value, tokens::warning()))
+                .child(activity_metric("▂▅▇", "Stored stats", &stat_value, tokens::accent()))
+                .child(activity_metric("🏆", "Achievements", &achievement_value, tokens::warning()))
                 .child(activity_metric("✓", "Unlocked", &unlocked_value, tokens::success())),
         )
         .child(
@@ -4956,6 +5023,7 @@ mod tests {
             licenses_open: false,
             cover_images: HashMap::new(),
             hero_images: HashMap::new(),
+            detail_hero_images: HashMap::new(),
             screenshot_images: HashMap::new(),
             screenshot_open: None,
             metadata: HashMap::new(),
@@ -5812,6 +5880,35 @@ mod tests {
         }
         assert!(runtime.find("activity-stats-empty").is_some());
         assert!(runtime.find("activity-achievements-empty").is_some());
+    }
+
+    #[test]
+    fn detail_hero_prefers_store_background_over_legacy_library_hero() {
+        let metadata = GameMetadata {
+            artwork: vec![
+                ArtworkAsset {
+                    kind: ArtworkKind::Hero,
+                    source_url: "https://cdn.steam/test/library_hero.jpg".into(),
+                    cached_path: Some("/cache/library_hero.jpg".into()),
+                    ..Default::default()
+                },
+                ArtworkAsset {
+                    kind: ArtworkKind::Hero,
+                    source_url: "https://cdn.steam/test/background.jpg".into(),
+                    cached_path: Some("/cache/background.jpg".into()),
+                    ..Default::default()
+                },
+                ArtworkAsset {
+                    kind: ArtworkKind::Hero,
+                    source_url: "https://cdn.steam/test/background_raw.jpg".into(),
+                    cached_path: Some("/cache/background_raw.jpg".into()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let preferred = preferred_detail_hero_asset(&metadata).unwrap();
+        assert!(preferred.source_url.ends_with("background_raw.jpg"));
     }
 
     #[test]
