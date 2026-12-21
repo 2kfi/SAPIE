@@ -1267,7 +1267,6 @@ fn dependency_cycles_are_rejected() {
     assert!(detect_cycles(&acyclic).is_ok());
 }
 
-
 fn add_uninstall_receipt(
     data_dir: &Path,
     install_root: &Path,
