@@ -893,7 +893,9 @@ fn preview_social_page(page: Page, social: &Value) -> Option<Value> {
         })),
         Page::Blocked => Some(json!({"blocked": social["blocked"].clone()})),
         Page::Lobbies => Some(json!({"lobbies": social["lobbies"].clone()})),
-        Page::Activity => Some(json!({"events": []})),
+        // Empty arrays model an account with no synchronized records; missing arrays in a
+        // real server response remain distinguishable and render as unavailable.
+        Page::Activity => Some(json!({"events": [], "stats": [], "achievements": []})),
         _ => None,
     }
 }
