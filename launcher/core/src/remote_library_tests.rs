@@ -402,8 +402,13 @@ fn interrupted_uncommitted_install_rolls_back_files_and_marks_failed() {
         schema_version: 1,
         games: BTreeMap::new(),
     };
-    state.games.entry("123456".into()).or_default().install_root =
-        Some(install_root.canonicalize().unwrap().to_string_lossy().into_owned());
+    state.games.entry("123456".into()).or_default().install_root = Some(
+        install_root
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned(),
+    );
     artifact_state_mut(&mut state, "123456", "base").install = InstallState::Installing;
     recover_install_journals(&data_dir, &mut state).unwrap();
     assert_eq!(fs::read(&target).unwrap(), b"old");
@@ -1316,7 +1321,10 @@ fn add_uninstall_receipt(
     };
     let game = state.games.entry("123456".into()).or_default();
     game.install_root = Some(install_root.to_string_lossy().into_owned());
-    game.artifacts.entry(artifact_id.into()).or_default().install = InstallState::Installed;
+    game.artifacts
+        .entry(artifact_id.into())
+        .or_default()
+        .install = InstallState::Installed;
     save_state(data_dir, &state).unwrap();
 }
 
@@ -1359,7 +1367,10 @@ fn uninstall_removes_package_files_and_restores_originals_in_reverse_install_ord
     let state = load_state(&data_dir).unwrap();
     let game = state.games.get("123456").unwrap();
     assert!(game.install_root.is_none());
-    assert!(game.artifacts.values().all(|artifact| artifact.install == InstallState::Blocked));
+    assert!(game
+        .artifacts
+        .values()
+        .all(|artifact| artifact.install == InstallState::Blocked));
     assert!(!receipts_dir(&data_dir, "123456").exists());
     let _ = fs::remove_dir_all(temp);
 }
@@ -1390,15 +1401,19 @@ fn uninstall_preserves_modified_files_and_keeps_the_original_backup_for_recovery
     assert!(!result.complete);
     let state = load_state(&data_dir).unwrap();
     let game = state.games.get("123456").unwrap();
-    assert!(game.install_root.is_some(), "partial uninstall must remain retryable");
+    assert!(
+        game.install_root.is_some(),
+        "partial uninstall must remain retryable"
+    );
     assert_eq!(game.artifacts["base"].install, InstallState::Installed);
     assert_eq!(
         fs::read(install_root.join("bin/game.exe")).unwrap(),
         b"user-modified-version"
     );
-    let backup = remote_root(&data_dir)
-        .join("staging/123456-base/backup/bin/game.exe");
+    let backup = remote_root(&data_dir).join("staging/123456-base/backup/bin/game.exe");
     assert_eq!(fs::read(backup).unwrap(), b"original-version");
-    assert!(receipts_dir(&data_dir, "123456").join("base.json").is_file());
+    assert!(receipts_dir(&data_dir, "123456")
+        .join("base.json")
+        .is_file());
     let _ = fs::remove_dir_all(temp);
 }
