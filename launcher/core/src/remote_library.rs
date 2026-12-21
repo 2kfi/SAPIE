@@ -2072,7 +2072,7 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
                 continue;
             }
             ensure_no_symlink_ancestors(&install_root, &file.path)?;
-            let target = install_root.join(relative);
+            let target = install_root.join(&relative);
             let target_info = match fs::symlink_metadata(&target) {
                 Ok(info) => info,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
@@ -3422,12 +3422,12 @@ fn ensure_no_symlink_ancestors(root: &Path, relative: &str) -> Result<()> {
 
 fn canonical_regular_directory(path: &Path, label: &str) -> Result<PathBuf> {
     let metadata = fs::symlink_metadata(path)
-        .map_err(|error| io_error(format!("Could not inspect {label}"), error))?;
+        .map_err(|error| io_error(&format!("Could not inspect {label}"), error))?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err(invalid(format!("{label} must be a regular directory.")));
     }
     path.canonicalize()
-        .map_err(|error| io_error(format!("Could not resolve {label}"), error))
+        .map_err(|error| io_error(&format!("Could not resolve {label}"), error))
 }
 
 fn require_regular_file(path: &Path, label: &str) -> Result<bool> {
@@ -3439,7 +3439,7 @@ fn require_regular_file(path: &Path, label: &str) -> Result<bool> {
             Ok(true)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(io_error(format!("Could not inspect {label}"), error)),
+        Err(error) => Err(io_error(&format!("Could not inspect {label}"), error)),
     }
 }
 
@@ -3452,7 +3452,7 @@ fn require_regular_directory_if_present(path: &Path, label: &str) -> Result<bool
             Ok(true)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(io_error(format!("Could not inspect {label}"), error)),
+        Err(error) => Err(io_error(&format!("Could not inspect {label}"), error)),
     }
 }
 
