@@ -371,6 +371,7 @@ pub struct UninstallResult {
     pub removed_files: usize,
     pub restored_files: usize,
     pub preserved_files: usize,
+    pub recovery_backups_retained: bool,
 }
 
 fn invalid(message: impl Into<String>) -> CommandError {
@@ -2018,7 +2019,7 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
             for file in &receipt.files {
                 ensure_no_symlink_ancestors(&install_root, &file.path)?;
                 let target = install_root.join(safe_relative(&file.path)?);
-                let target_exists = match fs::symlink_metadata(&target) {
+                match fs::symlink_metadata(&target) {
                     Ok(info) if info.file_type().is_symlink() || !info.is_file() => {
                         continue;
                     }
@@ -2031,14 +2032,9 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
                             .map_err(|error| io_error("Could not remove an unchanged installed game file", error))?;
                         removed_files += 1;
                         changed = true;
-                        false
                     }
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
                     Err(error) => return Err(io_error("Could not inspect installed game file", error)),
-                };
-
-                if target_exists {
-                    continue;
                 }
                 if let Some(backup_root) = backup_root {
                     ensure_no_symlink_ancestors(backup_root, &file.path)?;
@@ -2111,13 +2107,17 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
     }
     save_state(data_dir, &state)?;
 
-    // Keep verified downloads for a future reinstall. Backups and receipts are no longer
-    // needed once the durable state says the game is uninstalled; cleanup is best-effort.
-    if let Some(receipt_directory) = canonical_receipt_dir {
-        let _ = fs::remove_dir_all(receipt_directory);
-    }
-    for staging_root in staging_roots {
-        let _ = fs::remove_dir_all(staging_root);
+    // Keep verified downloads for a future reinstall. If a user-modified file was
+    // preserved, retain receipts and backups as recovery material instead of deleting
+    // the original version that SAPIE had saved before installation.
+    let recovery_backups_retained = preserved_files > 0 && !staging_roots.is_empty();
+    if !recovery_backups_retained {
+        if let Some(receipt_directory) = canonical_receipt_dir {
+            let _ = fs::remove_dir_all(receipt_directory);
+        }
+        for staging_root in staging_roots {
+            let _ = fs::remove_dir_all(staging_root);
+        }
     }
 
     Ok(UninstallResult {
@@ -2126,6 +2126,7 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
         removed_files,
         restored_files,
         preserved_files,
+        recovery_backups_retained,
     })
 }
 
