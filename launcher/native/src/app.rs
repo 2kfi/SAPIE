@@ -3786,7 +3786,257 @@ fn lobbies_view(s: &SapieApp) -> El {
     col().key("lobbies-page").w_full().child(rows)
 }
 
+fn activity_metric(icon: &str, label: &str, value: &str, tone: Color) -> El {
+    col()
+        .key(format!("activity-metric-{}", stable_key(label)))
+        .w_full()
+        .grow(1.0)
+        .min_h(104.0)
+        .padding(13.0)
+        .gap(5.0)
+        .radius(8.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(text(icon).font(TextStyle::new(17.0, 700.0)).color(tone))
+        .child(text(value.to_owned()).font(TextStyle::new(27.0, 700.0)).color(tokens::text_color()))
+        .child(body_muted(label.to_owned()))
+}
+
+fn activity_empty_panel(
+    key: &'static str,
+    icon: &'static str,
+    title: &'static str,
+    description: &'static str,
+    button_key: &'static str,
+    button_label: &'static str,
+    button_action: impl Fn(&mut SapieApp, &mut Tx) + 'static,
+) -> El {
+    col()
+        .key(key)
+        .w_full()
+        .grow(1.0)
+        .min_h(206.0)
+        .padding(20.0)
+        .gap(9.0)
+        .center()
+        .radius(8.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(text(icon).font(TextStyle::new(31.0, 600.0)).color(tokens::accent()))
+        .child(text(title).font(type_::TITLE).color(tokens::text_color()))
+        .child(body_muted(description.to_owned()).max_lines(3))
+        .child(action_button(button_key, button_label, false, button_action))
+}
+
+fn activity_stats_panel(stats: &[Value]) -> El {
+    let mut rows = col().key("activity-stats-list").w_full().gap(0.0);
+    for stat in stats {
+        let name = value_string(stat, &["name"]);
+        let raw_value = value_string(stat, &["value"]);
+        rows = rows.child(
+            row()
+                .key(format!("activity-stat-{}", stable_key(&name)))
+                .w_full()
+                .h(42.0)
+                .px(10.0)
+                .gap(12.0)
+                .center_y()
+                .border(1.0, Color::WHITE.alpha(0.045))
+                .child(text(if name.is_empty() { "Unnamed stat".to_owned() } else { name })
+                    .font(type_::BODY)
+                    .color(tokens::text_color())
+                    .grow(1.0)
+                    .max_lines(1))
+                .child(text(if raw_value.is_empty() { "Not available".to_owned() } else { raw_value })
+                    .font(type_::LABEL)
+                    .color(tokens::secondary())),
+        );
+    }
+    card("activity-stats-panel", "Stored stats", vec![rows])
+        .w_full()
+        .grow(1.0)
+}
+
+fn activity_achievements_panel(achievements: &[Value]) -> El {
+    let mut rows = col().key("activity-achievements-list").w_full().gap(5.0);
+    let mut current_appid = String::new();
+    for achievement in achievements {
+        let appid = value_string(achievement, &["appid"]);
+        if appid != current_appid {
+            current_appid.clone_from(&appid);
+            rows = rows.child(section_title(if appid.is_empty() {
+                "Unknown App ID".to_owned()
+            } else {
+                format!("App {appid}")
+            }));
+        }
+        let achieved = achievement["achieved"].as_bool().unwrap_or(false);
+        let hidden = achievement["hidden"].as_bool().unwrap_or(false);
+        let title = if hidden && !achieved {
+            "Hidden achievement".to_owned()
+        } else {
+            let title = value_string(achievement, &["display_name", "id"]);
+            if title.is_empty() { "Unnamed achievement".to_owned() } else { title }
+        };
+        let description = if hidden && !achieved {
+            "Details are hidden by the game.".to_owned()
+        } else {
+            value_string(achievement, &["description"])
+        };
+        rows = rows.child(
+            row()
+                .key(format!("achievement-{}", stable_key(&format!("{appid}-{title}"))))
+                .w_full()
+                .min_h(58.0)
+                .px(10.0)
+                .padding(8.0)
+                .gap(12.0)
+                .center_y()
+                .radius(6.0)
+                .fill(tokens::panel())
+                .border(1.0, Color::WHITE.alpha(0.045))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(text(title).font(type_::BODY).color(tokens::text_color()).max_lines(1))
+                        .child(body_muted(description).max_lines(2)),
+                )
+                .child(inspector_pill(if achieved { "Unlocked" } else { "Locked" })),
+        );
+    }
+    card("activity-achievements-panel", "Achievements", vec![rows])
+        .w_full()
+        .grow(1.0)
+}
+
 fn activity_view(s: &SapieApp) -> El {
+    let loaded = s.social.as_ref().filter(|_| s.social_page == Some(Page::Activity));
+    let value = loaded.cloned().unwrap_or(Value::Null);
+    let (stat_count, achievement_count, unlocked_count) = activity_summary(&value);
+    let stat_value = stat_count.map(|count| count.to_string()).unwrap_or_else(|| "—".to_owned());
+    let achievement_value = achievement_count.map(|count| count.to_string()).unwrap_or_else(|| "—".to_owned());
+    let unlocked_value = unlocked_count.map(|count| count.to_string()).unwrap_or_else(|| "—".to_owned());
+    let steam_id = value_string(&value, &["steam_id"]);
+    let steam_status = if !steam_id.is_empty() {
+        format!("Steam ID: {steam_id}")
+    } else if let Some(id) = s.state.steam_id {
+        format!("Steam ID: {id}")
+    } else {
+        "Steam ID: Not linked".to_owned()
+    };
+
+    let mut stats_panel = if let Some(stats) = value["stats"].as_array() {
+        if stats.is_empty() {
+            activity_empty_panel(
+                "activity-stats-empty",
+                "▥",
+                "No stats synced yet",
+                "Launch a game from your library to start recording playtime and stats.",
+                "activity-go-library",
+                "Go to Library",
+                |s, _| s.navigate(Page::Library),
+            )
+        } else {
+            activity_stats_panel(stats)
+        }
+    } else {
+        activity_empty_panel(
+            "activity-stats-unavailable",
+            "▥",
+            "Stats unavailable",
+            "The server has not returned a stats collection for this account.",
+            "activity-go-library",
+            "Go to Library",
+            |s, _| s.navigate(Page::Library),
+        )
+    };
+
+    let achievements_panel = if let Some(achievements) = value["achievements"].as_array() {
+        if achievements.is_empty() {
+            activity_empty_panel(
+                "activity-achievements-empty",
+                "♜",
+                "No achievements recorded",
+                "Achievements synced by your SAPIE server will appear here.",
+                "activity-check-sync",
+                "Check server sync",
+                |s, _| {
+                    if s.preview_mode || s.state.steam_id.is_some() {
+                        s.navigate(Page::Activity);
+                    } else {
+                        s.notice = Some("Link a Steam account before checking activity sync.".to_owned());
+                    }
+                },
+            )
+        } else {
+            activity_achievements_panel(achievements)
+        }
+    } else {
+        activity_empty_panel(
+            "activity-achievements-unavailable",
+            "♜",
+            "Achievement data unavailable",
+            "The server has not returned an achievement collection for this account.",
+            "activity-check-sync",
+            "Check server sync",
+            |s, _| {
+                if s.preview_mode || s.state.steam_id.is_some() {
+                    s.navigate(Page::Activity);
+                } else {
+                    s.notice = Some("Link a Steam account before checking activity sync.".to_owned());
+                }
+            },
+        )
+    };
+
+    stats_panel = stats_panel.grow(1.0);
+    col()
+        .key("activity-page")
+        .w_full()
+        .gap(15.0)
+        .child(social_navigation(s, Page::Activity))
+        .child(
+            row()
+                .key("activity-heading")
+                .w_full()
+                .center_y()
+                .gap(12.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(3.0)
+                        .child(text("Activity & Stats").font(type_::TITLE).color(tokens::text_color()))
+                        .child(body_muted("Statistics and achievements synced with your SAPIE server.")),
+                )
+                .child(inspector_pill(&steam_status)),
+        )
+        .child(
+            row()
+                .key("activity-kpis")
+                .w_full()
+                .gap(12.0)
+                .child(activity_metric("▥", "Stored stats", &stat_value, tokens::accent()))
+                .child(activity_metric("♜", "Achievements", &achievement_value, tokens::warning()))
+                .child(activity_metric("✓", "Unlocked", &unlocked_value, tokens::success())),
+        )
+        .child(
+            row()
+                .key("activity-empty-states")
+                .w_full()
+                .gap(12.0)
+                .child(stats_panel)
+                .child(achievements_panel),
+        )
+        .child(if loaded.is_none() && s.busy {
+            body_muted("Loading account activity from the SAPIE server.")
+        } else {
+            text("").font(type_::LABEL).color(tokens::muted())
+        })
+}
+
+
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Activity)) else {
         return col().key("activity-page").w_full().gap(8.0)
             .child(body_text("Statistics and achievements stored by your SAPIE server."))
@@ -4675,14 +4925,15 @@ fn remote_empty(s: &SapieApp, loading: &str, empty: &str) -> El {
     }
 }
 
-fn activity_summary(value: &Value) -> (usize, usize, usize) {
-    let stats = value["stats"].as_array().map_or(0, Vec::len);
-    let achievements = value["achievements"].as_array().map_or(&[][..], Vec::as_slice);
-    let total = achievements.len();
-    let unlocked = achievements
-        .iter()
-        .filter(|achievement| achievement["achieved"].as_bool().unwrap_or(false))
-        .count();
+fn activity_summary(value: &Value) -> (Option<usize>, Option<usize>, Option<usize>) {
+    let stats = value["stats"].as_array().map(Vec::len);
+    let achievements = value["achievements"].as_array();
+    let total = achievements.map(Vec::len);
+    let unlocked = achievements.map(|items| {
+        items.iter()
+            .filter(|achievement| achievement["achieved"].as_bool().unwrap_or(false))
+            .count()
+    });
     (stats, total, unlocked)
 }
 
