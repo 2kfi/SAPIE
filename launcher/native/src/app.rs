@@ -422,13 +422,11 @@ impl SapieApp {
             self.error = Some("Install the required game packages before registering a game.".into());
             return;
         };
-        let mut dialog = rfd::FileDialog::new()
+        let dialog = rfd::FileDialog::new()
             .set_title("Choose the main game executable")
             .set_directory(&root);
         #[cfg(target_os = "windows")]
-        {
-            dialog = dialog.add_filter("Windows executables", &["exe"]);
-        }
+        let dialog = dialog.add_filter("Windows executables", &["exe"]);
         let Some(executable) = dialog.pick_file() else {
             return;
         };
