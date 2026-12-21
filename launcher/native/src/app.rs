@@ -2662,7 +2662,7 @@ fn library_empty_action_button(
 fn library_empty_state(s: &SapieApp, content_width: f32) -> El {
     let compact = content_width < 720.0;
     let card_height = if compact { 350.0 } else { 386.0 };
-    let glow_width = content_width.min(960.0).max(300.0);
+    let glow_width = content_width.clamp(300.0, 960.0);
 
     let icon = if let Some(icon) = &s.library_empty_icon {
         el()
