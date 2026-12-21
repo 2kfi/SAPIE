@@ -2061,12 +2061,13 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
 
     // Count unique files that remain but are neither a recorded installed version nor
     // a retained original. These are treated as user-owned modifications and preserved.
-    let mut preserved_paths = HashSet::new();
-    for (receipt, backup_root, _) in &receipts {
+    let mut seen_paths = HashSet::new();
+    let mut preserved_files = 0usize;
+    for (receipt, _, _) in &receipts {
         for file in &receipt.files {
             let relative = safe_relative(&file.path)?;
             let normalized = relative.to_string_lossy().replace('\\', "/");
-            if !preserved_paths.insert(normalized) {
+            if !seen_paths.insert(normalized) {
                 continue;
             }
             ensure_no_symlink_ancestors(&install_root, &file.path)?;
@@ -2077,6 +2078,7 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
                 Err(error) => return Err(io_error("Could not inspect remaining game file", error)),
             };
             if target_info.file_type().is_symlink() || !target_info.is_file() {
+                preserved_files += 1;
                 continue;
             }
             let (size, hash) = hash_file(&target)?;
@@ -2093,11 +2095,10 @@ pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult>
                     && hash_file(&backup).is_ok_and(|(backup_size, backup_hash)| backup_size == size && backup_hash == hash)
             });
             if !matches_managed_version && !matches_retained_backup {
-                preserved_paths.insert(format!("preserved:{normalized}"));
+                preserved_files += 1;
             }
         }
     }
-    let preserved_files = preserved_paths.iter().filter(|path| path.starts_with("preserved:")).count();
 
     if let Some(game) = state.games.get_mut(game_id) {
         game.install_root = None;
