@@ -144,8 +144,10 @@ pub fn uninstall_remote_game(game_id: &str) -> Result<Value, String> {
     let result = remote_library::uninstall_game(game_id, &data_dir)
         .map_err(|error| error.to_string())?;
 
-    current.games.retain(|_, record| record.remote_game_id.as_deref() != Some(game_id));
-    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    if result.complete {
+        current.games.retain(|_, record| record.remote_game_id.as_deref() != Some(game_id));
+        state::save(&platform, &current).map_err(|error| error.to_string())?;
+    }
 
     serde_json::to_value(result).map_err(|error| error.to_string())
 }
