@@ -363,6 +363,16 @@ pub struct InstallResult {
     pub installed_artifacts: Vec<String>,
 }
 
+/// Summary of a safe remote-game uninstall. Files modified outside SAPIE are preserved.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UninstallResult {
+    pub game_id: String,
+    pub install_root: PathBuf,
+    pub removed_files: usize,
+    pub restored_files: usize,
+    pub preserved_files: usize,
+}
+
 fn invalid(message: impl Into<String>) -> CommandError {
     CommandError::new(ErrorKind::InvalidArgument, message)
 }
@@ -1862,6 +1872,261 @@ pub fn saved_install_root(game_id: &str, data_dir: &Path) -> Result<Option<PathB
 pub fn is_game_installed(metadata: &GameMetadata, data_dir: &Path) -> Result<bool> {
     let state = load_state(data_dir)?;
     Ok(game_status(metadata, &state) == "installed")
+}
+
+/// Uninstall a remotely installed game using the local install receipts.
+///
+/// Installed files are removed only when their current size and SHA-256 still match
+/// the recorded package output. If an artifact replaced an existing file, its retained
+/// backup is restored. Files that no longer match any managed version are left alone.
+pub fn uninstall_game(game_id: &str, data_dir: &Path) -> Result<UninstallResult> {
+    if !safe_game_id(game_id) {
+        return Err(invalid("Game ID must be a six-digit string."));
+    }
+
+    let mut state = load_state(data_dir)?;
+    let game_state = state
+        .games
+        .get(game_id)
+        .cloned()
+        .ok_or_else(|| invalid(format!("No local installation state exists for game {game_id}.")))?;
+    let install_root_value = game_state
+        .install_root
+        .as_deref()
+        .ok_or_else(|| invalid("This remote game has no saved installation directory."))?;
+    let install_root_input = PathBuf::from(install_root_value);
+    if !install_root_input.is_absolute() {
+        return Err(invalid("Saved remote game installation root is not absolute."));
+    }
+    let install_root = canonical_regular_directory(&install_root_input, "remote game installation root")?;
+
+    let remote = canonical_regular_directory(&remote_root(data_dir), "remote library state directory")?;
+    let receipt_dir = receipts_dir(data_dir, game_id);
+    let receipt_dir_exists = require_regular_directory_if_present(&receipt_dir, "installation receipt directory")?;
+    let canonical_receipt_dir = if receipt_dir_exists {
+        let value = canonical_regular_directory(&receipt_dir, "installation receipt directory")?;
+        if !value.starts_with(&remote) || value == remote {
+            return Err(invalid("Installation receipt directory is outside the remote library state directory."));
+        }
+        Some(value)
+    } else {
+        None
+    };
+
+    let mut receipts: Vec<(InstallReceipt, Option<PathBuf>, Option<PathBuf>)> = Vec::new();
+    let mut staging_roots = HashSet::<PathBuf>::new();
+
+    if let Some(receipt_directory) = canonical_receipt_dir.as_ref() {
+        for entry in fs::read_dir(receipt_directory)
+            .map_err(|error| io_error("Could not inspect installation receipts", error))?
+        {
+            let entry = entry.map_err(|error| io_error("Could not read installation receipt entry", error))?;
+            let path = entry.path();
+            let entry_type = entry.file_type()
+                .map_err(|error| io_error("Could not inspect installation receipt type", error))?;
+            if entry_type.is_symlink() || !entry_type.is_file() {
+                return Err(invalid("Installation receipts must be regular JSON files."));
+            }
+            if path.extension().and_then(|value| value.to_str()) != Some("json") {
+                return Err(invalid("Unexpected file in the installation receipt directory."));
+            }
+
+            let artifact_id = path.file_stem()
+                .and_then(|value| value.to_str())
+                .ok_or_else(|| invalid("Installation receipt has an invalid file name."))?;
+            if !safe_artifact_id(artifact_id) {
+                return Err(invalid("Installation receipt has an invalid artifact ID."));
+            }
+            let receipt: InstallReceipt = read_json(&path, MAX_METADATA_BYTES)?;
+            if receipt.schema_version != SCHEMA_VERSION
+                || receipt.game_id != game_id
+                || receipt.artifact_id != artifact_id
+            {
+                return Err(invalid(format!("Installation receipt {artifact_id} does not match this game.")));
+            }
+
+            let mut paths = HashSet::new();
+            for file in &receipt.files {
+                let relative = safe_relative(&file.path)?;
+                let normalized = relative.to_string_lossy().replace('\\', "/");
+                if !paths.insert(normalized) || !valid_sha256(&file.sha256) {
+                    return Err(invalid(format!("Installation receipt {artifact_id} contains invalid or duplicate file entries.")));
+                }
+            }
+
+            let backup_root = if let Some(value) = receipt.retained_backup_dir.as_deref() {
+                let input = PathBuf::from(value);
+                if !input.is_absolute() || input.file_name().and_then(|name| name.to_str()) != Some("backup") {
+                    return Err(invalid(format!("Installation receipt {artifact_id} has an unsafe backup directory.")));
+                }
+                let staging_base = canonical_regular_directory(&remote.join("staging"), "installation staging directory")?;
+                let backup = canonical_regular_directory(&input, "retained installation backup directory")?;
+                let stage_input = input.parent().ok_or_else(|| invalid("Installation backup has no staging parent."))?;
+                let stage = canonical_regular_directory(stage_input, "installation staging root")?;
+                if !stage.starts_with(&staging_base)
+                    || stage == staging_base
+                    || backup.parent() != Some(stage.as_path())
+                    || !backup.starts_with(&staging_base)
+                {
+                    return Err(invalid(format!("Installation receipt {artifact_id} backup is outside its staging directory.")));
+                }
+                for file in &receipt.files {
+                    ensure_no_symlink_ancestors(&backup, &file.path)?;
+                    let backup_file = backup.join(safe_relative(&file.path)?);
+                    match fs::symlink_metadata(&backup_file) {
+                        Ok(info) if info.file_type().is_symlink() || !info.is_file() => {
+                            return Err(invalid(format!("Retained backup for {} is not a regular file.", file.path)));
+                        }
+                        Ok(_) => {}
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(io_error("Could not inspect retained installation backup", error)),
+                    }
+                }
+                staging_roots.insert(stage.clone());
+                Some((backup, stage))
+            } else {
+                None
+            };
+            receipts.push((
+                receipt,
+                backup_root.as_ref().map(|(backup, _)| backup.clone()),
+                backup_root.map(|(_, stage)| stage),
+            ));
+        }
+    }
+
+    for (artifact_id, artifact_state) in &game_state.artifacts {
+        if artifact_state.install == InstallState::Installed
+            && !receipts.iter().any(|(receipt, _, _)| receipt.artifact_id == *artifact_id)
+        {
+            return Err(invalid(format!("Installed artifact {artifact_id} has no receipt; refusing an unsafe uninstall.")));
+        }
+    }
+
+    // Newer artifacts are unwound first. Repeated passes also handle receipts whose
+    // timestamps share a second and whose directory enumeration order is unspecified.
+    receipts.sort_by(|a, b| {
+        b.0.installed_at.cmp(&a.0.installed_at)
+            .then_with(|| b.0.artifact_id.cmp(&a.0.artifact_id))
+    });
+
+    let mut removed_files = 0usize;
+    let mut restored_files = 0usize;
+    for _ in 0..=receipts.len() {
+        let mut changed = false;
+        for (receipt, backup_root, _) in &receipts {
+            for file in &receipt.files {
+                ensure_no_symlink_ancestors(&install_root, &file.path)?;
+                let target = install_root.join(safe_relative(&file.path)?);
+                let target_exists = match fs::symlink_metadata(&target) {
+                    Ok(info) if info.file_type().is_symlink() || !info.is_file() => {
+                        continue;
+                    }
+                    Ok(_) => {
+                        let (size, hash) = hash_file(&target)?;
+                        if size != file.size_bytes || !hash.eq_ignore_ascii_case(&file.sha256) {
+                            continue;
+                        }
+                        fs::remove_file(&target)
+                            .map_err(|error| io_error("Could not remove an unchanged installed game file", error))?;
+                        removed_files += 1;
+                        changed = true;
+                        false
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+                    Err(error) => return Err(io_error("Could not inspect installed game file", error)),
+                };
+
+                if target_exists {
+                    continue;
+                }
+                if let Some(backup_root) = backup_root {
+                    ensure_no_symlink_ancestors(backup_root, &file.path)?;
+                    let backup = backup_root.join(safe_relative(&file.path)?);
+                    match fs::symlink_metadata(&backup) {
+                        Ok(info) if info.file_type().is_symlink() || !info.is_file() => {
+                            return Err(invalid(format!("Retained backup for {} is not a regular file.", file.path)));
+                        }
+                        Ok(_) => {
+                            copy_file_atomic(&backup, &target)?;
+                            restored_files += 1;
+                            changed = true;
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(io_error("Could not inspect retained installation backup", error)),
+                    }
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    // Count unique files that remain but are neither a recorded installed version nor
+    // a retained original. These are treated as user-owned modifications and preserved.
+    let mut preserved_paths = HashSet::new();
+    for (receipt, backup_root, _) in &receipts {
+        for file in &receipt.files {
+            let relative = safe_relative(&file.path)?;
+            let normalized = relative.to_string_lossy().replace('\\', "/");
+            if !preserved_paths.insert(normalized) {
+                continue;
+            }
+            ensure_no_symlink_ancestors(&install_root, &file.path)?;
+            let target = install_root.join(relative);
+            let target_info = match fs::symlink_metadata(&target) {
+                Ok(info) => info,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(io_error("Could not inspect remaining game file", error)),
+            };
+            if target_info.file_type().is_symlink() || !target_info.is_file() {
+                continue;
+            }
+            let (size, hash) = hash_file(&target)?;
+            let matches_managed_version = receipts.iter().any(|(other, _, _)| {
+                other.files.iter().any(|candidate| {
+                    candidate.path == file.path
+                        && candidate.size_bytes == size
+                        && candidate.sha256.eq_ignore_ascii_case(&hash)
+                })
+            });
+            let matches_retained_backup = receipts.iter().filter_map(|(_, root, _)| root.as_ref()).any(|root| {
+                let backup = root.join(&relative);
+                fs::symlink_metadata(&backup).is_ok_and(|info| info.is_file() && !info.file_type().is_symlink())
+                    && hash_file(&backup).is_ok_and(|(backup_size, backup_hash)| backup_size == size && backup_hash == hash)
+            });
+            if !matches_managed_version && !matches_retained_backup {
+                preserved_paths.insert(format!("preserved:{normalized}"));
+            }
+        }
+    }
+    let preserved_files = preserved_paths.iter().filter(|path| path.starts_with("preserved:")).count();
+
+    if let Some(game) = state.games.get_mut(game_id) {
+        game.install_root = None;
+        for artifact in game.artifacts.values_mut() {
+            artifact.install = InstallState::Blocked;
+        }
+    }
+    save_state(data_dir, &state)?;
+
+    // Keep verified downloads for a future reinstall. Backups and receipts are no longer
+    // needed once the durable state says the game is uninstalled; cleanup is best-effort.
+    if let Some(receipt_directory) = canonical_receipt_dir {
+        let _ = fs::remove_dir_all(receipt_directory);
+    }
+    for staging_root in staging_roots {
+        let _ = fs::remove_dir_all(staging_root);
+    }
+
+    Ok(UninstallResult {
+        game_id: game_id.to_owned(),
+        install_root,
+        removed_files,
+        restored_files,
+        preserved_files,
+    })
 }
 
 pub fn download_required_artifacts(
