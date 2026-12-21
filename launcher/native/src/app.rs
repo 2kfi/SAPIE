@@ -2677,8 +2677,10 @@ fn cover_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> 
 }
 
 fn hero_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> El {
-    if let Some(image) = s.hero_images.get(&record.exe_path)
-        .or_else(|| s.detail_hero_images.get(&record.exe_path))
+    // Library hero_images prefers Steam's header artwork; Game Details must use
+    // the independently selected wide background art first.
+    if let Some(image) = s.detail_hero_images.get(&record.exe_path)
+        .or_else(|| s.hero_images.get(&record.exe_path))
     {
         el()
             .size(width, height)
