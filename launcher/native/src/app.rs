@@ -4233,6 +4233,7 @@ mod tests {
             page: Page::SignIn,
             selected_game: None,
             pending_remove: None,
+            pending_remote_uninstall: None,
             search: TextEdit::default(),
             library_filter: LibraryFilter::All,
             library_sort: LibrarySort::LastPlayed,
