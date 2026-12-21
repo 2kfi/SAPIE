@@ -132,6 +132,7 @@ enum WorkResult {
     RemoteMetadata { game_id: String, value: Value },
     RemoteInstall { value: Value },
     RemoteProgress { value: Value },
+    RemoteUninstall { game_id: String, value: Value, state: LauncherState },
     Update(Option<String>),
 }
 
@@ -140,6 +141,7 @@ pub struct SapieApp {
     page: Page,
     selected_game: Option<String>,
     pending_remove: Option<String>,
+    pending_remote_uninstall: Option<String>,
     search: TextEdit,
     library_filter: LibraryFilter,
     library_sort: LibrarySort,
@@ -228,6 +230,7 @@ impl SapieApp {
             page: if authenticated { Page::Home } else { Page::SignIn },
             selected_game: None,
             pending_remove: None,
+            pending_remote_uninstall: None,
             search: TextEdit::default(),
             library_filter: LibraryFilter::All,
             library_sort: LibrarySort::LastPlayed,
@@ -355,6 +358,7 @@ impl SapieApp {
             return;
         }
         self.remote_selected_game = Some(game_id.clone());
+        self.pending_remote_uninstall = None;
         self.remote_metadata = None;
         self.remote_install_status = None;
         self.remote_install_root = None;
@@ -449,6 +453,19 @@ impl SapieApp {
         self.begin_work("Downloading and installing optional package", move || {
             let value = service::install_remote_artifact(&game_id, &artifact_id)?;
             Ok(WorkResult::RemoteInstall { value })
+        });
+    }
+
+    fn uninstall_remote_game(&mut self, game_id: String) {
+        if self.preview_mode {
+            self.notice = Some("Remote game uninstall is disabled in preview mode.".into());
+            return;
+        }
+        self.pending_remote_uninstall = None;
+        self.begin_work("Uninstalling remote game and restoring original files", move || {
+            let value = service::uninstall_remote_game(&game_id)?;
+            let state = service::load_state()?;
+            Ok(WorkResult::RemoteUninstall { game_id, value, state })
         });
     }
 
@@ -910,6 +927,30 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.remote_install_game_id = Some(game_id.to_owned());
             s.remote_progress = service::remote_install_progress(game_id).ok();
             s.notice = s.remote_install_status.clone();
+            s.offline = false;
+        }
+        Ok(WorkResult::RemoteUninstall { game_id, value, state }) => {
+            s.state = state;
+            let removed = value["removed_files"].as_u64().unwrap_or_default();
+            let restored = value["restored_files"].as_u64().unwrap_or_default();
+            let preserved = value["preserved_files"].as_u64().unwrap_or_default();
+            let backups = value["recovery_backups_retained"].as_bool().unwrap_or(false);
+            let mut message = format!(
+                "Uninstalled {game_id}: removed {removed} package files, restored {restored} original files, and preserved {preserved} modified files."
+            );
+            if backups {
+                message.push_str(" Recovery backups were retained in SAPIE's application data because modified files were preserved.");
+            }
+            s.remote_install_status = Some(message.clone());
+            s.remote_install_root = None;
+            s.remote_install_game_id = Some(game_id.clone());
+            s.remote_progress = service::remote_install_progress(&game_id).ok();
+            s.pending_remote_uninstall = None;
+            if let Some(metadata) = s.remote_metadata.as_mut() {
+                metadata["is_installed"] = json!(false);
+                metadata["remote_install_root"] = Value::Null;
+            }
+            s.notice = Some(message);
             s.offline = false;
         }
         Ok(WorkResult::Update(version)) => {
@@ -2969,6 +3010,7 @@ fn remote_store_view(s: &SapieApp) -> El {
         let base_installed = !required_ids.is_empty() && required_ids.iter().all(|raw_id| {
             raw_id.as_str().is_some_and(|id| remote_artifact_state(&progress_items, id, "install_state") == Some("installed"))
         });
+        let has_installed_artifacts = progress_items.iter().any(|item| item["install_state"].as_str() == Some("installed"));
         if base_installed {
             details.push(body_muted("Base game installed."));
         } else if required_downloaded {
@@ -2991,6 +3033,40 @@ fn remote_store_view(s: &SapieApp) -> El {
                     move |s, _| s.download_remote_game(id.clone())
                 },
             ));
+        }
+        if has_installed_artifacts {
+            let id = game_id.to_owned();
+            details.push(action_button(
+                format!("remote-game-uninstall-request-{}", stable_key(game_id)),
+                "Uninstall game",
+                false,
+                move |s, _| s.pending_remote_uninstall = Some(id.clone()),
+            ));
+            if s.pending_remote_uninstall.as_deref() == Some(game_id) {
+                let id = game_id.to_owned();
+                details.push(card(
+                    format!("remote-game-uninstall-confirm-{}", stable_key(game_id)),
+                    "Confirm game uninstall",
+                    vec![
+                        body_text("SAPIE removes installed files only when their contents still match the recorded package hashes. Original files replaced by packages are restored; files you changed are kept."),
+                        body_muted("Downloaded package archives remain cached for a later reinstall. If modified files prevent safe restoration, the original backups are retained in SAPIE application data."),
+                        row()
+                            .gap(8.0)
+                            .child(action_button(
+                                format!("remote-game-uninstall-confirm-button-{}", stable_key(game_id)),
+                                "Confirm uninstall",
+                                true,
+                                move |s, _| s.uninstall_remote_game(id.clone()),
+                            ))
+                            .child(action_button(
+                                format!("remote-game-uninstall-cancel-{}", stable_key(game_id)),
+                                "Cancel",
+                                false,
+                                |s, _| s.pending_remote_uninstall = None,
+                            )),
+                    ],
+                ));
+            }
         }
         if let Some(artifacts) = metadata["installation"]["artifacts"].as_array() {
             for artifact in artifacts {
