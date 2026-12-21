@@ -452,10 +452,16 @@ button {
 }
 
 .store-inspector__hero {
-  display: flex;
+  display: grid;
   min-width: 0;
-  flex-direction: column;
+  grid-template-columns: minmax(92px, 115px) minmax(0, 1fr);
+  align-items: start;
   gap: 13px;
+}
+
+.store-inspector__hero .store-artwork--banner {
+  grid-column: 1 / -1;
+  aspect-ratio: 16 / 7;
 }
 
 .store-inspector__title h2 {
