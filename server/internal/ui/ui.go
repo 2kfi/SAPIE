@@ -23,6 +23,8 @@ func Handler(dir, adminAddr string) http.Handler {
 		"POST /api/v1/login",
 		"POST /api/v1/register",
 		"GET /api/v1/config",
+		"GET /api/v1/library",
+		"GET /api/v1/library/",
 		"GET /api/v1/friends",
 		"POST /api/v1/friends/{id}/invite",
 		"GET /api/v1/friends/requests",

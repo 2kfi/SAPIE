@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sapie.dev/schemas/library-v1.schema.json",
+  "title": "SAPIE remote game library catalog v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "library_revision", "updated_at", "games"],
+  "properties": {
+    "schema_version": {"type": "integer", "enum": [1]},
+    "library_revision": {"type": "integer", "minimum": 1},
+    "updated_at": {"type": "string", "format": "date-time"},
+    "games": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "metadata"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[0-9]{6}$"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 256},
+          "metadata": {"type": "string", "pattern": "^[0-9]{6}/metadata[.]json$"},
+          "poster": {"type": "string", "pattern": "^[0-9]{6}/metadata_art/[A-Za-z0-9._/-]+$"}
+        }
+      }
+    }
+  }
+}

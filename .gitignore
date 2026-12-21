@@ -39,3 +39,6 @@ CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
 compile_commands.json
+
+# Locally staged remote game packages and large archives.
+/game-lib/
