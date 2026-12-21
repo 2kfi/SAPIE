@@ -2960,10 +2960,6 @@ fn extract_archive(
                 .sync_all()
                 .map_err(|error| io_error("Could not sync staged game file", error))?;
         }
-        for (_, output, _) in outputs.iter_mut() {
-            // Close each handle before applying permissions or later reopening it.
-            let _ = output;
-        }
         drop(outputs);
 
         let digest = format!("{:x}", hasher.finalize());
