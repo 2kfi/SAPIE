@@ -2787,8 +2787,8 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                 .size(28.0, 28.0)
                 .center()
                 .radius(14.0)
-                .fill(Color.BLACK.alpha(0.20))
-                .child(text("⌄").font(TextStyle::new(18.0, 500.0)).color(Color.WHITE.alpha(0.78)))
+                .fill(Color::BLACK.alpha(0.20))
+                .child(text("⌄").font(TextStyle::new(18.0, 500.0)).color(Color::WHITE.alpha(0.78)))
                 .absolute(content_width * 0.5 - 14.0, hero_height - 20.0),
         ]);
 
