@@ -31,6 +31,87 @@ func randomFile(t *testing.T,path string,size int) {
 	writeBytes(t,path,data)
 }
 
+func TestMetadataSetSupportsExtendedMetadataFields(t *testing.T) {
+	temp := t.TempDir()
+	work := filepath.Join(temp, "work")
+	source := filepath.Join(temp, "source")
+	writeBytes(t, filepath.Join(source, "game.bin"), []byte("game payload"))
+	if _, err := InitProject(work, "654321", "Metadata Example", source); err != nil {
+		t.Fatal(err)
+	}
+	requirements := filepath.Join(temp, "system-requirements.json")
+	writeBytes(t, requirements, []byte("{\"minimum\":{\"os\":\"Windows 10\",\"memory\":\"8 GB\"}}"))
+	var output bytes.Buffer
+	args := []string{
+		"metadata", "set", "--id", "654321", "--work-dir", work,
+		"--release-date", "2024-06-15", "--developer", "Example Studio",
+		"--category", "Single-player", "--category", "Steam Achievements",
+		"--platform", "Windows", "--platform", "Linux",
+		"--game-mode", "Single-player", "--game-mode", "Co-op",
+		"--short-description", "A concise summary.",
+		"--description", "A longer game description.",
+		"--age-rating", "PEGI 12",
+		"--official-website", "https://example.test/game",
+		"--system-requirements", requirements,
+		"--metadata-source", "steam|https://store.steampowered.com/app/654321/|2026-12-21T07:00:00Z",
+	}
+	if err := Run(args, &output); err != nil {
+		t.Fatalf("metadata set: %v", err)
+	}
+	if !strings.Contains(output.String(), "Updated metadata for 654321") {
+		t.Fatalf("unexpected CLI output: %q", output.String())
+	}
+	project := filepath.Join(work, "654321")
+	if err := BuildBase(project, defaultPartSize); err != nil {
+		t.Fatal(err)
+	}
+	built, err := BuildProject(project, filepath.Join(temp, "dist", "654321"), defaultPartSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(built, "metadata.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var metadata map[string]any
+	if err := json.Unmarshal(data, &metadata); err != nil {
+		t.Fatal(err)
+	}
+	game := metadata["game"].(map[string]any)
+	assertStringList := func(key string, expected []string) {
+		t.Helper()
+		actual, ok := game[key].([]any)
+		if !ok || len(actual) != len(expected) {
+			t.Fatalf("game.%s = %#v, want %v", key, game[key], expected)
+		}
+		for index, value := range expected {
+			if actual[index] != value {
+				t.Fatalf("game.%s[%d] = %#v, want %q", key, index, actual[index], value)
+			}
+		}
+	}
+	assertStringList("categories", []string{"Single-player", "Steam Achievements"})
+	assertStringList("platforms", []string{"Windows", "Linux"})
+	assertStringList("game_modes", []string{"Single-player", "Co-op"})
+	if game["short_description"] != "A concise summary." || game["description"] != "A longer game description." ||
+		game["age_rating"] != "PEGI 12" || game["official_website"] != "https://example.test/game" {
+		t.Fatalf("extended scalar metadata was not preserved: %#v", game)
+	}
+	requirementObject, ok := game["system_requirements"].(map[string]any)
+	if !ok || requirementObject["minimum"] == nil {
+		t.Fatalf("system requirements were not preserved: %#v", game["system_requirements"])
+	}
+	sources, ok := metadata["metadata_sources"].([]any)
+	if !ok || len(sources) != 1 {
+		t.Fatalf("metadata sources = %#v, want one source", metadata["metadata_sources"])
+	}
+	sourceRecord := sources[0].(map[string]any)
+	if sourceRecord["provider"] != "steam" || sourceRecord["url"] != "https://store.steampowered.com/app/654321/" ||
+		sourceRecord["retrieved_at"] != "2026-12-21T07:00:00Z" {
+		t.Fatalf("metadata source record = %#v", sourceRecord)
+	}
+}
+
 func TestPackageDirectoryBuildsMultiArtifactGameAndPublishes(t *testing.T) {
 	temp:=t.TempDir()
 	source:=filepath.Join(temp,"source")
