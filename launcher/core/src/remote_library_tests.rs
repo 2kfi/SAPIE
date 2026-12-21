@@ -402,6 +402,8 @@ fn interrupted_uncommitted_install_rolls_back_files_and_marks_failed() {
         schema_version: 1,
         games: BTreeMap::new(),
     };
+    state.games.entry("123456".into()).or_default().install_root =
+        Some(install_root.canonicalize().unwrap().to_string_lossy().into_owned());
     artifact_state_mut(&mut state, "123456", "base").install = InstallState::Installing;
     recover_install_journals(&data_dir, &mut state).unwrap();
     assert_eq!(fs::read(&target).unwrap(), b"old");
@@ -411,6 +413,73 @@ fn interrupted_uncommitted_install_rolls_back_files_and_marks_failed() {
     );
     assert!(!journal_path.exists());
     let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
+fn recovery_rejects_journal_game_roots_and_backups_outside_their_saved_directories() {
+    for tamper_game_root in [true, false] {
+        let temp = std::env::temp_dir().join(format!(
+            "sapie-journal-boundary-{}-{}",
+            unique_stamp(),
+            tamper_game_root
+        ));
+        let data_dir = temp.join("data");
+        let install_root = temp.join("game");
+        let outside_root = temp.join("outside");
+        let stage = remote_root(&data_dir).join("staging").join("base-boundary");
+        fs::create_dir_all(install_root.join("bin")).unwrap();
+        fs::create_dir_all(&outside_root).unwrap();
+        fs::create_dir_all(stage.join("backup")).unwrap();
+        let in_root_target = install_root.join("bin/game.exe");
+        let outside_target = outside_root.join("game.exe");
+        fs::write(&in_root_target, b"new").unwrap();
+        fs::write(&outside_target, b"outside-original").unwrap();
+        let outside_backup = outside_root.join("backup.bin");
+        fs::write(&outside_backup, b"outside-backup").unwrap();
+
+        let saved_root = install_root.canonicalize().unwrap();
+        let journal_root = if tamper_game_root {
+            outside_root.canonicalize().unwrap()
+        } else {
+            saved_root.clone()
+        };
+        let backup = if tamper_game_root {
+            stage.join("backup/bin/game.exe")
+        } else {
+            outside_backup.clone()
+        };
+        let journal = InstallJournal {
+            game_id: "123456".into(),
+            artifact_id: "base".into(),
+            install_root: journal_root.to_string_lossy().into_owned(),
+            staging_root: stage.canonicalize().unwrap().to_string_lossy().into_owned(),
+            committed: false,
+            files: vec![JournalFile {
+                path: "bin/game.exe".into(),
+                had_existing: true,
+                backup: backup.to_string_lossy().into_owned(),
+            }],
+        };
+        let journal_path = transactions_dir(&data_dir).join("123456-base.json");
+        atomic_write(&journal_path, &serde_json::to_vec(&journal).unwrap()).unwrap();
+        let mut state = PersistedRemoteState {
+            schema_version: SCHEMA_VERSION,
+            games: BTreeMap::new(),
+        };
+        state.games.entry("123456".into()).or_default().install_root =
+            Some(saved_root.to_string_lossy().into_owned());
+        artifact_state_mut(&mut state, "123456", "base").install = InstallState::Installing;
+
+        assert!(
+            recover_install_journals(&data_dir, &mut state).is_err(),
+            "tampered journal path was accepted (game_root={tamper_game_root})"
+        );
+        assert_eq!(fs::read(&in_root_target).unwrap(), b"new");
+        assert_eq!(fs::read(&outside_target).unwrap(), b"outside-original");
+        assert_eq!(fs::read(&outside_backup).unwrap(), b"outside-backup");
+        assert!(journal_path.is_file());
+        let _ = fs::remove_dir_all(temp);
+    }
 }
 
 #[test]
