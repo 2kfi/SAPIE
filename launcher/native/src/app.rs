@@ -3151,7 +3151,7 @@ fn social_navigation(s: &SapieApp, active: Page) -> El {
         .radius(20.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
-        .child(social_nav_tab(Page::Friends, friends_label, active))
+        .child(social_nav_tab(Page::Friends, friends_label.clone(), active))
         .child(social_nav_tab(Page::Requests, "Requests".to_owned(), active))
         .child(social_nav_tab(Page::Blocked, "Blocked".to_owned(), active))
         .child(social_nav_tab(Page::Lobbies, "Lobbies".to_owned(), active))
