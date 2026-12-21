@@ -1045,7 +1045,12 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies |
         Page::Activity | Page::Settings | Page::Logs
     );
-    let page_width = if narrow_page { content_width.min(760.0) } else { content_width };
+    let page_width = match s.page {
+        Page::Activity => content_width.min(900.0),
+        Page::Friends => content_width.min(760.0),
+        _ if narrow_page => content_width.min(760.0),
+        _ => content_width,
+    };
 
     let mut content = Vec::new();
     if s.offline {
@@ -1154,7 +1159,7 @@ fn top_navigation(s: &SapieApp) -> El {
         )
         .child(nav_tab(s, Page::Home, "Home"))
         .child(nav_tab(s, Page::Library, "Library"))
-        .child(nav_menu_trigger("nav-social-menu", "Social", "social", social_active, s.nav_menu_open.as_deref(), s.nav_caret.as_ref()))
+        .child(nav_social_tab(s, social_active))
         .child(spacer());
 
     if s.preview_mode {
@@ -1240,6 +1245,49 @@ fn top_navigation(s: &SapieApp) -> El {
     }
 
     col().key("launcher-shell-header").w_full().gap(0.0).children(items)
+}
+
+fn nav_social_tab(s: &SapieApp, selected: bool) -> El {
+    let is_open = s.nav_menu_open.as_deref() == Some("social");
+    col()
+        .key("nav-social-tab")
+        .w(86.0)
+        .gap(0.0)
+        .child(
+            row()
+                .w_full()
+                .h(52.0)
+                .center()
+                .gap(5.0)
+                .role("button")
+                .label("Social menu")
+                .focusable(true)
+                .press_on_return()
+                .cursor(Cursor::Pointer)
+                .hover_fill(tokens::panel_hover())
+                .on_press(|s: &mut SapieApp| {
+                    s.nav_menu_open = if s.nav_menu_open.as_deref() == Some("social") {
+                        None
+                    } else {
+                        Some("social".to_owned())
+                    };
+                })
+                .child(text("Social").font(type_::BODY).color(if selected || is_open {
+                    tokens::text_color()
+                } else {
+                    tokens::secondary()
+                }))
+                .child(if let Some(icon) = &s.nav_caret {
+                    el().size(10.0, 10.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
+                } else {
+                    text("⌄").font(type_::LABEL).color(tokens::secondary())
+                }),
+        )
+        .child(el().w_full().h(2.0).fill(if selected {
+            tokens::accent()
+        } else {
+            Color::TRANSPARENT
+        }))
 }
 
 fn nav_menu_row(key: &'static str, children: Vec<El>) -> El {
@@ -1896,7 +1944,7 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
     });
 
     let collection_title = match s.library_filter {
-        LibraryFilter::All => "Your collection",
+        LibraryFilter::All => "Library",
         LibraryFilter::RecentlyPlayed => "Recently played",
         LibraryFilter::Favorites => "Your favorites",
         LibraryFilter::Installed => "Installed games",
@@ -2022,7 +2070,7 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
         s.selected_game.as_deref() == Some(game.exe_path.as_str())
     });
     let library_content = if selected_is_visible {
-        let inspector_width = (content_width * 0.29).clamp(220.0, 310.0);
+        let inspector_width = (content_width * 0.29).clamp(340.0, 380.0);
         let grid_width = (content_width - inspector_width - 14.0).max(320.0);
         row()
             .key("library-selected-layout")
@@ -2146,26 +2194,6 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
         .child(action_button("library-inspector-folder", "Folder", false, |s, _| {
             s.open_selected_folder();
         }))
-        .child(action_button("library-inspector-details", "Details", false, move |s, _| {
-            s.selected_game = Some(path.clone());
-            s.load_selected_game_options();
-            s.navigate(Page::Game);
-        }))
-        .child(action_button(
-            "library-inspector-favorite",
-            if record.favorite { "★" } else { "☆" },
-            false,
-            {
-                let favorite_path = record.exe_path.clone();
-                let next = !record.favorite;
-                move |s, _| s.game_action(
-                    favorite_path.clone(),
-                    GameCommand::Favorite(next),
-                    "Updating favorite",
-                    Page::Library,
-                )
-            },
-        ))
         .child(library_overflow_menu(
             s,
             &record.exe_path,
@@ -2215,7 +2243,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
     let columns = library_columns(content_width);
     let gap = 14.0;
     let tile_width = library_tile_width(content_width);
-    let cover_height = tile_width * 1.5;
+    let cover_height = tile_width * 0.64;
     let mut grid = col().key("library-cover-grid").w_full().gap(18.0);
     let mut current_row = Vec::with_capacity(columns);
 
@@ -2256,11 +2284,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
             .child(text("●").font(type_::LABEL).color(status_color))
             .child(text(status).font(type_::LABEL).color(tokens::secondary()))
             .child(spacer())
-            .child(if record.favorite {
-                text("★").font(type_::LABEL).color(tokens::accent())
-            } else {
-                text("").font(type_::LABEL).color(tokens::muted())
-            })
+            .child(library_favorite_button(record))
             .child(library_overflow_menu(
                 s,
                 &path,
@@ -2456,6 +2480,18 @@ fn library_overflow_menu(s: &SapieApp, path: &str, has_app_id: bool) -> El {
             },
         ));
     if is_open {
+        let details_path = path.to_owned();
+        menu = menu.child(action_button(
+            format!("library-game-details-{}", key),
+            "Open full details",
+            false,
+            move |s, _| {
+                s.metadata_menu_open = None;
+                s.selected_game = Some(details_path.clone());
+                s.load_selected_game_options();
+                s.navigate(Page::Game);
+            },
+        ));
         if s.preview_mode {
             menu = menu.child(body_muted(
                 "Preview metadata is loaded from the isolated cache; recache is disabled.",
@@ -2488,15 +2524,40 @@ fn library_filter_matches(record: &GameRecord, filter: LibraryFilter, is_install
 }
 
 fn library_columns(content_width: f32) -> usize {
-    ((content_width.max(0.0) + 14.0) / 204.0)
+    ((content_width.max(0.0) + 14.0) / 274.0)
         .floor()
-        .clamp(2.0, 6.0) as usize
+        .clamp(2.0, 5.0) as usize
 }
 
 fn library_tile_width(content_width: f32) -> f32 {
     let columns = library_columns(content_width);
     let gaps = 14.0 * columns.saturating_sub(1) as f32;
-    ((content_width.max(0.0) - gaps) / columns as f32).clamp(150.0, 205.0)
+    ((content_width.max(0.0) - gaps) / columns as f32).clamp(180.0, 260.0)
+}
+
+fn library_favorite_button(record: &GameRecord) -> El {
+    let path = record.exe_path.clone();
+    let next = !record.favorite;
+    row()
+        .key(format!("library-favorite-{}", stable_key(&path)))
+        .size(24.0, 24.0)
+        .center()
+        .role("button")
+        .label(if record.favorite { "Remove favorite" } else { "Add favorite" })
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut SapieApp| {
+            s.game_action(
+                path.clone(),
+                GameCommand::Favorite(next),
+                "Updating favorite",
+                Page::Library,
+            );
+        })
+        .child(text(if record.favorite { "★" } else { "☆" })
+            .font(type_::BODY)
+            .color(if record.favorite { tokens::accent() } else { tokens::muted() }))
 }
 
 fn state_has_server(state: &LauncherState) -> bool {
@@ -2504,7 +2565,8 @@ fn state_has_server(state: &LauncherState) -> bool {
 }
 
 fn cover_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> El {
-    let image = s.cover_images.get(&record.exe_path);
+    let image = s.hero_images.get(&record.exe_path)
+        .or_else(|| s.cover_images.get(&record.exe_path));
     if let Some(image) = image {
         el()
             .size(width, height)
@@ -2559,7 +2621,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     let backup_exists = record.original_library.as_deref()
         .is_some_and(|value| Path::new(value).is_file());
     let can_play = exists && installed && record.configured;
-    let hero_height = (content_width * 0.40).clamp(420.0, 700.0);
+    let hero_height = (content_width * 0.35).clamp(390.0, 510.0);
 
     let meta_line = s.metadata.get(&path).map(|metadata| {
         let mut parts = Vec::new();
@@ -2634,9 +2696,6 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     );
     hero_actions = hero_actions
         .child(favorite)
-        .child(action_button("game-open-folder-hero", "Folder", false, |s, _| {
-            s.open_selected_folder();
-        }))
         .child(library_overflow_menu(
             s,
             &path,
@@ -2748,8 +2807,8 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     let metadata_sidebar = card("game-metadata-sidebar", "Game metadata", detail_rows);
     let mut main = col().key("game-details-main").w_full().gap(12.0);
     if let Some(metadata) = s.metadata.get(&path) {
-        let description = metadata.description.as_deref()
-            .or(metadata.short_description.as_deref())
+        let description = metadata.short_description.as_deref()
+            .or(metadata.description.as_deref())
             .map(clean_game_description)
             .unwrap_or_default();
         if !description.is_empty() {
