@@ -277,6 +277,15 @@ fn multi_step_manifest_paths_map_to_the_declared_destinations() {
 }
 
 #[test]
+fn optional_install_entrypoint_rejects_required_base_artifacts() {
+    let required = base_artifact("base-001", true, empty_dependency());
+    let optional = base_artifact("addon-001", false, empty_dependency());
+
+    assert!(ensure_optional_artifact(&required).is_err());
+    assert!(ensure_optional_artifact(&optional).is_ok());
+}
+
+#[test]
 fn multi_step_install_can_copy_one_archive_member_to_multiple_destinations() {
     let temporary = tempfile::tempdir().unwrap();
     let archive_path = temporary.path().join("patch.tar.gz");
