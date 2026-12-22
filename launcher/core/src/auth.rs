@@ -497,7 +497,7 @@ mod tests {
     use super::*;
     use crate::platform::{FakePlatform, Platform};
     use std::io::{Read, Write};
-    use std::net::TcpListener;
+    use std::net::{TcpListener, TcpStream};
     use std::sync::mpsc;
     use std::thread;
 
@@ -718,6 +718,40 @@ mod tests {
         assert!(!is_expired(Some(now_secs() + 3600)));
     }
 
+    fn read_http_request(stream: &mut TcpStream) -> String {
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 4096];
+        let mut expected_len = None;
+
+        loop {
+            let size = stream.read(&mut buffer).unwrap();
+            assert!(size > 0, "connection closed before the request was complete");
+            request.extend_from_slice(&buffer[..size]);
+
+            if expected_len.is_none() {
+                if let Some(header_end) = request.windows(4).position(|window| window == b"\\r\\n\\r\\n") {
+                    let headers = String::from_utf8_lossy(&request[..header_end]);
+                    let content_length = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .unwrap_or(0);
+                    expected_len = Some(header_end + 4 + content_length);
+                }
+            }
+
+            if expected_len.is_some_and(|length| request.len() >= length) {
+                break;
+            }
+        }
+
+        String::from_utf8_lossy(&request).into_owned()
+    }
+
     fn serve_with_capture(
         status: &str,
         body: &str,
@@ -731,11 +765,7 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let handle = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0u8; 8192];
-            let size = stream.read(&mut request).unwrap();
-            sender
-                .send(String::from_utf8_lossy(&request[..size]).into_owned())
-                .unwrap();
+            sender.send(read_http_request(&mut stream)).unwrap();
             stream.write_all(response.as_bytes()).unwrap();
         });
         (
