@@ -52,6 +52,12 @@ pub fn server_candidates(server: &str) -> Result<Vec<String>> {
     if raw.is_empty() {
         return Err(CommandError::new(ErrorKind::InvalidServer, "Enter a server host or URL."));
     }
+    if raw.contains('\'') {
+        return Err(CommandError::new(
+            ErrorKind::InvalidServer,
+            "Invalid server hostname. Hostnames cannot contain apostrophes.",
+        ));
+    }
     let explicit_scheme = raw.starts_with("http://") || raw.starts_with("https://");
     if !explicit_scheme && raw.contains("://") {
         return Err(CommandError::new(
@@ -615,9 +621,11 @@ mod tests {
         handle.join().unwrap();
 
         let request = requests.recv().unwrap();
-        assert!(request.starts_with("POST /api/v1/register HTTP/1.1"));
-        assert!(request.contains(r#""username":"alice""#));
-        assert!(request.contains(r#""password":"pw""#));
+        let (headers, body) = request.split_once("\r\n\r\n").unwrap();
+        assert!(headers.starts_with("POST /api/v1/register HTTP/1.1"));
+        let payload: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(payload["username"], "alice");
+        assert_eq!(payload["password"], "pw");
     }
 
     #[test]
