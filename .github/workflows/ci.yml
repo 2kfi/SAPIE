@@ -336,11 +336,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Restore npm package cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-sapie-npm-v1-${{ hashFiles('web/package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-sapie-npm-v1-${{ hashFiles('web/package-lock.json') }}-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24.15.0'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          package-manager-cache: false
       - name: Build web UI
         run: cd web && npm ci && npm run build
       - name: Web UI tests
