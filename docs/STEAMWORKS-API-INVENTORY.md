@@ -114,6 +114,50 @@ Priority: keep LAN discovery separate from Internet directory providers. Add an 
 
 Source: [steam_matchmaking_servers.cpp](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_matchmaking_servers.cpp), [session.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/session/session.go), [router.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/router/router.go).
 
+### ISteamMasterServerUpdater: DP master-server registration
+
+This is a separate interface from `ISteamMatchmakingServers`. It is the game-server-facing contract used to register a running dedicated server with a DP/ID Tech master server through the game's UDP socket.
+
+**Current SAPIE state:** `client/dll/steam_masterserver_updater.h` exposes the interface but is effectively a stub:
+
+- `SetActive`, `SetHeartbeatInterval`, `SetBasicServerData`, `SetKeyValue`, `ClearAllKeyValues`, `NotifyShutdown`, and `ForceHeartbeat` do not retain or act on their arguments.
+- `HandleIncomingPacket` returns true without parsing or validating the packet.
+- `GetNextOutgoingPacket` always returns 0, so no heartbeat or challenge response is sent.
+- `AddMasterServer` and `RemoveMasterServer` always return true but do not manage an endpoint; `GetNumMasterServers` and `GetMasterServerAddress` always return 0.
+
+Classification: **Stub; dedicated-server registration with a DP master server is not implemented in SAPIE.**
+
+#### What the two companion repositories establish
+
+[2kfi/open-iw5](https://github.com/2kfi/open-iw5) contains a working reference implementation of the `ISteamMasterServerUpdater` socket-sharing contract and a small DP packet encoder/parser:
+
+1. The game server sends an out-of-band `heartbeat` packet (four 0xFF bytes followed by the command).
+2. The master responds to the registration source with `getinfo <challenge>`.
+3. The updater replies with `infoResponse` and an info string containing at least `gamename`, `protocol`, `clients`, `bots`, `hostname`, and the returned `challenge`.
+4. Heartbeats are repeated on a configurable interval (30 seconds by default in that reference).
+
+The engine/game server owns the UDP socket in GameSocketShare mode. `HandleIncomingPacket` validates packets addressed to the updater, while `GetNextOutgoingPacket` hands the game the bytes and destination to send. This is not a separate SAPIE TCP/protobuf connection.
+
+[2kfi/master-server](https://github.com/2kfi/master-server) implements the matching UDP master-side behavior:
+
+- Receives `heartbeat`, records the source endpoint, and schedules a `getinfo` challenge.
+- Validates the returned `infoResponse` challenge before marking the server registered.
+- Serves `getservers <game> <protocol>` queries and emits compact address/port tuples, split into UDP-sized responses and terminated by `EOT`.
+- Matches the requested game identifier and protocol exactly when producing the list.
+
+#### Important boundary: server registration is not the browser API
+
+The `open-iw5` repository's `ISteamMatchmakingServers` implementation is still stubbed: its Internet/LAN/Favorites/History/etc. methods return null/zero. MW3's observed engine-side discovery is instead redirected to a configured DP master endpoint by the separate `master_endpoint_override` mechanism. Its configuration guide explicitly distinguishes master discovery/registration from game traffic and from the Steam API replacement.
+
+Therefore, the repositories provide two reusable *protocol references*, not an existing SAPIE browser integration:
+
+- Port/independently implement the **server updater** contract in `Steam_Masterserver_Updater` to register dedicated servers with DPMS.
+- Separately design the **Internet browser provider** for `Steam_Matchmaking_Servers`: issue `getservers`, parse the endpoint list, query server details as required by the target game, preserve Steam callback/lifetime semantics, and merge it with local/LAN results without conflating providers.
+- Keep SAPIE's current lobby service and DPMS server directory separate. DPMS is not a SAPIE lobby backend and does not relay gameplay traffic.
+- The current DPMS game-name map explicitly lists `IW4`, `IW5`, `IW6`, `IW7`, `S1`, and `T7`. Do not assume it already covers all four roadmap titles; missing game identifiers and each title's exact protocol number need their own evidence and tests.
+
+The protocol references are [open-iw5 updater](https://github.com/2kfi/open-iw5/blob/master/src/steam/interfaces/master_server_updater.cpp), [open-iw5 protocol](https://github.com/2kfi/open-iw5/blob/master/src/steam/master_server_protocol.cpp), [DPMS registration handler](https://github.com/2kfi/master-server/blob/master/src/services/info_response_command.cpp), and [DPMS server-list handler](https://github.com/2kfi/master-server/blob/master/src/services/getservers_command.cpp).
+
 ### ISteamUserStats: stats and achievements
 
 | Method / behavior | Current source behavior | Classification |
