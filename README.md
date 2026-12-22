@@ -1,4 +1,8 @@
-# SAPIE
+<p align="center">
+  <img src="design/mark.svg" alt="SAPIE mark" width="72" height="72">
+</p>
+
+<h1 align="center">SAPIE</h1>
 
 <p align="center">
   <strong>Your games. Your server.</strong><br>
@@ -199,10 +203,12 @@ See the **[Build guide](docs/BUILD.md)** for platform dependencies and the full 
 
 ## Brand identity
 
-SAPIE has an approved visual identity. The product voice is short and factual, with the public line **“Your games. Your server.”** The descriptor is **“Old Steam games, no Steam client.”**
+SAPIE's visual direction is documented and uses the public line **“Your games. Your server.”** The descriptor is **“Old Steam games, no Steam client.”**
 
-The launcher identity uses the **Nested** keyhole-and-play mark direction, a Manrope wordmark, Manrope interface typography, IBM Plex Mono for machine values, a dark neutral interface, and a restrained violet accent. The brand is part of the product, not a placeholder theme.
+The current repository assets include a keyhole-and-play mark and a Manrope wordmark. The SVG artwork is still marked provisional in the design files; it should not be described as final G1-approved artwork until that gate is complete.
 
+- [SAPIE mark SVG](design/mark.svg)
+- [SAPIE wordmark SVG](design/wordmark.svg)
 - [Brand identity and usage rules](design/identity.md)
 - [Branding implementation guide](AGENTS-BRANDING.md)
 - [Identity sign-off and CI evidence](docs/verification/0.5-identity-gate.md)
