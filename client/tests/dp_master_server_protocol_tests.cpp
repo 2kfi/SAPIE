@@ -99,10 +99,16 @@ int main()
             "getinfo",
             "getinfo ",
             "getinfo one two",
+            "getinfo bad\\slash",
             "getinfo\\bad",
             "getinfoXYZ one",
             "infoResponse \\gamename\\IW5",
         };
+
+        std::string control_challenge = prefix + "getinfo token";
+        control_challenge.push_back('\x01');
+        Packet invalid_control;
+        CHECK(!parse_server_packet(control_challenge.data(), static_cast<int>(control_challenge.size()), invalid_control));
 
         for (const auto& payload : malformed)
         {
