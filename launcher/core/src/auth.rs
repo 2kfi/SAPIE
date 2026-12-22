@@ -62,10 +62,16 @@ pub fn server_candidates(server: &str) -> Result<Vec<String>> {
 
     // A single-label bare hostname is often entered as an mDNS short name. Try its
     // literal host first, then the standard .local name for both transport schemes.
+    let short_name_probe = Url::parse(&format!("https://{raw}")).ok();
     let try_mdns_suffix = !explicit_scheme
-        && !raw.contains(':')
-        && !raw.contains('.')
-        && !raw.eq_ignore_ascii_case("localhost");
+        && short_name_probe
+            .as_ref()
+            .and_then(Url::host_str)
+            .is_some_and(|host| {
+                !host.contains('.')
+                    && !host.contains(':')
+                    && !host.eq_ignore_ascii_case("localhost")
+            });
 
     let primary_inputs = if explicit_scheme {
         vec![raw.to_owned()]
@@ -550,6 +556,15 @@ mod tests {
         assert_eq!(
             server_candidates("server-node.local").unwrap(),
             vec!["https://server-node.local:8081", "http://server-node.local:8081"]
+        );
+        assert_eq!(
+            server_candidates("server-node:8081").unwrap(),
+            vec![
+                "https://server-node:8081",
+                "https://server-node.local:8081",
+                "http://server-node:8081",
+                "http://server-node.local:8081"
+            ]
         );
         assert_eq!(
             server_candidates("oh-hay-its-my-server.local:8081").unwrap(),
