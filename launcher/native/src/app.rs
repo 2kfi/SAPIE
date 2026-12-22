@@ -1002,13 +1002,13 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     s.refresh_metadata();
 }
 
-fn controller_back(s: &mut SapieApp) {
+fn controller_back(s: &mut SapieApp) -> bool {
     if s.busy {
-        return;
+        return false;
     }
     if s.licenses_open {
         s.licenses_open = false;
-        return;
+        return true;
     }
     if s.screenshot_open.take().is_some()
         || s.nav_menu_open.take().is_some()
@@ -1016,10 +1016,10 @@ fn controller_back(s: &mut SapieApp) {
         || s.pending_remove.take().is_some()
         || s.pending_remote_uninstall.take().is_some()
     {
-        return;
+        return true;
     }
     let page = match s.page {
-        Page::SignIn | Page::Home => return,
+        Page::SignIn | Page::Home => return false,
         Page::Game => Page::Library,
         Page::Library
         | Page::RemoteStore
@@ -1035,9 +1035,11 @@ fn controller_back(s: &mut SapieApp) {
         | Page::Logs => Page::Home,
     };
     s.navigate(page);
+    true
 }
 
-fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) {
+fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) -> bool {
+    let mut input_changed = false;
     let mut activate = false;
     let mut back = false;
     let mut held_direction = None;
@@ -1089,6 +1091,7 @@ fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) {
                 GamepadDirection::Right => Key::Right,
             };
             tx.send_key(KeyEvent::from(key));
+            input_changed = true;
             s.gamepad_next_repeat_at = now + 0.36;
         }
     } else if let Some(direction) = held_direction {
@@ -1100,6 +1103,7 @@ fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) {
                 GamepadDirection::Right => Key::Right,
             };
             tx.send_key(KeyEvent::from(key));
+            input_changed = true;
             s.gamepad_next_repeat_at = now + 0.12;
         }
     }
@@ -1108,18 +1112,20 @@ fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) {
         // Route controller activation through Rune's normal focused-key path so every
         // press_on_return control behaves the same as keyboard Enter.
         tx.send_key(KeyEvent::from(Key::Enter));
+        input_changed = true;
     }
     if back {
-        controller_back(s);
+        input_changed |= controller_back(s);
     }
 
     if s.gamepad.is_some() {
         tx.wake_after(std::time::Duration::from_millis(60));
     }
+    input_changed
 }
 
 fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
-    poll_gamepad(s, _now, tx);
+    let gamepad_changed = poll_gamepad(s, _now, tx);
     let mut metadata_changed = false;
     let mut progress_changed = false;
     if s.busy && matches!(s.page, Page::RemoteStore | Page::Downloads) && !s.preview_mode {
@@ -1163,7 +1169,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             }
             tx.instant();
         }
-        return metadata_changed || progress_changed;
+        return gamepad_changed || metadata_changed || progress_changed;
     };
     s.busy = false;
     let refresh_metadata_after_state = matches!(&result, Ok(WorkResult::State { .. }))
