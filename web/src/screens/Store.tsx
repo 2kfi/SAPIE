@@ -1,3 +1,5 @@
+import type { Session } from '../api'
+import type { Route } from '../routes'
 import { useEffect, useMemo, useState } from 'react'
 import {
   artifactDownloadUrl,
@@ -127,7 +129,7 @@ function PackageRow({ artifact, gameId }: { artifact: StoreArtifact; gameId: str
 function EmptyInspector() {
   return (
     <section className="store-inspector store-inspector--empty" aria-label="Game details">
-      <div className="store-inspector__empty-mark" aria-hidden="true">S</div>
+      <div className="store-inspector__empty-mark" aria-hidden="true"><img src="/mark.svg" alt="" /></div>
       <h2>Select a game</h2>
       <p>Choose a title from the catalog to view its details and published packages.</p>
     </section>
@@ -260,7 +262,13 @@ function GameInspector({
   )
 }
 
-export default function Store() {
+type Props = {
+  onNavigate: (route: Route) => void
+  session: Session | null
+  onSignOut: () => void
+}
+
+export default function Store({ onNavigate, session, onSignOut }: Props) {
   const [catalog, setCatalog] = useState<StoreCatalog | null>(null)
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState<string | null>(null)
@@ -338,13 +346,25 @@ export default function Store() {
     <div className="store-app">
       <header className="store-topbar">
         <a className="store-brand" href="/" aria-label="SAPIE Store">
-          <span className="store-brand__mark" aria-hidden="true">S</span>
+          <span className="store-brand__mark" aria-hidden="true"><img src="/mark.svg" alt="" /></span>
           <span className="store-brand__name">SAPIE</span>
         </a>
         <span className="store-topbar__divider" aria-hidden="true" />
         <span className="store-topbar__section">STORE</span>
         <div className="store-topbar__spacer" />
         <span className="store-topbar__context">YOUR SERVER CATALOG</span>
+        <div className="store-topbar__actions">
+          {session ? (
+            <>
+              <span className="store-topbar__user">{session.personaName || session.username}</span>
+              <button type="button" onClick={() => onNavigate('friends')}>Friends</button>
+              <button type="button" onClick={() => onNavigate('account')}>Profile</button>
+              <button type="button" onClick={onSignOut}>Sign out</button>
+            </>
+          ) : (
+            <button type="button" className="store-sign-in" onClick={() => onNavigate('login')}>Sign in</button>
+          )}
+        </div>
       </header>
 
       <main className="store-main">
@@ -400,12 +420,12 @@ export default function Store() {
           </section>
         ) : catalogLoading && !catalog ? (
           <section className="store-state" aria-live="polite">
-            <div className="store-loading-mark" aria-hidden="true">S</div>
+            <div className="store-loading-mark" aria-hidden="true"><img src="/mark.svg" alt="" /></div>
             <p>Loading this server’s published games…</p>
           </section>
         ) : catalog && catalog.games.length === 0 ? (
           <section className="store-state">
-            <div className="store-loading-mark" aria-hidden="true">S</div>
+            <div className="store-loading-mark" aria-hidden="true"><img src="/mark.svg" alt="" /></div>
             <h2>No games published</h2>
             <p>This server’s catalog is valid, but no games have been published yet.</p>
           </section>

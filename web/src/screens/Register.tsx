@@ -83,7 +83,7 @@ export default function Register({ onConnected, onBack }: Props) {
       <section className="login-card" aria-labelledby="register-title">
         <div className="login-card__head">
           <span className="mark" aria-hidden="true">
-            S
+            <img src="/mark.svg" alt="" />
           </span>
           <div>
             <h1 id="register-title">Create an account</h1>

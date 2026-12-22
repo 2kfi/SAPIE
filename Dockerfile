@@ -1,4 +1,4 @@
-FROM node:20-alpine AS web-build
+FROM node:24-alpine AS web-build
 WORKDIR /src
 COPY web/package.json web/package-lock.json ./web/
 RUN cd web && npm ci
@@ -29,4 +29,4 @@ VOLUME ["/data"]
 EXPOSE 47584 8081
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s CMD wget -q -O /dev/null http://127.0.0.1:8081/ || exit 1
 ENTRYPOINT ["/usr/local/bin/sapie-server"]
-CMD ["--admin-listen=127.0.0.1:8080", "--ui-listen=0.0.0.0:8081", "--ui-dir=/app/web/dist", "--library-dir=/data/game-lib"]
+CMD ["--admin-listen=127.0.0.1:8080", "--ui-listen=0.0.0.0:8081", "--ui-dir=/app/web/dist", "--library-dir=/data/game-lib", "--db=/data/sapie.db"]

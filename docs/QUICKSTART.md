@@ -39,26 +39,63 @@ restart without it. From source, use `go run ./cmd/sapie-server` with the same f
 `server/` directory.
 
 The admin token is generated on first start, printed once, and stored in `sapie.db` so it survives
-restarts. Pass `--admin-token <token>` to override it for one run. With Docker, run Compose from the
-repository root; the token appears in `docker compose logs`:
+restarts. Pass `--admin-token <token>` to override it for one run.
+
+### Docker Compose
 
 ```sh
-docker compose up --build
+cp .env.example .env
+# Set SAPIE_ALLOW_REGISTER=true only while creating accounts.
+docker compose up -d --build
+docker compose logs -f sapie-server
 ```
 
-The admin API is reachable only from the host at `http://127.0.0.1:8080`; pass the token as a `Bearer` token. Port 47584 is the binary protobuf game protocol, not HTTP. A browser pointed at it shows a connection reset.
+Open `http://<server-host>:8081`. The defaults publish TCP game traffic on `47584` and the
+web UI on `8081`. Change `SAPIE_GAME_BIND`, `SAPIE_GAME_PORT`, `SAPIE_UI_BIND` and
+`SAPIE_UI_PORT` in `.env` to change host bindings and published ports. Registration is off by
+default; temporarily set `SAPIE_ALLOW_REGISTER=true` to create accounts, then set it back to
+`false` and run `docker compose up -d`.
+
+The named `sapie-data` volume persists the database, generated admin token and game library.
+`docker compose down` preserves it. `docker compose down -v` permanently removes that volume.
+The admin API listens on `127.0.0.1:8080` inside the container and is not published to the host.
+Port 47584 is the binary protobuf game protocol, not HTTP. A browser pointed at it shows a connection reset.
 
 The web UI on 8081 serves the SPA and proxies only user API routes (config, register, login, friends, invite, lobbies, join, own stats). Admin-only paths such as `/api/v1/users` and account CRUD return 404 on 8081 and still work on 8080. Plain HTTP on the LAN means session tokens cross it in cleartext.
 
 ## Web UI
 
-With `--ui-listen` enabled, open `http://<server-host>:8081` in a browser. Login uses `POST /api/v1/login`; registration is offered only when `GET /api/v1/config` reports `allow_register: true`, which requires `--allow-register`. The SPA uses a relative `/api/v1` base when served this way.
+With `--ui-listen` enabled, open `http://<server-host>:8081` in a browser. The Store is public;
+use its **Sign in** entry to reach account login. Registration is offered only when
+`GET /api/v1/config` reports `allow_register: true`, which requires `--allow-register` (or
+`SAPIE_ALLOW_REGISTER=true` in Compose). The SPA uses a relative `/api/v1` base when served this way.
+When the page is served over plain HTTP, the UI displays a warning because session tokens are not
+encrypted in transit. Put an HTTPS reverse proxy in front of the UI/API on untrusted networks.
 
 ## Friends
 
 Friend management is in the web UI. Open Friends, enter a username, send a request, and accept an
 incoming one. Accepting writes both friendship directions and pushes a fresh snapshot to the game
 socket. There is no SQLite step. Requests, remove, block and unblock are documented in `docs/API.md`.
+
+## Desktop server addresses and controls
+
+The desktop launcher accepts a full `http://` or `https://` URL, with or without an explicit port.
+If the port is omitted, it defaults to `8081`. Explicit schemes are respected. A bare IP or hostname
+tries HTTPS first and then HTTP if the HTTPS connection cannot be established. mDNS names such as
+`server-node.local` are accepted. A bare single-label name such as `server-node` also probes
+`server-node.local`, keeping HTTPS candidates ahead of HTTP candidates. An apostrophe is not a valid hostname character; use
+`oh-hay-its-my-server.local` rather than `oh-hay-it's-my-server.local`.
+
+The server's built-in web/API listener is HTTP by default. `--tls-cert` and `--tls-key` secure the
+game-protocol listener, not the web UI. To use HTTPS for desktop sign-in, terminate TLS on a reverse
+proxy and enter that proxy's HTTPS URL. The launcher will not silently fall back to HTTP when a
+certificate fails validation; use a trusted certificate, or explicitly choose `http://` on a trusted
+LAN. When an HTTP fallback succeeds, the launcher warns that the session is unencrypted.
+
+Use Tab / Shift+Tab, arrow keys and Enter to move through desktop controls. A connected controller
+can use its D-pad or left stick to move focus, the south face button (Xbox A / PlayStation Cross) to
+activate the focused action, and the east face button (Xbox B / PlayStation Circle) to go back.
 
 ## Game setup
 
