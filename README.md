@@ -1,110 +1,193 @@
 # SAPIE
 
-![SAPIE wordmark, provisional](design/wordmark.svg)
+<p align="center">
+  <strong>Your old games. Your server. Another round.</strong><br>
+  A self-hosted online backend for supported legacy Steam games.
+</p>
 
-**Your games. Your server.**
+<p align="center">
+  <a href="https://github.com/2kfi/SAPIE/releases/latest"><img src="https://img.shields.io/github/v/release/2kfi/SAPIE?label=latest%20release" alt="Latest release"></a>
+  <a href="https://github.com/2kfi/SAPIE/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/2kfi/SAPIE/ci.yml?branch=dev-client&label=CI" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/2kfi/SAPIE" alt="License"></a>
+</p>
 
-Old Steam games, no Steam client, your own server. SAPIE is a non-commercial Steam API replacement
-for games you already own, for gamers by gamers.
+**SAPIE (Steam API Emulator)** is a non-commercial, self-hosted compatibility project that gives supported older PC games an online layer you can run yourself. It recreates the Steam-facing services a game expects, then connects players through a SAPIE server instead of relying on the original Steam online backend.
 
-The wordmark is provisional and pending G1. See `design/identity.md`.
+The goal is simple: **keep older games playable with your friends, on infrastructure you control.**
 
-## Quick start
+SAPIE is actively developed. Compatibility is game-specific, and not every Steam game or online feature is supported yet. It is not affiliated with, endorsed by, or connected to Valve or Steam.
 
-Download the newest archive from the [releases page](https://github.com/2kfi/SAPIE/releases), unpack
-it, and start the server from the unpacked directory:
+## What SAPIE does
 
-```sh
+SAPIE is made of four pieces that work together:
+
+| Part | What it does |
+| --- | --- |
+| **Desktop launcher** | Finds and configures your game, installs the matching SAPIE compatibility library, keeps the original library backed up, and launches the game. |
+| **Game-side library** | A Goldberg-derived Steam API compatibility layer that handles supported game calls and communicates with your SAPIE server. |
+| **SAPIE server** | A Go server with SQLite storage for accounts, identity, presence, friends, lobbies, achievements, stats, and game traffic. |
+| **Web interface** | A browser-based interface for signing in, registering when enabled, managing friends, and viewing lobbies and account information. |
+
+### Main features
+
+- **Your own accounts:** create SAPIE accounts with server-assigned SteamIDs.
+- **Friends and presence:** friend requests, online status, invites, blocking, and friend management.
+- **Lobbies:** create, browse, join, and invite friends to game sessions.
+- **Achievements and stats:** store and retrieve supported game achievements and statistics.
+- **Peer networking:** direct UDP traffic when a peer route is available, with server relay fallback.
+- **A real game library:** add installed games, inspect detected details, repair or restore the original game library, and launch from one place.
+- **Optional remote game library:** host an operator-managed catalog of game packages for the launcher.
+
+The launcher and game-side library do the platform-specific work. The server owns account identity and shared online state.
+
+## Platform support
+
+The current build matrix covers:
+
+| Component | Targets |
+| --- | --- |
+| Desktop launcher | Windows x64, Linux x64, Linux ARM64 |
+| Game-side compatibility libraries | Windows x86/x64, Linux x86/x64/ARM64 |
+| Game API variants | Legacy and modern Steam interface eras |
+| Server | Windows and Linux, x86, x64, and ARM64 builds |
+
+That is ten game-side library variants across the five platform targets and two interface eras. The exact game compatibility still depends on what each title uses.
+
+## Get started
+
+### 1. Download SAPIE
+
+Get the latest release from the **[SAPIE Releases page](https://github.com/2kfi/SAPIE/releases/latest)**.
+
+For the simplest setup, download the full server bundle for the machine that will host your SAPIE server. The bundle includes the server, launcher, game-side libraries, and web UI.
+
+### 2. Start your server
+
+From the extracted bundle, start the server with registration enabled for initial account creation:
+
+```bash
+# Linux
+./sapie-server --allow-register
+```
+
+```powershell
+# Windows PowerShell
+.\sapie-server.exe --allow-register
+```
+
+The default ports are:
+
+| Port | Purpose | Default address |
+| --- | --- | --- |
+| TCP 47584 | SAPIE game protocol | All network interfaces |
+| 8081 | Web UI and user API | All network interfaces |
+| 8080 | Admin API | 127.0.0.1 only |
+
+The first start generates an admin token and prints it in the server log. It is saved in the database for later restarts, so keep the token private.
+
+### 3. Create your accounts
+
+Open **http://127.0.0.1:8081** on the server itself, or use **http://<server-ip>:8081** from another device on your network.
+
+Create the accounts you need, then restart the server without `--allow-register` to turn public registration off again:
+
+```bash
 ./sapie-server
 ```
 
-No flags needed. Game protocol: port 47584. Admin API: 127.0.0.1:8080. Web UI: 0.0.0.0:8081.
-The admin token is generated on first start, printed once, and saved in `sapie.db` so it stays the
-same across restarts. Pass `--admin-token <token>` to override it. Registration is off by default;
-start once with `--allow-register` to create accounts from the web UI, then restart without it.
+### 4. Add and launch a game
 
-After enabling registration as above, open `http://<server-ip>:8081`, register two accounts, and log
-in. Add friends from the Friends screen by entering a username and sending a request. No database
-editing is needed.
+Start `launcher/sapie-launcher` (or `launcher/sapie-launcher.exe` on Windows), sign in using your SAPIE server address, and add a game by selecting its installed executable.
 
-The SAPIE Launcher handles game setup. Add an executable, confirm the detected arch, era and appid,
-and the launcher copies the matching `steam_api` library, writes `sapie_server.txt` and
-`steam_appid.txt`, and starts the game in one click. It passes the session through a short-lived
-`steam_settings/sapie_client.json` file (mode 0600 on Unix). Older setups can still set
-`SAPIE_USERNAME` and `SAPIE_PASSWORD` in the game environment; that path is a fallback, not the
-preferred handoff. See [Quickstart](docs/QUICKSTART.md).
+Review the detected platform, interface era, and AppID before adding it to your library. The launcher installs the matching compatibility library, keeps an original backup, and gives you a Play action from your library.
 
-Port 47584 is the binary game protocol, not HTTP. A browser pointed at it showing "connection reset"
-is normal.
+For the full walkthrough and manual setup, see the **[Quickstart guide](docs/QUICKSTART.md)**.
 
-## Downloads
+### Docker
 
-Release archives are attached to numeric `0.x` tags on the
-[releases page](https://github.com/2kfi/SAPIE/releases). The `0.4` tag and its assets are published.
-The 0.5 work in this tree is code-complete but unreleased; no 0.5 tag or artifacts are recorded. See
-[Upgrading from 0.4 to 0.5](docs/UPGRADE.md) for the documented path.
+You can also build and run the server with Docker Compose from the repository root:
 
-| Release | Notes |
+```bash
+docker compose up --build
+```
+
+The Compose setup keeps its data in the persistent `sapie-data` volume. Account registration is disabled by default; see the Quickstart and server options before inviting other players.
+
+## Important security notes
+
+- Registration is **off by default**. Enable it only while creating accounts, then disable it again.
+- The admin API listens on `127.0.0.1:8080` by default. Keep it private and do not expose it through your reverse proxy.
+- The web UI uses plain HTTP by default. Session tokens can be read by someone able to observe that network traffic. Use a TLS reverse proxy on networks you do not fully trust.
+- The game protocol uses TCP port `47584`. It is not an HTTP endpoint, so opening it in a browser will not work.
+
+Read the **[Security guide](docs/SECURITY.md)** before exposing a server beyond a trusted local network.
+
+## Compatibility and current status
+
+SAPIE is still under active development. The presence of a feature in the code does not mean every game, operating system, or network configuration has been verified with a real game session.
+
+When reporting compatibility, include the game title and build, operating system, CPU architecture, SAPIE version, server setup, and the exact behavior you observed. Be clear about what worked and what you could not verify. Please do not upload game files, account passwords, session tokens, or admin tokens.
+
+## Contributing
+
+**Contributions are welcome.** Bug reports, compatibility reports, test cases, documentation improvements, and code contributions are all useful.
+
+A good contribution starts with a clear problem and a reproducible report. For a bug or compatibility issue, include:
+
+- The game and game build, plus the operating system and architecture.
+- The SAPIE version and whether you used a packaged or source build.
+- Steps to reproduce, expected behavior, and actual behavior.
+- Relevant logs with passwords, session tokens, and admin tokens removed.
+
+For code contributions:
+
+1. Branch from `dev-client`.
+2. Open your pull request against `dev-client`. It is the default development and integration branch.
+3. Keep the change focused and explain the reason for it.
+4. Run the relevant checks and include the results in your pull request.
+5. Update documentation when behavior or setup changes.
+
+Do not push directly to `main-client` or create release tags as part of normal development. Release tags trigger the build and publishing workflow.
+
+### Useful checks
+
+Run the checks that match the area you changed:
+
+```bash
+# Go server
+cd server && go test ./... && go vet ./...
+
+# Shared Rust core
+cd launcher && cargo test
+cd launcher && cargo clippy --all-targets -- -D warnings
+
+# Native desktop launcher
+cd launcher/native && cargo test
+cd launcher/native && cargo fmt --check
+cd launcher/native && cargo clippy --all-targets -- -D warnings
+
+# Web interface
+cd web && npm ci && npm run build && npm test
+
+# Keep protocol copies in sync
+bash tools/check-proto-sync.sh
+```
+
+See the **[Build guide](docs/BUILD.md)** for platform dependencies and the full build matrix, and **[Contributing guide](docs/CONTRIBUTING.md)** for repository workflow details.
+
+## Project docs
+
+| Document | Description |
 | --- | --- |
-| `0.3` | Tagged at a docs-only commit on `dev-client`. Check the release page for any attached assets. |
-| `0.2` | Prior published release with archives and a container image. |
-| `0.1` | Frozen, no P2P or web UI. |
+| [Quickstart](docs/QUICKSTART.md) | Set up a server, create accounts, and connect a game. |
+| [Build guide](docs/BUILD.md) | Build requirements, platform targets, and CI details. |
+| [HTTP API](docs/API.md) | Server endpoints and account/social API. |
+| [Protocol](docs/PROTOCOL.md) | Game client and server protocol. |
+| [Security](docs/SECURITY.md) | Listener exposure, tokens, and TLS guidance. |
+| [Game metadata](docs/METADATA.md) | Metadata and artwork providers. |
+| [Remote game library](docs/REMOTE-GAME-LIBRARY.md) | Publish and serve an operator-managed game catalog. |
+| [License](LICENSE) | License text for the project components covered by it. |
 
-Published archives contain the launcher, the server, all ten `steam_api/<target>-<era>` variants,
-`QUICKSTART.md`, and sample config files. The Windows zip also includes Steamless and its NOTICE.
+---
 
-Container images follow `ghcr.io/2kfi/sapie-server:<tag>` plus `:latest`. With Docker Compose, run
-`docker compose up --build` from the repo root; the generated token appears in `docker compose logs`.
-The Compose file serves the built web UI on host loopback port 8081.
-
-## What you get
-
-- Accounts with server-assigned SteamIDs, friends, presence, and invites with connect strings.
-- Add, remove, block and unblock friends through requests in the web UI.
-- Lobbies you can create, list, and join.
-- Achievements and stats, with hidden achievements kept from non-owners.
-- A LAN web UI on 8081 for login, registration, friends, and lobbies.
-- Direct UDP peer-to-peer game traffic when a peer hint is available, with a server relay fallback.
-
-## Server options
-
-The launcher has Windows-x86 and Linux-x86 client builds for both the legacy and modern Steam interface eras. Server release binaries include Linux/386 and Windows/386 alongside amd64 and arm64.
-
-Every flag has a default; pass one only to change it. `--port` sets the game protocol port (default
-`47584`), `--admin-listen` the admin API (default `127.0.0.1:8080`, requires a `Bearer` token),
-`--ui-listen` the web UI (default `0.0.0.0:8081`), `--ui-dir` the built SPA (default `./web/dist`),
-and `--db` the database (default `sapie.db`). `--allow-register` is off by default;
-`--admin-token` overrides the stored token for that run. `--tls-cert` and `--tls-key` together enable
-TLS on the game listener.
-
-Only user API routes are proxied through 8081; admin paths return 404 there and still work on 8080.
-The UI is plain HTTP, so session tokens cross the LAN in cleartext.
-
-## Friends
-
-Friend management is an API, not a database edit. In the web UI, open Friends, enter a username, send
-a request, and accept an incoming one. Accepting writes both friendship directions and pushes a fresh
-friend snapshot to the game socket. Invites and friend-gated P2P use that graph. Request, remove,
-block and unblock routes are listed in [API](docs/API.md).
-
-## Steamless
-
-The launcher can unpack SteamStub-packed Windows executables. Steamless is an unmodified Windows-only
-sidecar with its own NOTICE in the Windows archive. Do not modify it.
-
-## More
-
-[Game setup and flags](docs/QUICKSTART.md) · [Building and CI](docs/BUILD.md) ·
-[Protocol and API](docs/PROTOCOL.md) · [HTTP API](docs/API.md) · [Security](docs/SECURITY.md) ·
-[Contributing](docs/CONTRIBUTING.md) · [Changelog](docs/CHANGELOG.md) · [Upgrade](docs/UPGRADE.md) ·
-[Known limits](dev_notes.md)
-
-A headless two-client C++ to Go session is recorded in
-[0.4 two-client verification](docs/verification/0.4-two-client.md). A real MW2 run, native GUI
-click-through, NAT and relay path selection are UNVERIFIED. Development happens on `dev-client`
-(default), released from `main-client`.
-
-## License
-
-Goldberg fork, LGPLv3 ([LICENSE](LICENSE)). Steamless NOTICE:
-`client/src-tauri/resources/steamless/NOTICE.md`.
+**Have a game you want to bring back online?** Open an issue with its details and what you have tested: [github.com/2kfi/SAPIE/issues](https://github.com/2kfi/SAPIE/issues).
