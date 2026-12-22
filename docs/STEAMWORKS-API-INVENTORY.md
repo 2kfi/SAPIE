@@ -151,6 +151,28 @@ Classification: **Local/emulated; no Valve ownership validation.** A focused per
 
 Source: [steam_apps.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_apps.h), [PROTOCOL.md](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/docs/PROTOCOL.md).
 
+### ISteamUtils: timing, metadata, images, and call results
+
+The Utils implementation exposes useful local functionality but several values are fixed or synthetic:
+
+| Method / behavior | Current source behavior | Classification |
+| --- | --- | --- |
+| `GetAppID` | Returns the locally configured app ID. | Implemented (local). |
+| `GetImageSize` / `GetImageRGBA` | Reads images registered in the local settings image map. | Implemented (local); peer avatar content is currently blank. |
+| `GetConnectedUniverse` | Always returns the public universe. | Fixed compatibility value. |
+| `GetIPCountry` | Always returns `US`. | Placeholder. |
+| `GetSecondsSinceComputerActive` | Returns app-active time plus a fixed 2000 seconds. | Placeholder. |
+| `GetCurrentBatteryPower` | Always returns 255 (AC power). | Fixed compatibility value. |
+| `GetCSERIPPort` | Always returns false. | Unsupported. |
+| `IsAPICallCompleted` | Treats a special call handle as completed/failed; otherwise reports complete when a callback result exists. | Partial; not a complete asynchronous Steam call lifecycle. |
+| `GetAPICallFailureReason` | Always returns no failure. | Placeholder. |
+| `GetIPCCallCount` | Increments by 123 per call. | Placeholder/debug behavior. |
+| `SetWarningMessageHook` | Empty implementation. | Stub. |
+
+The central `Steam_Client::RunCallbacks` path drives network polling and the client/server callback queues, but the Utils call-result helpers' immediate-completion behavior means asynchronous semantics need a separate audit. Do not mark a method compatible merely because a callback result can be retrieved.
+
+Sources: [steam_utils.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_utils.h), [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_client.cpp).
+
 ## Current Go game-protocol dispatch
 
 After the first login frame, the Go session loop explicitly handles:
