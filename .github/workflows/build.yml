@@ -19,8 +19,11 @@ defaults:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    # The reusable CI workflow contains a conditional README screenshot publisher
+    # that requires contents: write. The job is skipped for tag builds, but the
+    # caller must still grant the maximum permission requested by the callee.
     permissions:
-      contents: read
+      contents: write
 
   proto-sync:
     needs: ci
