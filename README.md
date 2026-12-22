@@ -7,13 +7,13 @@
 
 <p align="center">
   <a href="https://github.com/2kfi/SAPIE/releases/latest"><img src="https://img.shields.io/github/v/release/2kfi/SAPIE?label=latest%20release" alt="Latest release"></a>
-  <a href="https://img.shields.io/github/actions/workflow/status/2kfi/SAPIE/ci.yml?branch=dev-client"><img src="https://img.shields.io/github/actions/workflow/status/2kfi/SAPIE/ci.yml?branch=dev-client&label=CI" alt="CI status"></a>
+  <a href="https://github.com/2kfi/SAPIE/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/2kfi/SAPIE/ci.yml?branch=dev-client&label=CI" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/2kfi/SAPIE" alt="License"></a>
 </p>
 
 **SAPIE (Steam API Emulator)** is a non-commercial, self-hosted Steam API compatibility project for older PC games you already own. It gives supported games an online backend you control, so you can keep playing with friends without depending on the Steam client and the original online services.
 
-The goal is straightforward: **keep older games playable, and put the server back in the hands of the people playing them.**
+SAPIE's goal: **keep the games you own playable with friends, using a server you control.**
 
 SAPIE is an independent project. It is not affiliated with, endorsed by, or connected to Valve or Steam. Compatibility is game-specific; not every Steam game or online feature is supported.
 
@@ -100,7 +100,7 @@ The first start generates an admin token and prints it in the server log. It is 
 
 ### 3. Create your accounts
 
-Open **http://127.0.0.1:8081** on the server itself, or use **http://<server-ip>:8081** from another device on your network.
+Open **http://127.0.0.1:8081** on the server itself, or use `http://your-server-ip:8081` from another device on your network.
 
 Create the accounts you need, then restart the server without `--allow-register` to turn public registration off again:
 
