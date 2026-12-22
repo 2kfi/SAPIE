@@ -1,0 +1,16 @@
+name: cancel-obsolete-0.6.0-build
+on:
+  push:
+    paths:
+      - .github/workflows/cancel-obsolete-0.6.0-build.yml
+permissions:
+  contents: read
+  actions: write
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel pre-fix 0.6.0 build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel 50999606024 --repo 2kfi/SAPIE
