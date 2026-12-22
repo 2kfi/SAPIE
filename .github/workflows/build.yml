@@ -55,7 +55,7 @@ jobs:
             ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-
       - name: Toolchain
         run: |
-          pacman -Syu --noconfirm   ccache
+          pacman -Syu --noconfirm cmake ninja git go python protobuf ccache mingw-w64-gcc aarch64-linux-gnu-gcc lib32-glibc lib32-gcc-libs
           ccache --max-size=150M
           ccache --zero-stats
       - name: Protobuf for target
