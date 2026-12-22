@@ -25,7 +25,11 @@ if [[ ! -f "$toolchain" ]]; then
   exit 1
 fi
 prefix="$REPO_ROOT/third_party/protobuf/$target"
-tmp="$(mktemp -d /tmp/sapie-protobuf.XXXXXX)"
+# Use a stable in-workspace path so ccache can normalize source paths between
+# clean Protobuf builds. The CMake tree is still discarded after installation.
+tmp="$REPO_ROOT/.cache/protobuf-build/$target"
+rm -rf "$tmp"
+mkdir -p "$tmp"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Building protobuf-lite ($PROTOBUF_TAG) for $target into $prefix"
@@ -78,7 +82,13 @@ if [[ "$protoc_version" != "libprotoc 36.1" ]]; then
 fi
 echo "Using $protoc_version from the pinned v36.1 release"
 
+cmake_args=()
+if command -v ccache >/dev/null 2>&1; then
+  cmake_args+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache" "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
+fi
+
 cmake -S "$tmp/src" -B "$tmp/build" -G Ninja \
+  "${cmake_args[@]}" \
   -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
   -DCMAKE_INSTALL_PREFIX="$prefix" \
   -DCMAKE_BUILD_TYPE=Release \
