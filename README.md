@@ -42,16 +42,11 @@ The server owns account identity and shared online state. The game-side library 
 
 ## Screenshots
 
-SAPIE's UI screenshots are not mockups. CI captures PNGs from the **real Rust/Rune desktop launcher renderer** and uploads them as workflow artifacts.
+Captured by CI from the **real Rust/Rune desktop launcher renderer**, not mockups.
 
-Every Linux native-launcher CI run that reaches the screenshot step publishes:
+![SAPIE desktop launcher gallery showing Home, Library, Game Details, and Friends](docs/screenshots/ci-gallery.webp)
 
-| Artifact | Contents |
-| --- | --- |
-| `sapie-rune-ui-pngs` | Full launcher PNG gallery: Home, Library, game details, Add Game, Friends, Requests, Lobbies, Settings, Logs, and more. |
-| `sapie-rune-reference-viewport` | A focused set of key screens captured at 1344×756 for consistent review. |
-
-**[Open SAPIE CI runs and download the latest PNG galleries](https://github.com/2kfi/SAPIE/actions/workflows/ci.yml)**. Open the latest run and look under **Artifacts** for the two names above.
+[View the latest CI run and the complete PNG gallery](https://github.com/2kfi/SAPIE/actions/workflows/ci.yml).
 
 ## Platform support
 
