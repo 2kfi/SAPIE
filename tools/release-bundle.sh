@@ -33,6 +33,10 @@ server_path() {
   if [[ -d "$path" ]]; then
     path="$path/$1"
   fi
+  # Go emits Windows binaries with an .exe suffix; Linux binaries are extensionless.
+  if [[ ! -f "$path" && -f "$path.exe" ]]; then
+    path="$path.exe"
+  fi
   require_file "$path"
   printf '%s\n' "$path"
 }
