@@ -1,0 +1,17 @@
+name: dispatch-0.6.0-once
+on:
+  push:
+    branches: [dev-client]
+    paths:
+      - ".github/workflows/dispatch-0.6.0-once.yml"
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch versioned build from dev-client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-versioned-from-dev-client.yml --ref dev-client -f release_tag=0.6.0
