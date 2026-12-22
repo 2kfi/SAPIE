@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+include(CTest)
+
 set(SAPIE_INTERFACE_ERA "legacy" CACHE STRING "Steam interface era: legacy or modern")
 set_property(CACHE SAPIE_INTERFACE_ERA PROPERTY STRINGS legacy modern)
 if(NOT SAPIE_INTERFACE_ERA MATCHES "^(legacy|modern)$")
@@ -134,6 +136,15 @@ if(UNIX AND NOT CMAKE_CROSSCOMPILING)
   endif()
   target_link_libraries(sapie_login_smoke PRIVATE steam_api ${SAPIE_PROTOBUF_LIBRARY} Threads::Threads)
   set_target_properties(sapie_login_smoke PROPERTIES CXX_VISIBILITY_PRESET hidden)
+endif()
+
+if(BUILD_TESTING AND UNIX AND NOT CMAKE_CROSSCOMPILING)
+  add_executable(dp_master_server_protocol_tests
+    tests/dp_master_server_protocol_tests.cpp)
+  target_include_directories(dp_master_server_protocol_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/dll")
+  add_test(NAME dp_master_server_protocol_tests
+    COMMAND dp_master_server_protocol_tests)
 endif()
 
 install(TARGETS steam_api
