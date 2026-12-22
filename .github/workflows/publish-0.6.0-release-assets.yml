@@ -19,6 +19,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository for GitHub CLI release context
+        uses: actions/checkout@v6
+
       - name: Download verified 0.6.0 build artifact
         uses: actions/download-artifact@v8
         with:
