@@ -1644,8 +1644,9 @@ fn download_one(
     })?;
     let response = match result {
         Ok(response) => response,
-        Err(error) if matches!(error.as_ref(), ureq::Error::Status(416, _))
-            && offset == artifact.archive.size_bytes =>
+        Err(error)
+            if matches!(error.as_ref(), ureq::Error::Status(416, _))
+                && offset == artifact.archive.size_bytes =>
         {
             send_download_progress(events, &artifact.id, DownloadState::Downloaded, offset);
             send_download_progress(events, &artifact.id, DownloadState::Verifying, offset);
