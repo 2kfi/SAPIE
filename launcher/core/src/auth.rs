@@ -60,11 +60,32 @@ pub fn server_candidates(server: &str) -> Result<Vec<String>> {
         ));
     }
 
-    let inputs = if explicit_scheme {
+    // A single-label bare hostname is often entered as an mDNS short name. Try its
+    // literal host first, then the standard .local name for both transport schemes.
+    let try_mdns_suffix = !explicit_scheme
+        && !raw.contains(':')
+        && !raw.contains('.')
+        && !raw.eq_ignore_ascii_case("localhost");
+
+    let primary_inputs = if explicit_scheme {
         vec![raw.to_owned()]
     } else {
         vec![format!("https://{raw}"), format!("http://{raw}")]
     };
+    let mut inputs = Vec::with_capacity(if try_mdns_suffix { 4 } else { primary_inputs.len() });
+    for input in primary_inputs {
+        inputs.push(input.clone());
+        if try_mdns_suffix {
+            if let Ok(mut local_url) = Url::parse(&input) {
+                if let Some(host) = local_url.host_str() {
+                    let local_host = format!("{host}.local");
+                    if local_url.set_host(Some(&local_host)).is_ok() {
+                        inputs.push(local_url.to_string());
+                    }
+                }
+            }
+        }
+    }
 
     let mut candidates = Vec::with_capacity(inputs.len());
     for input in inputs {
@@ -519,7 +540,16 @@ mod tests {
         );
         assert_eq!(
             server_candidates("server-node").unwrap(),
-            vec!["https://server-node:8081", "http://server-node:8081"]
+            vec![
+                "https://server-node:8081",
+                "https://server-node.local:8081",
+                "http://server-node:8081",
+                "http://server-node.local:8081"
+            ]
+        );
+        assert_eq!(
+            server_candidates("server-node.local").unwrap(),
+            vec!["https://server-node.local:8081", "http://server-node.local:8081"]
         );
         assert_eq!(
             server_candidates("oh-hay-its-my-server.local:8081").unwrap(),
