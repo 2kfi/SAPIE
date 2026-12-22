@@ -21,6 +21,7 @@
 #include "dp_master_server_protocol.h"
 
 #include <cstdlib>
+#include <cstring>
 
 class Steam_Masterserver_Updater :
 public ISteamMasterServerUpdater
