@@ -131,13 +131,48 @@ For the full walkthrough and manual setup, see the **[Quickstart guide](docs/QUI
 
 ### Docker
 
-You can also build and run the server with Docker Compose from the repository root:
+#### Use the published GHCR image
+
+SAPIE publishes its server container to GitHub Container Registry:
+
+```text
+ghcr.io/2kfi/sapie-server:<tag>
+ghcr.io/2kfi/sapie-server:latest
+```
+
+The [container publishing workflow](.github/workflows/build.yml) runs for `0.*` release tags and can also be started manually. After its `proto-sync` dependency succeeds, it builds the repository's `Dockerfile` and pushes the versioned image and `latest`. Ordinary branch pushes and pull requests do not publish an image.
+
+Pull a specific release (replace `0.6.0` with the version you want):
+
+```bash
+docker pull ghcr.io/2kfi/sapie-server:0.6.0
+```
+
+Run it with a persistent data volume:
+
+```bash
+docker volume create sapie-data
+
+docker run -d \
+  --name sapie-server \
+  --restart unless-stopped \
+  -p 47584:47584/tcp \
+  -p 8081:8081/tcp \
+  -v sapie-data:/data \
+  ghcr.io/2kfi/sapie-server:0.6.0
+```
+
+The web UI is available on port `8081`, and the game protocol uses TCP port `47584`. Registration is disabled by default. The admin API listens on container loopback `127.0.0.1:8080` and is not published by this command. The named volume stores the database, admin token, and game library.
+
+#### Build from source with Docker Compose
+
+To build the image from the checked-out source instead of pulling a published release, run this from the repository root:
 
 ```bash
 docker compose up --build
 ```
 
-The Compose setup keeps its data in the persistent `sapie-data` volume. Account registration is disabled by default.
+The Compose setup also keeps its data in the persistent `sapie-data` volume. Account registration is disabled by default.
 
 ## Security notes
 
