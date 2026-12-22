@@ -167,9 +167,12 @@ namespace dp_master_server_protocol
         }
 
         const std::string challenge(payload + challenge_start, challenge_end - challenge_start);
-        if (challenge.find('\\') != std::string::npos)
+        for (const unsigned char ch : challenge)
         {
-            return false;
+            if (ch < 0x21 || ch == 0x7f || ch == '\\')
+            {
+                return false;
+            }
         }
 
         // Some engines pad the datagram after a NUL. Ignore those bytes, but
