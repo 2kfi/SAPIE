@@ -10,7 +10,7 @@ on:
         required: true
         type: string
 
-run-name: Build SAPIE ${{ inputs.tag || github.ref_name }} (source: ${{ github.ref_name }})
+run-name: "Build SAPIE ${{ inputs.tag || github.ref_name }} (source: ${{ github.ref_name }})"
 
 permissions:
   contents: read
