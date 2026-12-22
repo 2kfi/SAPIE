@@ -66,7 +66,7 @@ pub fn server_candidates(server: &str) -> Result<Vec<String>> {
     let try_mdns_suffix = !explicit_scheme
         && short_name_probe
             .as_ref()
-            .and_then(Url::host_str)
+            .and_then(|url| url.host_str())
             .is_some_and(|host| {
                 !host.contains('.')
                     && !host.contains(':')
