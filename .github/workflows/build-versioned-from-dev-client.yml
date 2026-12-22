@@ -196,6 +196,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
+      - name: Cache native launcher and Rune Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: sapie-launcher-native-${{ runner.os }}-${{ runner.arch }}
+          workspaces: |
+            launcher/native -> target
       - name: Install Linux native-window and portal dependencies
         if: matrix.platform == 'linux'
         run: |
@@ -217,12 +223,6 @@ jobs:
           [[ "$VERSION" == *.*.* ]] || VERSION="$VERSION.0"
           sed -i "s/^version = .*/version = \"$VERSION\"/" launcher/native/Cargo.toml
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-      - name: Cache native launcher and Rune Cargo dependencies
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: sapie-launcher-native-${{ runner.os }}-${{ runner.arch }}
-          workspaces: |
-            launcher/native -> target
       - name: Build native Rust launcher
         run: cargo build --manifest-path launcher/native/Cargo.toml --release
       - name: Download Windows x86 game libraries
