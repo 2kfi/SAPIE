@@ -25,6 +25,26 @@ struct LoginPayload {
     persona_name: String,
 }
 
+fn input_has_explicit_port(input: &str) -> bool {
+    let authority = input
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(input)
+        .split('/')
+        .next()
+        .unwrap_or_default();
+
+    if authority.starts_with('[') {
+        return authority
+            .split_once(']')
+            .is_some_and(|(_, suffix)| suffix.starts_with(':') && suffix.len() > 1);
+    }
+
+    authority
+        .rsplit_once(':')
+        .is_some_and(|(host, port)| !host.contains(':') && !port.is_empty())
+}
+
 /// Parses supported server forms. Explicit schemes are respected; a bare host
 /// tries HTTPS first and falls back to HTTP only when the HTTPS connection cannot be made.
 pub fn server_candidates(server: &str) -> Result<Vec<String>> {
@@ -48,6 +68,9 @@ pub fn server_candidates(server: &str) -> Result<Vec<String>> {
 
     let mut candidates = Vec::with_capacity(inputs.len());
     for input in inputs {
+        // The URL crate canonicalizes :80 and :443 away. Preserve their meaning by
+        // distinguishing an explicitly supplied default port from a portless URL.
+        let explicit_port = input_has_explicit_port(&input);
         let mut url = Url::parse(&input).map_err(|_| {
             CommandError::new(
                 ErrorKind::InvalidServer,
@@ -67,7 +90,7 @@ pub fn server_candidates(server: &str) -> Result<Vec<String>> {
                 "Enter only a server host and optional port. Paths, credentials, query strings, and fragments are not supported.",
             ));
         }
-        if url.port().is_none() {
+        if url.port().is_none() && !explicit_port {
             url.set_port(Some(8081)).map_err(|_| {
                 CommandError::new(ErrorKind::InvalidServer, "The server address has an invalid port.")
             })?;
@@ -487,6 +510,9 @@ mod tests {
         assert_eq!(validate_server("https://127.0.0.1:8081").unwrap(), "https://127.0.0.1:8081");
         assert_eq!(validate_server("http://127.0.0.1").unwrap(), "http://127.0.0.1:8081");
         assert_eq!(validate_server("https://127.0.0.1").unwrap(), "https://127.0.0.1:8081");
+        assert_eq!(server_candidates("https://127.0.0.1:443").unwrap(), vec!["https://127.0.0.1"]);
+        assert_eq!(server_candidates("http://127.0.0.1:80").unwrap(), vec!["http://127.0.0.1"]);
+        assert_eq!(server_candidates("https://[::1]:443").unwrap(), vec!["https://[::1]"]);
         assert_eq!(
             server_candidates("127.0.0.1").unwrap(),
             vec!["https://127.0.0.1:8081", "http://127.0.0.1:8081"]
