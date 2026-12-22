@@ -430,6 +430,31 @@ fn receipts_dir(data_dir: &Path, id: &str) -> PathBuf {
     remote_root(data_dir).join("receipts").join(id)
 }
 
+/// Retries a GET over the next candidate only when connection negotiation fails.
+/// HTTP status codes (including 404 and 304) are returned untouched to the caller.
+fn request_get_with_fallback<F>(
+    server: &str,
+    mut send: F,
+) -> Result<std::result::Result<ureq::Response, Box<ureq::Error>>>
+where
+    F: FnMut(&str) -> std::result::Result<ureq::Response, Box<ureq::Error>>,
+{
+    let candidates = auth::server_candidates(server)?;
+    for (index, base_url) in candidates.iter().enumerate() {
+        let result = send(base_url);
+        if let Err(error) = &result {
+            if matches!(error.as_ref(), ureq::Error::Transport(_))
+                && index + 1 < candidates.len()
+                && !auth::is_certificate_validation_error(error.as_ref())
+            {
+                continue;
+            }
+        }
+        return Ok(result);
+    }
+    Err(invalid("Could not construct a SAPIE server URL."))
+}
+
 fn safe_game_id(value: &str) -> bool {
     value.len() == 6 && value.bytes().all(|byte| byte.is_ascii_digit())
 }
@@ -572,31 +597,35 @@ fn read_server_document_optional(
     etag_path: &Path,
     maximum: u64,
 ) -> Result<Option<Vec<u8>>> {
-    let normalized = auth::validate_server(server)?;
     let relative = safe_relative(relative)?;
     let path = relative.to_string_lossy().replace('\\', "/");
-    let url = format!("http://{normalized}/api/v1/library/{path}");
     let cached_etag = fs::read_to_string(etag_path).ok();
-    let mut request = ureq::get(&url).timeout(Duration::from_secs(60));
-    if let Some(etag) = cached_etag
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-    {
-        request = request.set("If-None-Match", etag.trim());
-    }
-    let response = match request.call() {
+    let result = request_get_with_fallback(server, |base_url| {
+        let url = format!("{base_url}/api/v1/library/{path}");
+        let mut request = ureq::get(&url).timeout(Duration::from_secs(60));
+        if let Some(etag) = cached_etag
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+        {
+            request = request.set("If-None-Match", etag.trim());
+        }
+        request.call().map_err(Box::new)
+    })?;
+    let response = match result {
         Ok(response) => response,
-        Err(ureq::Error::Status(304, _)) => {
-            let bytes = fs::read(cache_path)
-                .map_err(|error| io_error("Could not read cached server document", error))?;
-            return Ok(Some(bytes));
-        }
-        Err(ureq::Error::Status(404, _)) => {
-            let _ = fs::remove_file(cache_path);
-            let _ = fs::remove_file(etag_path);
-            return Ok(None);
-        }
-        Err(error) => return Err(io_error("Could not fetch SAPIE library document", error)),
+        Err(error) => match *error {
+            ureq::Error::Status(304, _) => {
+                let bytes = fs::read(cache_path)
+                    .map_err(|error| io_error("Could not read cached server document", error))?;
+                return Ok(Some(bytes));
+            }
+            ureq::Error::Status(404, _) => {
+                let _ = fs::remove_file(cache_path);
+                let _ = fs::remove_file(etag_path);
+                return Ok(None);
+            }
+            error => return Err(io_error("Could not fetch SAPIE library document", error)),
+        },
     };
     let length = response
         .header("Content-Length")
@@ -1344,16 +1373,17 @@ pub fn cache_game_artwork(
 }
 
 fn fetch_bytes(server: &str, relative: &str, maximum: u64) -> Result<Vec<u8>> {
-    let normalized = auth::validate_server(server)?;
     let safe = safe_relative(relative)?;
-    let url = format!(
-        "http://{normalized}/api/v1/library/{}",
-        safe.to_string_lossy().replace('\\', "/")
-    );
-    let response = ureq::get(&url)
-        .timeout(Duration::from_secs(60))
-        .call()
-        .map_err(|error| io_error("Could not download SAPIE library file", error))?;
+    let path = safe.to_string_lossy().replace('\\', "/");
+    let result = request_get_with_fallback(server, |base_url| {
+        let url = format!("{base_url}/api/v1/library/{path}");
+        ureq::get(&url)
+            .timeout(Duration::from_secs(60))
+            .call()
+            .map_err(Box::new)
+    })?;
+    let response =
+        result.map_err(|error| io_error("Could not download SAPIE library file", *error))?;
     let mut bytes = Vec::new();
     response
         .into_reader()
@@ -1590,11 +1620,6 @@ fn download_one(
 
     let partial = final_path.with_extension("part");
     let validator_path = final_path.with_extension("last-modified");
-    let normalized = auth::validate_server(server)?;
-    let url = format!(
-        "http://{normalized}/api/v1/library/{game_id}/{}",
-        artifact.file
-    );
     let mut offset = fs::metadata(&partial).map(|value| value.len()).unwrap_or(0);
     if offset > artifact.archive.size_bytes {
         let _ = fs::remove_file(&partial);
@@ -1603,19 +1628,26 @@ fn download_one(
     send_download_progress(events, &artifact.id, DownloadState::Downloading, offset);
 
     let last_modified = fs::read_to_string(&validator_path).ok();
-    let mut request = ureq::get(&url).timeout(Duration::from_secs(300));
-    if offset > 0 {
-        request = request.set("Range", &format!("bytes={offset}-"));
-        if let Some(value) = last_modified
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-        {
-            request = request.set("If-Range", value.trim());
+    let result = request_get_with_fallback(server, |base_url| {
+        let url = format!("{base_url}/api/v1/library/{game_id}/{}", artifact.file);
+        let mut request = ureq::get(&url).timeout(Duration::from_secs(300));
+        if offset > 0 {
+            request = request.set("Range", &format!("bytes={offset}-"));
+            if let Some(value) = last_modified
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+            {
+                request = request.set("If-Range", value.trim());
+            }
         }
-    }
-    let response = match request.call() {
+        request.call().map_err(Box::new)
+    })?;
+    let response = match result {
         Ok(response) => response,
-        Err(ureq::Error::Status(416, _)) if offset == artifact.archive.size_bytes => {
+        Err(error)
+            if matches!(error.as_ref(), ureq::Error::Status(416, _))
+                && offset == artifact.archive.size_bytes =>
+        {
             send_download_progress(events, &artifact.id, DownloadState::Downloaded, offset);
             send_download_progress(events, &artifact.id, DownloadState::Verifying, offset);
             let (size, hash) = hash_file(&partial)?;
@@ -1629,17 +1661,17 @@ fn download_one(
             let _ = fs::remove_file(&partial);
             return download_one(server, game_id, artifact, data_dir, events);
         }
-        Err(ureq::Error::Status(416, _)) if offset > 0 => {
+        Err(error) if matches!(error.as_ref(), ureq::Error::Status(416, _)) && offset > 0 => {
             let _ = fs::remove_file(&partial);
             return download_one(server, game_id, artifact, data_dir, events);
         }
-        Err(ureq::Error::Status(416, _)) => {
+        Err(error) if matches!(error.as_ref(), ureq::Error::Status(416, _)) => {
             return Err(invalid(format!(
                 "Server rejected a full artifact request for {} with HTTP 416.",
                 artifact.id
             )));
         }
-        Err(error) => return Err(io_error("Could not download game artifact", error)),
+        Err(error) => return Err(io_error("Could not download game artifact", *error)),
     };
     let status = response.status();
     let append = offset > 0 && status == 206;

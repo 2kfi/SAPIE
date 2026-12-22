@@ -5,9 +5,15 @@ services:
       dockerfile: Dockerfile
     image: ghcr.io/2kfi/sapie-server:latest
     ports:
-      - "47584:47584"
-      - "8081:8081"
-    command: ["--admin-listen=127.0.0.1:8080", "--ui-listen=0.0.0.0:8081", "--ui-dir=/app/web/dist", "--library-dir=/data/game-lib"]
+      - "${SAPIE_GAME_BIND:-0.0.0.0}:${SAPIE_GAME_PORT:-47584}:47584"
+      - "${SAPIE_UI_BIND:-0.0.0.0}:${SAPIE_UI_PORT:-8081}:8081"
+    command:
+      - "--admin-listen=127.0.0.1:8080"
+      - "--ui-listen=0.0.0.0:8081"
+      - "--ui-dir=/app/web/dist"
+      - "--library-dir=/data/game-lib"
+      - "--db=/data/sapie.db"
+      - "--allow-register=${SAPIE_ALLOW_REGISTER:-false}"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/"]
       interval: 30s
@@ -17,6 +23,7 @@ services:
     volumes:
       - sapie-data:/data
     restart: unless-stopped
+    init: true
 
 volumes:
   sapie-data:

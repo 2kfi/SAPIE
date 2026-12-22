@@ -1,3 +1,4 @@
+use crate::auth;
 use crate::detection::{
     check_runtime_deps, detect_arch, ensure_steam_appid, era_from_interfaces,
     find_original_steam_api, scan_interfaces,
@@ -10,6 +11,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use url::Url;
 
 const GAME_PROTOCOL_PORT: u16 = 47584;
 const BACKUP_SUFFIX: &str = ".sapie-original.bak";
@@ -358,19 +360,26 @@ pub fn remove_library(path: &str, record: &GameRecord) -> Result<()> {
 }
 
 pub fn game_server_from_api(server: &str) -> Result<String> {
-    let (host, _) = server.rsplit_once(':').ok_or_else(|| {
+    let base_url = auth::validate_server(server)?;
+    let parsed = Url::parse(&base_url).map_err(|_| {
         CommandError::new(
             ErrorKind::InvalidServer,
-            "No saved server address to write.",
+            "The saved SAPIE server address is invalid.",
         )
     })?;
-    let host = host.trim_matches(['[', ']']);
-    if host.is_empty() {
-        return Err(CommandError::new(
-            ErrorKind::InvalidServer,
-            "No saved server host to write.",
-        ));
-    }
+    let host = parsed
+        .host_str()
+        .filter(|host| !host.is_empty())
+        .ok_or_else(|| {
+            CommandError::new(ErrorKind::InvalidServer, "No saved server host to write.")
+        })?;
+    let host = if host.starts_with('[') && host.ends_with(']') {
+        host.to_owned()
+    } else if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_owned()
+    };
     Ok(format!("{host}:{GAME_PROTOCOL_PORT}"))
 }
 
@@ -724,6 +733,26 @@ mod tests {
         assert_eq!(fs::read(&backup).unwrap(), FOREIGN);
         assert_eq!(fs::read(dir.join(name)).unwrap(), ORIGINAL);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn game_protocol_address_extracts_host_from_full_http_urls() {
+        assert_eq!(
+            game_server_from_api("https://10.1.1.151:8081").unwrap(),
+            "10.1.1.151:47584"
+        );
+        assert_eq!(
+            game_server_from_api("http://server-node").unwrap(),
+            "server-node:47584"
+        );
+        assert_eq!(
+            game_server_from_api("https://oh-hay-its-my-server.local:8081").unwrap(),
+            "oh-hay-its-my-server.local:47584"
+        );
+        assert_eq!(
+            game_server_from_api("https://[::1]:8081").unwrap(),
+            "[::1]:47584"
+        );
     }
 
     #[test]

@@ -166,13 +166,18 @@ The web UI is available on port `8081`, and the game protocol uses TCP port `475
 
 #### Build from source with Docker Compose
 
-To build the image from the checked-out source instead of pulling a published release, run this from the repository root:
+To build the image from the checked-out source instead of pulling a published release, configure the deployment through `.env` (start from `.env.example`) and run this from the repository root:
 
 ```bash
-docker compose up --build
+cp .env.example .env
+# Set SAPIE_ALLOW_REGISTER=true only while creating accounts.
+docker compose up -d --build
+docker compose logs -f sapie-server
 ```
 
-The Compose setup also keeps its data in the persistent `sapie-data` volume. Account registration is disabled by default.
+The default web UI is published on `http://<server-host>:8081` and the game protocol on TCP port `47584`. Change the host bindings and published ports in `.env`. Registration is disabled by default; temporarily set `SAPIE_ALLOW_REGISTER=true` to create accounts, then set it back to `false` and run `docker compose up -d`.
+
+The admin API listens on container loopback `127.0.0.1:8080` and is not published. The named `sapie-data` volume stores the database, admin token, and game library. `docker compose down` preserves it; `docker compose down -v` deletes it.
 
 ## Security notes
 

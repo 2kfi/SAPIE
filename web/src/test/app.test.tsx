@@ -66,6 +66,7 @@ const metadata = {
 
 function setupFetch() {
   return mockFetch((url) => {
+    if (url.endsWith('/api/v1/config')) return { json: { allow_register: true } }
     if (url.endsWith('/api/v1/library')) return { json: catalog }
     if (url.endsWith('/api/v1/library/123456/metadata.json')) return { json: metadata }
     if (url.endsWith('/api/v1/library/654321/metadata.json')) {
@@ -84,7 +85,18 @@ function setupFetch() {
 
 describe('SAPIE Store', () => {
   beforeEach(() => {
+    window.location.hash = ''
     setupFetch()
+  })
+
+  it('opens the branded login and registration screens from the public Store', async () => {
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Browse games' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'SAPIE' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Create an account' }))
+    expect(await screen.findByRole('heading', { name: 'Create an account' })).toBeInTheDocument()
   })
 
   it('loads the published catalog and presents the Store, not the desktop app shell', async () => {

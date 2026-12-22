@@ -19,7 +19,7 @@ import LiveAdmin from './LiveAdmin'
 
 gsap.registerPlugin(useGSAP)
 
-type ShellRoute = Exclude<Route, 'login' | 'register'>
+type ShellRoute = Exclude<Route, 'login' | 'register' | 'store'>
 
 type Props = {
   route: ShellRoute
@@ -156,10 +156,14 @@ export default function Shell({ route, session, onNavigate, onNotice, onSignOut 
       </button>
       <nav className="rail" aria-label="Main navigation">
         <span className="rail__mark" aria-label="SAPIE">
-          S
+          <img src="/mark.svg" alt="" />
         </span>
         <div className="rail__group">
           <span className="rail__label" aria-hidden="true">SAPIE</span>
+          <button type="button" className="rail__item" onClick={() => onNavigate('store')}>
+            <span className="rail__store-glyph" aria-hidden="true">▦</span>
+            <span>Browse Store</span>
+          </button>
           {primary.map(({ route: item, label, Icon }) => (
             <button
               key={item}
