@@ -352,7 +352,7 @@ jobs:
           TAG: ${{ needs.resolve.outputs.tag }}
         run: |
           set -euo pipefail
-          mapfile -t installers < <(find installers -type f \\( -name '*.zip' -o -name '*.tar.gz' \\) -print)
+          mapfile -t installers < <(find installers -type f \( -name '*.zip' -o -name '*.tar.gz' \) -print)
           (("${#installers[@]}" > 0)) || { echo "no native launcher archives found" >&2; exit 1; }
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; replacing its build assets."
