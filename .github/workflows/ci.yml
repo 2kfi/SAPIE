@@ -101,6 +101,9 @@ jobs:
             -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/out/${{ matrix.target }}-${{ matrix.era }}" \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build/${{ matrix.target }}-${{ matrix.era }} --parallel
+      - name: DP master-server protocol unit tests
+        if: matrix.target == 'linux-x64' && matrix.era == 'legacy'
+        run: ctest --test-dir build/${{ matrix.target }}-${{ matrix.era }} --output-on-failure
       - name: C++ compiler cache statistics
         if: always()
         run: ccache --show-stats
