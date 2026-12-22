@@ -2863,7 +2863,8 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
                 .single_line()
                 .placeholder("Search library...", tokens::muted())
                 .color(tokens::text_color())
-                .on_edit(|s: &mut SapieApp| &mut s.search),
+                .on_edit(|s: &mut SapieApp| &mut s.search)
+                .grow(1.0),
         );
 
     let mut header = row()
@@ -3906,6 +3907,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             text_input(&s.game_arguments, body_text_style())
                 .key("game-arguments")
                 .label("Launch arguments, one per line")
+                .w_full()
                 .min_h(84.0)
                 .return_inserts_newline(true)
                 .color(tokens::text_color())
@@ -6714,7 +6716,7 @@ fn input_container(key: &'static str, input: El) -> El {
         .radius(6.0)
         .fill(tokens::bg())
         .border(1.0, tokens::border())
-        .child(input)
+        .child(input.w_full())
 }
 
 fn page_heading_style() -> TextStyle {
@@ -7350,6 +7352,40 @@ mod tests {
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);
         runtime.frame(1.0 / 60.0);
+    }
+
+    #[test]
+    fn sign_in_text_inputs_have_visible_layout_bounds() {
+        for (width, height) in [(860.0, 560.0), (1240.0, 780.0), (1440.0, 900.0)] {
+            let mut runtime = Runtime::new(
+                test_state(),
+                view,
+                (width, height),
+                Env {
+                    system_dark: true,
+                    scale: 1.0,
+                },
+            );
+            runtime.frame(0.0);
+
+            for key in ["server", "username", "password"] {
+                let element = runtime
+                    .elements()
+                    .into_iter()
+                    .find(|element| element.key.as_deref() == Some(key))
+                    .unwrap_or_else(|| panic!("sign-in input {key:?} is missing"));
+                assert!(
+                    element.rect[2] >= 300.0,
+                    "sign-in input {key:?} collapsed to {} pt at {width}x{height}",
+                    element.rect[2]
+                );
+                assert!(
+                    element.rect[3] >= 14.0,
+                    "sign-in input {key:?} has no usable height at {width}x{height}: {} pt",
+                    element.rect[3]
+                );
+            }
+        }
     }
 
     #[test]
