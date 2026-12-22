@@ -3,6 +3,8 @@ name: ci
 on:
   push:
     branches: ['dev-client']
+    paths-ignore:
+      - 'docs/screenshots/**'
   # Run checks for stacked feature PRs as well as integration-target PRs.
   pull_request:
   workflow_dispatch:
@@ -278,7 +280,7 @@ jobs:
           snapshots="launcher/native/target/reference-viewport"
           mkdir -p "$snapshots"
           app="launcher/native/target/release/sapie-launcher"
-          for scene in home-empty library library-list library-selected game-details-stardew-valley activity friends library-empty add-game; do
+          for scene in home library library-list library-selected game-details-stardew-valley activity friends library-empty add-game; do
             "$app" --snap "$snapshots/$scene.png" --scene "$scene" --size 1344x756 --scale 1
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -316,6 +318,42 @@ jobs:
           name: web-dist
           path: web/dist
           if-no-files-found: error
+
+  publish-readme-screenshots:
+    name: Publish README screenshots
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev-client'
+    needs: launcher-native
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: dev-client
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sapie-rune-reference-viewport
+          path: /tmp/sapie-reference-viewport
+      - name: Copy full-size launcher screenshots
+        run: |
+          set -euo pipefail
+          mkdir -p docs/screenshots
+          cp /tmp/sapie-reference-viewport/home.png docs/screenshots/home.png
+          cp /tmp/sapie-reference-viewport/library.png docs/screenshots/library.png
+          cp /tmp/sapie-reference-viewport/game-details-stardew-valley.png docs/screenshots/game-details.png
+          cp /tmp/sapie-reference-viewport/friends.png docs/screenshots/friends.png
+      - name: Commit refreshed screenshots
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/home.png docs/screenshots/library.png docs/screenshots/game-details.png docs/screenshots/friends.png
+          if git diff --cached --quiet; then
+            echo "README screenshots are already current."
+            exit 0
+          fi
+          git commit -m "docs: refresh CI launcher screenshots"
+          git push origin HEAD:dev-client
 
   dependency-audits:
     runs-on: ubuntu-latest
