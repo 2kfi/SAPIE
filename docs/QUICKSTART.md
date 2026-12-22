@@ -83,7 +83,8 @@ socket. There is no SQLite step. Requests, remove, block and unblock are documen
 The desktop launcher accepts a full `http://` or `https://` URL, with or without an explicit port.
 If the port is omitted, it defaults to `8081`. Explicit schemes are respected. A bare IP or hostname
 tries HTTPS first and then HTTP if the HTTPS connection cannot be established. mDNS names such as
-`server-node.local` are accepted. An apostrophe is not a valid hostname character; use
+`server-node.local` are accepted. A bare single-label name such as `server-node` also probes
+`server-node.local`, keeping HTTPS candidates ahead of HTTP candidates. An apostrophe is not a valid hostname character; use
 `oh-hay-its-my-server.local` rather than `oh-hay-it's-my-server.local`.
 
 The server's built-in web/API listener is HTTP by default. `--tls-cert` and `--tls-key` secure the
