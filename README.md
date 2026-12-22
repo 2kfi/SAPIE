@@ -42,11 +42,25 @@ The server owns account identity and shared online state. The game-side library 
 
 ## Screenshots
 
-Captured by CI from the **real Rust/Rune desktop launcher renderer**, not mockups.
+These are real screenshots captured from the native Rust/Rune launcher by CI.
 
-![SAPIE desktop launcher gallery showing Home, Library, Game Details, and Friends](docs/screenshots/ci-gallery.webp)
+**Home**
 
-[View the latest CI run and the complete PNG gallery](https://github.com/2kfi/SAPIE/actions/workflows/ci.yml).
+![SAPIE Home](docs/screenshots/home.png)
+
+**Game Library**
+
+![SAPIE Game Library](docs/screenshots/library.png)
+
+**Game Details**
+
+![SAPIE Game Details](docs/screenshots/game-details.png)
+
+**Friends**
+
+![SAPIE Friends](docs/screenshots/friends.png)
+
+[Browse the full CI screenshot gallery](https://github.com/2kfi/SAPIE/actions/workflows/ci.yml) for the remaining launcher screens and reference captures.
 
 ## Platform support
 
