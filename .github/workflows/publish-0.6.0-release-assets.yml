@@ -1,0 +1,57 @@
+name: Publish 0.6.0 Release Assets
+
+on:
+  push:
+    branches: [dev-client]
+    paths:
+      - ".github/workflows/publish-0.6.0-release-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-sapie-0.6.0-release-assets
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified 0.6.0 build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: sapie-release-0.6.0-from-dev-client
+          path: release-assets
+          repository: 2kfi/SAPIE
+          run-id: 51004677924
+          github-token: ${{ github.token }}
+
+      - name: Validate release payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release-assets/SHA256SUMS
+          test -s release-assets/sapie-server-0.6.0-windows-x64.zip
+          test -s release-assets/sapie-server-0.6.0-linux-x64.tar.gz
+          test -s release-assets/native-installers/installer-native-windows-x64/sapie-launcher-0.6.0-windows-x64.zip
+          test -s release-assets/native-installers/installer-native-linux-x64/sapie-launcher-0.6.0-linux-x64.tar.gz
+          (cd release-assets && sha256sum --check SHA256SUMS)
+          find release-assets -type f -printf '%P (%s bytes)\n' | sort
+
+      - name: Upload binaries, installers, checksums and SBOMs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' assets < <(find release-assets -type f -print0)
+          gh release upload 0.6.0 "${assets[@]}" --clobber
+
+      - name: Verify published assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view 0.6.0 --json assets --jq '.assets[] | [.name, .size] | @tsv'
