@@ -24,17 +24,6 @@ enum GamepadDirection {
     Right,
 }
 
-impl GamepadDirection {
-    fn key(self) -> Key {
-        match self {
-            Self::Up => Key::Up,
-            Self::Down => Key::Down,
-            Self::Left => Key::Left,
-            Self::Right => Key::Right,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum LibraryFilter {
     #[default]
