@@ -108,6 +108,7 @@ pub fn server_candidates(server: &str) -> Result<Vec<String>> {
             || url.host_str().is_none()
             || !url.username().is_empty()
             || url.password().is_some()
+            || url.port() == Some(0)
             || (url.path() != "/" && !url.path().is_empty())
             || url.query().is_some()
             || url.fragment().is_some()
