@@ -1006,6 +1006,18 @@ fn controller_back(s: &mut SapieApp) {
     if s.busy {
         return;
     }
+    if s.licenses_open {
+        s.licenses_open = false;
+        return;
+    }
+    if s.screenshot_open.take().is_some()
+        || s.nav_menu_open.take().is_some()
+        || s.metadata_menu_open.take().is_some()
+        || s.pending_remove.take().is_some()
+        || s.pending_remote_uninstall.take().is_some()
+    {
+        return;
+    }
     let page = match s.page {
         Page::SignIn | Page::Home => return,
         Page::Game => Page::Library,
@@ -1070,26 +1082,24 @@ fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) {
     if held_direction != s.gamepad_direction {
         s.gamepad_direction = held_direction;
         if let Some(direction) = held_direction {
-            match direction {
-                GamepadDirection::Up | GamepadDirection::Left => {
-                    tx.focus_previous_in("sapie-root", true);
-                }
-                GamepadDirection::Down | GamepadDirection::Right => {
-                    tx.focus_next_in("sapie-root", true);
-                }
-            }
+            let key = match direction {
+                GamepadDirection::Up => Key::Up,
+                GamepadDirection::Down => Key::Down,
+                GamepadDirection::Left => Key::Left,
+                GamepadDirection::Right => Key::Right,
+            };
+            tx.send_key(KeyEvent::from(key));
             s.gamepad_next_repeat_at = now + 0.36;
         }
     } else if let Some(direction) = held_direction {
         if now >= s.gamepad_next_repeat_at {
-            match direction {
-                GamepadDirection::Up | GamepadDirection::Left => {
-                    tx.focus_previous_in("sapie-root", true);
-                }
-                GamepadDirection::Down | GamepadDirection::Right => {
-                    tx.focus_next_in("sapie-root", true);
-                }
-            }
+            let key = match direction {
+                GamepadDirection::Up => Key::Up,
+                GamepadDirection::Down => Key::Down,
+                GamepadDirection::Left => Key::Left,
+                GamepadDirection::Right => Key::Right,
+            };
+            tx.send_key(KeyEvent::from(key));
             s.gamepad_next_repeat_at = now + 0.12;
         }
     }
