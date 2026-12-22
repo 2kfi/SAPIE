@@ -3,7 +3,7 @@ use crate::preview;
 use crate::tokens;
 use gilrs::{Axis, Button, EventType, Gilrs};
 use rune::{
-    AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Latest, ScrollSpec,
+    AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Key, KeyEvent, Latest, ScrollSpec,
     SecretInput, SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, spacer, text,
     text_input, secret_input,
 };
@@ -12,10 +12,8 @@ use sapie_core::platform::{Platform, SystemPlatform};
 use sapie_core::state::{GameRecord, LauncherState};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
-use std::rc::Rc;
 use std::process::Command;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -211,11 +209,6 @@ pub struct SapieApp {
     remote_progress: Option<Value>,
     remote_download_overview: Option<Value>,
     preview_social: Value,
-}
-
-thread_local! {
-    static GAMEPAD_ACTIONS: RefCell<HashMap<String, Rc<dyn Fn(&mut SapieApp, &mut Tx)>>> =
-        RefCell::new(HashMap::new());
 }
 
 impl SapieApp {
@@ -1113,12 +1106,9 @@ fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) {
     }
 
     if activate && !s.busy {
-        if let Some(focused) = tx.focused.as_deref() {
-            let callback = GAMEPAD_ACTIONS.with(|actions| actions.borrow().get(focused).cloned());
-            if let Some(callback) = callback {
-                callback(s, tx);
-            }
-        }
+        // Route controller activation through Rune's normal focused-key path so every
+        // press_on_return control behaves the same as keyboard Enter.
+        tx.send_key(KeyEvent::from(Key::Enter));
     }
     if back {
         controller_back(s);
@@ -1641,7 +1631,6 @@ fn scene_logs(s: &mut SapieApp) {
 }
 
 fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
-    GAMEPAD_ACTIONS.with(|actions| actions.borrow_mut().clear());
     cx.reduced_motion(s.reduced_motion);
 
     if s.page == Page::SignIn {
@@ -7030,10 +7019,6 @@ fn action_button(
     let key = key.into();
     let label = label.into();
     let compact = matches!(label.as_str(), "⋯" | "×" | "…");
-    let callback: Rc<dyn Fn(&mut SapieApp, &mut Tx)> = Rc::new(on_press);
-    GAMEPAD_ACTIONS.with(|actions| {
-        actions.borrow_mut().insert(key.clone(), callback.clone());
-    });
     row()
         .key(key)
         .role("button")
@@ -7058,10 +7043,7 @@ fn action_button(
         } else {
             tokens::border()
         })
-        .on_press({
-            let callback = callback.clone();
-            move |s: &mut SapieApp, tx: &mut Tx| callback(s, tx)
-        })
+        .on_press(on_press)
         .child(
             text(label)
                 .font(if compact { TextStyle::new(18.0, 650.0) } else { button_text_style() })
