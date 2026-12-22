@@ -173,24 +173,26 @@ pub(crate) fn is_certificate_validation_error(error: &ureq::Error) -> bool {
 
 fn request_with_fallback<F>(server: &str, mut send: F) -> Result<(String, ureq::Response)>
 where
-    F: FnMut(&str) -> std::result::Result<ureq::Response, ureq::Error>,
+    F: FnMut(&str) -> std::result::Result<ureq::Response, Box<ureq::Error>>,
 {
     let candidates = server_candidates(server)?;
     for (index, base_url) in candidates.iter().enumerate() {
         match send(base_url) {
             Ok(response) => return Ok((base_url.clone(), response)),
-            Err(error @ ureq::Error::Transport(_))
-                if index + 1 < candidates.len() && !is_certificate_validation_error(&error) =>
+            Err(error)
+                if matches!(error.as_ref(), ureq::Error::Transport(_))
+                    && index + 1 < candidates.len()
+                    && !is_certificate_validation_error(error.as_ref()) =>
             {
                 continue;
             }
-            Err(error) if is_certificate_validation_error(&error) => {
+            Err(error) if is_certificate_validation_error(error.as_ref()) => {
                 return Err(CommandError::new(
                     ErrorKind::ServerError,
                     "The HTTPS certificate could not be verified. Use a trusted certificate, or explicitly enter http:// only on a trusted network.",
                 ));
             }
-            Err(error) => return Err(map_http_error(error)),
+            Err(error) => return Err(map_http_error(*error)),
         }
     }
     Err(CommandError::new(
@@ -323,8 +325,9 @@ pub fn server_request(
         match body {
             Some(body) => request
                 .set("Content-Type", "application/json")
-                .send_string(body),
-            None => request.call(),
+                .send_string(body)
+                .map_err(Box::new),
+            None => request.call().map_err(Box::new),
         }
     })?;
     let body = response.into_string().map_err(|e| {
@@ -363,6 +366,7 @@ pub fn revoke_token(server: Option<&str>, store: &dyn Keychain) -> Result<()> {
                 .timeout(TIMEOUT)
                 .set("Authorization", &auth)
                 .call()
+                .map_err(Box::new)
         })?;
     }
     store.clear()?;
@@ -386,7 +390,7 @@ pub fn is_expired(expires_at: Option<u64>) -> bool {
 pub fn test_connection(server: &str) -> Result<()> {
     request_with_fallback(server, |base_url| {
         let url = format!("{base_url}/api/v1/config");
-        ureq::get(&url).timeout(TIMEOUT).call()
+        ureq::get(&url).timeout(TIMEOUT).call().map_err(Box::new)
     })
     .map(|_| ())
     .map_err(|error| {
@@ -416,6 +420,7 @@ pub fn register(server: &str, username: &str, password: &str) -> Result<()> {
             .timeout(TIMEOUT)
             .set("Content-Type", "application/json")
             .send_json(json!({ "username": username.trim(), "password": password }))
+            .map_err(Box::new)
     })
     .map(|_| ())
     .map_err(|error| match error.kind {
@@ -453,6 +458,7 @@ pub fn login(
             .timeout(TIMEOUT)
             .set("Content-Type", "application/json")
             .send_json(json!({ "username": username.trim(), "password": password }))
+            .map_err(Box::new)
     })
     .map_err(|error| match error.kind {
         ErrorKind::TokenExpired | ErrorKind::PermissionDenied => {
@@ -537,7 +543,9 @@ mod tests {
 
         let server = format!("127.0.0.1:{}", addr.port());
         let (selected, response) = request_with_fallback(&server, |base_url| {
-            ureq::get(&format!("{base_url}/api/v1/config")).call()
+            ureq::get(&format!("{base_url}/api/v1/config"))
+                .call()
+                .map_err(Box::new)
         })
         .unwrap();
         assert!(selected.starts_with("http://"));
