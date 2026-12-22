@@ -435,7 +435,7 @@ fn receipts_dir(data_dir: &Path, id: &str) -> PathBuf {
 fn request_get_with_fallback<F>(
     server: &str,
     mut send: F,
-) -> Result<std::result::Result<ureq::Response, ureq::Error>>
+) -> Result<std::result::Result<ureq::Response, Box<ureq::Error>>>
 where
     F: FnMut(&str) -> std::result::Result<ureq::Response, Box<ureq::Error>>,
 {
