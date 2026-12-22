@@ -276,6 +276,16 @@ pub fn sign_in(server: &str, username: &str, password: &str) -> Result<LauncherS
     Ok(current)
 }
 
+/// Registers a new account and signs in through the normal secure session flow.
+pub fn register(server: &str, username: &str, password: &str) -> Result<LauncherState, String> {
+    auth::register(server, username, password).map_err(|error| error.to_string())?;
+    sign_in(server, username, password).map_err(|error| {
+        format!(
+            "Account created, but automatic sign-in failed: {error}. You can sign in with the new account."
+        )
+    })
+}
+
 pub fn sign_out() -> Result<(LauncherState, String), String> {
     let platform = SystemPlatform;
     let mut current = state::load(&platform).map_err(|error| error.to_string())?;

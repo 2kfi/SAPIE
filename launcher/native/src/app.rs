@@ -1,9 +1,11 @@
 use crate::service::{self, GameCommand};
 use crate::preview;
 use crate::tokens;
+use gilrs::{Axis, Button, EventType, Gilrs};
 use rune::{
-    AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Latest, ScrollSpec, SecretInput,
-    SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, spacer, text, text_input, secret_input,
+    AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Key, KeyEvent, Latest, ScrollSpec,
+    SecretInput, SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, spacer, text,
+    text_input, secret_input,
 };
 use sapie_core::metadata::{preferred_cover_path, ArtworkAsset, ArtworkKind, GameMetadata, GameRating};
 use sapie_core::platform::{Platform, SystemPlatform};
@@ -13,6 +15,14 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GamepadDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum LibraryFilter {
@@ -141,6 +151,9 @@ pub struct SapieApp {
     game_preload: TextEdit,
     update_channel: String,
     reduced_motion: bool,
+    gamepad: Option<Gilrs>,
+    gamepad_direction: Option<GamepadDirection>,
+    gamepad_next_repeat_at: f64,
     busy: bool,
     busy_label: String,
     offline: bool,
@@ -248,6 +261,9 @@ impl SapieApp {
             game_preload: TextEdit::default(),
             update_channel,
             reduced_motion,
+            gamepad: None,
+            gamepad_direction: None,
+            gamepad_next_repeat_at: 0.0,
             busy: false,
             busy_label: String::new(),
             offline: false,
@@ -668,9 +684,43 @@ impl SapieApp {
         self.begin_work("Signing in to your server", move || {
             password.expose_secret(|secret| {
                 let state = service::sign_in(&server, &username, secret)?;
+                let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
+                    "Signed in over HTTPS. The session token is held in the operating system credential store.".to_owned()
+                } else {
+                    "Signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. The session token is held in the operating system credential store.".to_owned()
+                };
                 Ok(WorkResult::State {
                     state,
-                    message: "Signed in. The session token is held in the operating system credential store.".into(),
+                    message,
+                    page: Some(Page::Home),
+                })
+            })
+        });
+    }
+
+    fn register(&mut self) {
+        if self.preview_mode {
+            self.notice = Some("Account registration is disabled in the isolated UI preview.".to_owned());
+            return;
+        }
+        let server = self.server.text.trim().to_owned();
+        let username = self.username.text.trim().to_owned();
+        if server.is_empty() || username.is_empty() || self.password.with_display(str::is_empty) {
+            self.error = Some("Enter your server address, username and password.".into());
+            return;
+        }
+        let password = self.password.take_secret();
+        self.begin_work("Creating your SAPIE account", move || {
+            password.expose_secret(|secret| {
+                let state = service::register(&server, &username, secret)?;
+                let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
+                    "Account created and signed in over HTTPS. Your session token is held in the operating system credential store.".to_owned()
+                } else {
+                    "Account created and signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. Your session token is held in the operating system credential store.".to_owned()
+                };
+                Ok(WorkResult::State {
+                    state,
+                    message,
                     page: Some(Page::Home),
                 })
             })
@@ -920,6 +970,16 @@ impl SapieApp {
 
 fn setup(s: &mut SapieApp, waker: Waker) {
     s.worker.set_waker(waker.clone());
+    if !s.preview_mode {
+        match Gilrs::new() {
+            Ok(gamepad) => s.gamepad = Some(gamepad),
+            Err(error) => {
+                s.notice = Some(format!(
+                    "Controller input is unavailable: {error}. Keyboard and mouse navigation remain available."
+                ));
+            }
+        }
+    }
     s.metadata_worker.set_waker(waker.clone());
     let cache = ImageCache::new(waker);
     s.brand_mark = Some(
@@ -942,7 +1002,130 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     s.refresh_metadata();
 }
 
+fn controller_back(s: &mut SapieApp) -> bool {
+    if s.busy {
+        return false;
+    }
+    if s.licenses_open {
+        s.licenses_open = false;
+        return true;
+    }
+    if s.screenshot_open.take().is_some()
+        || s.nav_menu_open.take().is_some()
+        || s.metadata_menu_open.take().is_some()
+        || s.pending_remove.take().is_some()
+        || s.pending_remote_uninstall.take().is_some()
+    {
+        return true;
+    }
+    let page = match s.page {
+        Page::SignIn | Page::Home => return false,
+        Page::Game => Page::Library,
+        Page::Library
+        | Page::RemoteStore
+        | Page::Downloads
+        | Page::AddGame
+        | Page::Friends
+        | Page::Requests
+        | Page::Blocked
+        | Page::Lobbies
+        | Page::Activity
+        | Page::Settings
+        | Page::About
+        | Page::Logs => Page::Home,
+    };
+    s.navigate(page);
+    true
+}
+
+fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) -> bool {
+    let mut input_changed = false;
+    let mut activate = false;
+    let mut back = false;
+    let mut held_direction = None;
+
+    if let Some(gamepad) = s.gamepad.as_mut() {
+        while let Some(event) = gamepad.next_event() {
+            match event.event {
+                EventType::ButtonPressed(Button::South, _) => activate = true,
+                EventType::ButtonPressed(Button::East, _) => back = true,
+                _ => {}
+            }
+        }
+
+        for (_id, device) in gamepad.gamepads() {
+            // D-pad takes priority over the analogue stick.
+            let direction = if device.is_pressed(Button::DPadUp) {
+                Some(GamepadDirection::Up)
+            } else if device.is_pressed(Button::DPadDown) {
+                Some(GamepadDirection::Down)
+            } else if device.is_pressed(Button::DPadLeft) {
+                Some(GamepadDirection::Left)
+            } else if device.is_pressed(Button::DPadRight) {
+                Some(GamepadDirection::Right)
+            } else {
+                let x = device.value(Axis::LeftStickX);
+                let y = device.value(Axis::LeftStickY);
+                if x.abs().max(y.abs()) < 0.65 {
+                    None
+                } else if x.abs() > y.abs() {
+                    Some(if x < 0.0 { GamepadDirection::Left } else { GamepadDirection::Right })
+                } else {
+                    Some(if y < 0.0 { GamepadDirection::Up } else { GamepadDirection::Down })
+                }
+            };
+            if direction.is_some() {
+                held_direction = direction;
+                break;
+            }
+        }
+    }
+
+    if held_direction != s.gamepad_direction {
+        s.gamepad_direction = held_direction;
+        if let Some(direction) = held_direction {
+            let key = match direction {
+                GamepadDirection::Up => Key::Up,
+                GamepadDirection::Down => Key::Down,
+                GamepadDirection::Left => Key::Left,
+                GamepadDirection::Right => Key::Right,
+            };
+            tx.send_key(KeyEvent::from(key));
+            input_changed = true;
+            s.gamepad_next_repeat_at = now + 0.36;
+        }
+    } else if let Some(direction) = held_direction {
+        if now >= s.gamepad_next_repeat_at {
+            let key = match direction {
+                GamepadDirection::Up => Key::Up,
+                GamepadDirection::Down => Key::Down,
+                GamepadDirection::Left => Key::Left,
+                GamepadDirection::Right => Key::Right,
+            };
+            tx.send_key(KeyEvent::from(key));
+            input_changed = true;
+            s.gamepad_next_repeat_at = now + 0.12;
+        }
+    }
+
+    if activate && !s.busy {
+        // Route controller activation through Rune's normal focused-key path so every
+        // press_on_return control behaves the same as keyboard Enter.
+        tx.send_key(KeyEvent::from(Key::Enter));
+        input_changed = true;
+    }
+    if back {
+        input_changed |= controller_back(s);
+    }
+
+    if s.gamepad.is_some() {
+        tx.wake_after(std::time::Duration::from_millis(60));
+    }
+    input_changed
+}
+
 fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
+    let gamepad_changed = poll_gamepad(s, _now, tx);
     let mut metadata_changed = false;
     let mut progress_changed = false;
     if s.busy && matches!(s.page, Page::RemoteStore | Page::Downloads) && !s.preview_mode {
@@ -986,7 +1169,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             }
             tx.instant();
         }
-        return metadata_changed || progress_changed;
+        return gamepad_changed || metadata_changed || progress_changed;
     };
     s.busy = false;
     let refresh_metadata_after_state = matches!(&result, Ok(WorkResult::State { .. }))
@@ -1459,6 +1642,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         let mut root = col()
             .key("sapie-root")
             .role("window")
+            .directional_focus()
             .w_full()
             .h_full()
             .fill(tokens::bg())
@@ -1559,6 +1743,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     let mut root = col()
         .key("sapie-root")
         .role("window")
+        .directional_focus()
         .w_full()
         .h_full()
         .fill(if home_empty {
@@ -1930,7 +2115,7 @@ fn sign_in_view(s: &SapieApp) -> El {
             .label("Server address")
             .single_line()
             .color(tokens::text_color())
-            .placeholder("https://your-server:8081", tokens::muted())
+            .placeholder("192.168.1.10:8081", tokens::muted())
             .on_edit(|s: &mut SapieApp| &mut s.server),
     );
     let username = input_container(
@@ -1952,7 +2137,7 @@ fn sign_in_view(s: &SapieApp) -> El {
             .placeholder("Password", tokens::muted())
             .on_secret_edit(|s: &mut SapieApp| &mut s.password),
     );
-    let form = col()
+    let mut form = col()
         .key("sign-in-form")
         .w(430.0)
         .gap(11.0)
@@ -1977,18 +2162,54 @@ fn sign_in_view(s: &SapieApp) -> El {
         .child(body_text("Sign in to manage your library and use SAPIE's social features."))
         .child(field_label("Server address"))
         .child(server)
+        .child(body_muted("Enter a full URL or hostname. Bare hosts try HTTPS first, then HTTP; the port defaults to 8081."))
+        .child(body_muted("Keyboard: Tab / Shift+Tab, arrows and Enter. Controller: D-pad or left stick, A to select, B to go back."))
         .child(field_label("Username"))
         .child(username)
         .child(field_label("Password"))
         .child(password)
         .child(action_button("sign-in-submit", "Sign in", true, |s, _| s.sign_in()))
         .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(body_muted("New to this server?"))
+                .child(action_button("register-submit", "Create account", false, |s, _| s.register())),
+        )
+        .child(
             col()
                 .w_full()
                 .gap(2.0)
                 .child(body_muted("Password is used for login only."))
-                .child(body_muted("Session token stays in your OS credential store.")),
+                .child(body_muted("Session token stays in your OS credential store."))
+                .child(body_muted("Registration must be enabled by the server owner.")),
         );
+
+    if s.busy {
+        form = form.child(banner(
+            "auth-progress",
+            "Working",
+            &s.busy_label,
+            tokens::accent(),
+        ));
+    }
+    if let Some(error) = &s.error {
+        form = form.child(banner(
+            "auth-error",
+            "Authentication failed",
+            error,
+            tokens::danger(),
+        ));
+    }
+    if let Some(notice) = &s.notice {
+        form = form.child(banner(
+            "auth-notice",
+            "Status",
+            notice,
+            tokens::success(),
+        ));
+    }
 
     let artwork = if let Some(image) = &s.login_background {
         el()
@@ -3849,6 +4070,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                     .role("button")
                     .label(format!("Open screenshot {}", index + 1))
                     .focusable(true)
+                    .press_on_return()
                     .cursor(Cursor::Pointer)
                     .hover_fill(tokens::panel_hover())
                     .on_press(move |s: &mut SapieApp| {
@@ -6808,6 +7030,8 @@ fn action_button(
         .role("button")
         .label(label.clone())
         .focusable(true)
+        .tab_always(true)
+        .focus_border(tokens::accent())
         .press_on_return()
         .cursor(Cursor::Pointer)
         .h(if compact { 32.0 } else { 40.0 })
@@ -7293,6 +7517,9 @@ mod tests {
             game_preload: TextEdit::default(),
             update_channel: "stable".into(),
             reduced_motion: false,
+            gamepad: None,
+            gamepad_direction: None,
+            gamepad_next_repeat_at: 0.0,
             busy: false,
             busy_label: String::new(),
             offline: false,

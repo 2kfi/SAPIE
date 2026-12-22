@@ -80,7 +80,7 @@ export default function Login({ onConnected, onNavigate, reason }: Props) {
       <section className="login-card" aria-labelledby="login-title">
         <div className="login-card__head">
           <span className="mark" aria-hidden="true">
-            S
+            <img src="/mark.svg" alt="" />
           </span>
           <div>
             <h1 id="login-title">SAPIE</h1>
@@ -156,6 +156,9 @@ export default function Login({ onConnected, onNavigate, reason }: Props) {
           )}
           <p role={notice?.error ? 'alert' : 'status'}>{notice?.text}</p>
           <p className="muted">The session token stays in memory for this tab.</p>
+          <button type="button" className="link-button" disabled={busy} onClick={() => onNavigate('store')}>
+            Browse the public catalog
+          </button>
         </div>
       </section>
     </main>

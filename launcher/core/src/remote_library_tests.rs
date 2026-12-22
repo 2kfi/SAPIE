@@ -962,8 +962,14 @@ fn download_worker_reports_downloading_downloaded_and_verifying_states() {
     artifact.archive.sha256 = digest.clone();
 
     let (sender, receiver) = mpsc::channel();
-    let (size, hash) =
-        download_one(&address.to_string(), "123456", &artifact, &temp, &sender).unwrap();
+    let (size, hash) = download_one(
+        &format!("http://{address}"),
+        "123456",
+        &artifact,
+        &temp,
+        &sender,
+    )
+    .unwrap();
     drop(sender);
     server.join().unwrap();
 
@@ -1045,7 +1051,8 @@ fn required_download_action_fetches_and_verifies_required_packages() {
     });
 
     let temp = std::env::temp_dir().join(format!("sapie-required-download-{}", unique_stamp()));
-    let progress = download_required_artifacts(&address.to_string(), "123456", &temp).unwrap();
+    let progress =
+        download_required_artifacts(&format!("http://{address}"), "123456", &temp).unwrap();
     server.join().unwrap();
 
     assert_eq!(progress.len(), 1);
@@ -1128,7 +1135,8 @@ fn missing_remote_manifest_is_synthesized_and_kept_sequential() {
             .unwrap();
     });
 
-    let plan = load_install_plan(&address.to_string(), &metadata, &artifact, &temp).unwrap();
+    let plan =
+        load_install_plan(&format!("http://{address}"), &metadata, &artifact, &temp).unwrap();
     server.join().unwrap();
 
     assert!(!plan.manifest_known);

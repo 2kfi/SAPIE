@@ -3,6 +3,7 @@ use crate::platform::Keychain;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use url::Url;
 
 const TIMEOUT: Duration = Duration::from_secs(8);
 // The server issues 24 hour sessions. The expiry is metadata; the token stays in the keychain.
@@ -24,39 +25,178 @@ struct LoginPayload {
     persona_name: String,
 }
 
-pub fn validate_server(server: &str) -> Result<String> {
-    let server = server.trim();
-    let (host, port) = server.rsplit_once(':').ok_or_else(|| {
-        CommandError::new(
-            ErrorKind::InvalidServer,
-            "Server must be host:port, for example 192.168.1.10:8081.",
-        )
-    })?;
-    let host = host.trim().trim_matches(['[', ']']);
-    if host.is_empty() || host.chars().any(char::is_whitespace) {
+fn input_has_explicit_port(input: &str) -> bool {
+    let authority = input
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(input)
+        .split('/')
+        .next()
+        .unwrap_or_default();
+
+    if authority.starts_with('[') {
+        return authority
+            .split_once(']')
+            .is_some_and(|(_, suffix)| suffix.starts_with(':') && suffix.len() > 1);
+    }
+
+    authority
+        .rsplit_once(':')
+        .is_some_and(|(host, port)| !host.contains(':') && !port.is_empty())
+}
+
+/// Parses supported server forms. Explicit schemes are respected; a bare host
+/// tries HTTPS first and falls back to HTTP only when the HTTPS connection cannot be made.
+pub fn server_candidates(server: &str) -> Result<Vec<String>> {
+    let raw = server.trim();
+    if raw.is_empty() {
         return Err(CommandError::new(
             ErrorKind::InvalidServer,
-            "Server host is empty or contains spaces.",
+            "Enter a server host or URL.",
         ));
     }
-    let port: u16 = port.parse().map_err(|_| {
-        CommandError::new(
-            ErrorKind::InvalidServer,
-            format!("Invalid server port: {port}"),
-        )
-    })?;
-    if port == 0 {
+    if raw.contains('\'') {
         return Err(CommandError::new(
             ErrorKind::InvalidServer,
-            "Server port must be between 1 and 65535.",
+            "Invalid server hostname. Hostnames cannot contain apostrophes.",
         ));
     }
-    let host = if host.contains(':') {
-        format!("[{host}]")
+    let explicit_scheme = raw.starts_with("http://") || raw.starts_with("https://");
+    if !explicit_scheme && raw.contains("://") {
+        return Err(CommandError::new(
+            ErrorKind::InvalidServer,
+            "Only http:// and https:// server URLs are supported.",
+        ));
+    }
+
+    // A single-label bare hostname is often entered as an mDNS short name. Try its
+    // literal host first, then the standard .local name for both transport schemes.
+    let short_name_probe = Url::parse(&format!("https://{raw}")).ok();
+    let try_mdns_suffix = !explicit_scheme
+        && short_name_probe
+            .as_ref()
+            .and_then(|url| url.host_str())
+            .is_some_and(|host| {
+                !host.contains('.')
+                    && !host.contains(':')
+                    && !host.eq_ignore_ascii_case("localhost")
+            });
+
+    let primary_inputs = if explicit_scheme {
+        vec![raw.to_owned()]
     } else {
-        host.to_string()
+        vec![format!("https://{raw}"), format!("http://{raw}")]
     };
-    Ok(format!("{host}:{port}"))
+    let mut inputs = Vec::with_capacity(if try_mdns_suffix {
+        4
+    } else {
+        primary_inputs.len()
+    });
+    for input in primary_inputs {
+        inputs.push(input.clone());
+        if try_mdns_suffix {
+            if let Ok(mut local_url) = Url::parse(&input) {
+                if let Some(host) = local_url.host_str() {
+                    let local_host = format!("{host}.local");
+                    if local_url.set_host(Some(&local_host)).is_ok() {
+                        inputs.push(local_url.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    let mut candidates = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        // The URL crate canonicalizes :80 and :443 away. Preserve their meaning by
+        // distinguishing an explicitly supplied default port from a portless URL.
+        let explicit_port = input_has_explicit_port(&input);
+        let mut url = Url::parse(&input).map_err(|_| {
+            CommandError::new(
+                ErrorKind::InvalidServer,
+                "Invalid server address. Use a valid IP, DNS name, or mDNS name such as server-node.local. Hostnames cannot contain apostrophes.",
+            )
+        })?;
+        if !matches!(url.scheme(), "http" | "https")
+            || url.host_str().is_none()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.port() == Some(0)
+            || (url.path() != "/" && !url.path().is_empty())
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err(CommandError::new(
+                ErrorKind::InvalidServer,
+                "Enter only a server host and optional port. Paths, credentials, query strings, and fragments are not supported.",
+            ));
+        }
+        if url.port().is_none() && !explicit_port {
+            url.set_port(Some(8081)).map_err(|_| {
+                CommandError::new(
+                    ErrorKind::InvalidServer,
+                    "The server address has an invalid port.",
+                )
+            })?;
+        }
+        let base = url.as_str().trim_end_matches('/').to_owned();
+        if !candidates.contains(&base) {
+            candidates.push(base);
+        }
+    }
+    Ok(candidates)
+}
+
+/// Returns the preferred canonical URL. A bare host prefers HTTPS; network requests
+/// use server_candidates to perform the HTTP fallback if transport negotiation fails.
+pub fn validate_server(server: &str) -> Result<String> {
+    server_candidates(server)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| CommandError::new(ErrorKind::InvalidServer, "Enter a server address."))
+}
+
+pub(crate) fn is_certificate_validation_error(error: &ureq::Error) -> bool {
+    let ureq::Error::Transport(transport) = error else {
+        return false;
+    };
+    let mut source = std::error::Error::source(transport);
+    while let Some(cause) = source {
+        let details = format!("{cause:?}").to_ascii_lowercase();
+        if details.contains("invalidcertificate") || details.contains("invalidcertrevocationlist") {
+            return true;
+        }
+        source = std::error::Error::source(cause);
+    }
+    false
+}
+
+fn request_with_fallback<F>(server: &str, mut send: F) -> Result<(String, ureq::Response)>
+where
+    F: FnMut(&str) -> std::result::Result<ureq::Response, ureq::Error>,
+{
+    let candidates = server_candidates(server)?;
+    for (index, base_url) in candidates.iter().enumerate() {
+        match send(base_url) {
+            Ok(response) => return Ok((base_url.clone(), response)),
+            Err(error @ ureq::Error::Transport(_))
+                if index + 1 < candidates.len() && !is_certificate_validation_error(&error) =>
+            {
+                continue;
+            }
+            Err(error) if is_certificate_validation_error(&error) => {
+                return Err(CommandError::new(
+                    ErrorKind::ServerError,
+                    "The HTTPS certificate could not be verified. Use a trusted certificate, or explicitly enter http:// only on a trusted network.",
+                ));
+            }
+            Err(error) => return Err(map_http_error(error)),
+        }
+    }
+    Err(CommandError::new(
+        ErrorKind::Unreachable,
+        "Could not reach the SAPIE server using HTTPS or HTTP.",
+    ))
 }
 
 fn validate_api_path(path: &str) -> Result<()> {
@@ -121,12 +261,6 @@ fn map_http_error(error: ureq::Error) -> CommandError {
     }
 }
 
-fn response_or_error(
-    result: std::result::Result<ureq::Response, ureq::Error>,
-) -> Result<ureq::Response> {
-    result.map_err(map_http_error)
-}
-
 // JSON numbers are doubles on the Qt side, which would lose precision on
 // 64-bit Steam IDs. Send identifiers as strings across the ABI instead.
 fn stringify_ids(value: &mut serde_json::Value) {
@@ -163,7 +297,6 @@ pub fn server_request(
     body: Option<&str>,
     store: &dyn Keychain,
 ) -> Result<String> {
-    let server = validate_server(server)?;
     validate_api_path(path)?;
     let method = method.trim().to_ascii_uppercase();
     if !matches!(method.as_str(), "GET" | "POST" | "DELETE") {
@@ -182,18 +315,18 @@ pub fn server_request(
             )
         })?;
     let auth = format!("Bearer {token}");
-    let url = format!("http://{server}/api/v1{path}");
-    let request = ureq::request(&method, &url)
-        .timeout(TIMEOUT)
-        .set("Authorization", &auth);
-    let response = match body {
-        Some(body) => response_or_error(
-            request
+    let (_, response) = request_with_fallback(server, |base_url| {
+        let url = format!("{base_url}/api/v1{path}");
+        let request = ureq::request(&method, &url)
+            .timeout(TIMEOUT)
+            .set("Authorization", &auth);
+        match body {
+            Some(body) => request
                 .set("Content-Type", "application/json")
                 .send_string(body),
-        )?,
-        None => response_or_error(request.call())?,
-    };
+            None => request.call(),
+        }
+    })?;
     let body = response.into_string().map_err(|e| {
         CommandError::new(
             ErrorKind::ServerError,
@@ -223,15 +356,14 @@ pub fn server_request(
 pub fn revoke_token(server: Option<&str>, store: &dyn Keychain) -> Result<()> {
     let token = store.get()?;
     if let (Some(server), Some(token)) = (server, token.filter(|token| !token.is_empty())) {
-        let server = validate_server(server)?;
-        let url = format!("http://{server}/api/v1/logout");
         let auth = format!("Bearer {token}");
-        response_or_error(
+        request_with_fallback(server, |base_url| {
+            let url = format!("{base_url}/api/v1/logout");
             ureq::post(&url)
                 .timeout(TIMEOUT)
                 .set("Authorization", &auth)
-                .call(),
-        )?;
+                .call()
+        })?;
     }
     store.clear()?;
     Ok(())
@@ -252,23 +384,55 @@ pub fn is_expired(expires_at: Option<u64>) -> bool {
 }
 
 pub fn test_connection(server: &str) -> Result<()> {
-    let server = validate_server(server)?;
-    let url = format!("http://{server}/api/v1/config");
-    match ureq::get(&url).timeout(TIMEOUT).call() {
-        Ok(_) => Ok(()),
-        Err(ureq::Error::Status(404 | 405, _)) => Err(CommandError::new(
-            ErrorKind::ServerTooOld,
-            "The server does not provide the 0.4 API. Update the SAPIE server.",
-        )),
-        Err(ureq::Error::Status(code, _)) => Err(CommandError::new(
-            ErrorKind::ServerError,
-            format!("The server returned HTTP {code} for the connection test."),
-        )),
-        Err(e) => Err(CommandError::new(
-            ErrorKind::Unreachable,
-            format!("Could not reach the SAPIE server at {server}: {e}"),
-        )),
+    request_with_fallback(server, |base_url| {
+        let url = format!("{base_url}/api/v1/config");
+        ureq::get(&url).timeout(TIMEOUT).call()
+    })
+    .map(|_| ())
+    .map_err(|error| {
+        if error.kind == ErrorKind::NotFound || error.kind == ErrorKind::ServerTooOld {
+            CommandError::new(
+                ErrorKind::ServerTooOld,
+                "The server does not provide the SAPIE user API. Update the SAPIE server.",
+            )
+        } else {
+            error
+        }
+    })
+}
+
+/// Creates an account through the server's public registration endpoint.
+pub fn register(server: &str, username: &str, password: &str) -> Result<()> {
+    if username.trim().is_empty() || password.is_empty() {
+        return Err(CommandError::new(
+            ErrorKind::InvalidArgument,
+            "Username and password are required to create an account.",
+        ));
     }
+
+    request_with_fallback(server, |base_url| {
+        let url = format!("{base_url}/api/v1/register");
+        ureq::post(&url)
+            .timeout(TIMEOUT)
+            .set("Content-Type", "application/json")
+            .send_json(json!({ "username": username.trim(), "password": password }))
+    })
+    .map(|_| ())
+    .map_err(|error| match error.kind {
+        ErrorKind::PermissionDenied => CommandError::new(
+            ErrorKind::PermissionDenied,
+            "Registration is disabled on this server. Ask the server owner to enable it with --allow-register.",
+        ),
+        ErrorKind::InvalidArgument => CommandError::new(
+            ErrorKind::InvalidArgument,
+            "That username is already registered, or the server rejected the account details.",
+        ),
+        ErrorKind::NotFound | ErrorKind::ServerTooOld => CommandError::new(
+            ErrorKind::ServerTooOld,
+            "The server does not provide the public registration API. Update the SAPIE server.",
+        ),
+        _ => error,
+    })
 }
 
 pub fn login(
@@ -277,45 +441,29 @@ pub fn login(
     password: &str,
     store: &dyn Keychain,
 ) -> Result<SessionInfo> {
-    let server = validate_server(server)?;
     if username.trim().is_empty() || password.is_empty() {
         return Err(CommandError::new(
             ErrorKind::BadCredentials,
             "Username and password are required.",
         ));
     }
-    let url = format!("http://{server}/api/v1/login");
-    let response = match ureq::post(&url)
-        .timeout(TIMEOUT)
-        .set("Content-Type", "application/json")
-        .send_json(json!({ "username": username, "password": password }))
-    {
-        Ok(response) => response,
-        Err(ureq::Error::Status(401 | 403, _)) => {
-            return Err(CommandError::new(
-                ErrorKind::BadCredentials,
-                "Wrong username or password.",
-            ))
+    let (server, response) = request_with_fallback(server, |base_url| {
+        let url = format!("{base_url}/api/v1/login");
+        ureq::post(&url)
+            .timeout(TIMEOUT)
+            .set("Content-Type", "application/json")
+            .send_json(json!({ "username": username.trim(), "password": password }))
+    })
+    .map_err(|error| match error.kind {
+        ErrorKind::TokenExpired | ErrorKind::PermissionDenied => {
+            CommandError::new(ErrorKind::BadCredentials, "Wrong username or password.")
         }
-        Err(ureq::Error::Status(404 | 405, _)) => {
-            return Err(CommandError::new(
-                ErrorKind::ServerTooOld,
-                "The server does not provide the 0.4 login API. Update the SAPIE server.",
-            ))
-        }
-        Err(ureq::Error::Status(code, _)) => {
-            return Err(CommandError::new(
-                ErrorKind::ServerError,
-                format!("The server returned HTTP {code} for the login request."),
-            ))
-        }
-        Err(e) => {
-            return Err(CommandError::new(
-                ErrorKind::Unreachable,
-                format!("Could not reach the SAPIE server at {server}: {e}"),
-            ))
-        }
-    };
+        ErrorKind::NotFound | ErrorKind::ServerTooOld => CommandError::new(
+            ErrorKind::ServerTooOld,
+            "The server does not provide the SAPIE login API. Update the SAPIE server.",
+        ),
+        _ => error,
+    })?;
     let payload: LoginPayload = response.into_json().map_err(|e| {
         CommandError::new(
             ErrorKind::ServerError,
@@ -360,26 +508,129 @@ mod tests {
             let _ = stream.read(&mut request);
             stream.write_all(response.as_bytes()).unwrap();
         });
-        (format!("127.0.0.1:{}", addr.port()), handle)
+        (format!("http://127.0.0.1:{}", addr.port()), handle)
+    }
+
+    #[test]
+    fn bare_host_falls_back_to_http_when_tls_is_not_available() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = thread::spawn(move || {
+            // First connection is the HTTPS probe. Closing it simulates an HTTP-only service.
+            let (mut tls_probe, _) = listener.accept().unwrap();
+            let mut probe = [0u8; 1024];
+            let _ = tls_probe.read(&mut probe);
+            drop(tls_probe);
+
+            // The client then retries the same port using HTTP.
+            let (mut request, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = request.read(&mut buffer);
+            let body = r#"{"allow_register":false}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            request.write_all(response.as_bytes()).unwrap();
+        });
+
+        let server = format!("127.0.0.1:{}", addr.port());
+        let (selected, response) = request_with_fallback(&server, |base_url| {
+            ureq::get(&format!("{base_url}/api/v1/config")).call()
+        })
+        .unwrap();
+        assert!(selected.starts_with("http://"));
+        assert!(response.into_string().unwrap().contains("allow_register"));
+        handle.join().unwrap();
     }
 
     #[test]
     fn server_addresses_are_validated() {
         assert_eq!(
             validate_server(" 127.0.0.1:8081 ").unwrap(),
-            "127.0.0.1:8081"
+            "https://127.0.0.1:8081"
         );
-        assert_eq!(validate_server("[::1]:8081").unwrap(), "[::1]:8081");
         assert_eq!(
-            validate_server("host:0").unwrap_err().kind,
+            validate_server("http://127.0.0.1:8081").unwrap(),
+            "http://127.0.0.1:8081"
+        );
+        assert_eq!(
+            validate_server("https://127.0.0.1:8081").unwrap(),
+            "https://127.0.0.1:8081"
+        );
+        assert_eq!(
+            validate_server("http://127.0.0.1").unwrap(),
+            "http://127.0.0.1:8081"
+        );
+        assert_eq!(
+            validate_server("https://127.0.0.1").unwrap(),
+            "https://127.0.0.1:8081"
+        );
+        assert_eq!(
+            server_candidates("https://127.0.0.1:443").unwrap(),
+            vec!["https://127.0.0.1"]
+        );
+        assert_eq!(
+            server_candidates("http://127.0.0.1:80").unwrap(),
+            vec!["http://127.0.0.1"]
+        );
+        assert_eq!(
+            server_candidates("https://[::1]:443").unwrap(),
+            vec!["https://[::1]"]
+        );
+        assert_eq!(
+            server_candidates("127.0.0.1").unwrap(),
+            vec!["https://127.0.0.1:8081", "http://127.0.0.1:8081"]
+        );
+        assert_eq!(
+            server_candidates("server-node").unwrap(),
+            vec![
+                "https://server-node:8081",
+                "https://server-node.local:8081",
+                "http://server-node:8081",
+                "http://server-node.local:8081"
+            ]
+        );
+        assert_eq!(
+            server_candidates("server-node.local").unwrap(),
+            vec![
+                "https://server-node.local:8081",
+                "http://server-node.local:8081"
+            ]
+        );
+        assert_eq!(
+            server_candidates("server-node:8081").unwrap(),
+            vec![
+                "https://server-node:8081",
+                "https://server-node.local:8081",
+                "http://server-node:8081",
+                "http://server-node.local:8081"
+            ]
+        );
+        assert_eq!(
+            server_candidates("oh-hay-its-my-server.local:8081").unwrap(),
+            vec![
+                "https://oh-hay-its-my-server.local:8081",
+                "http://oh-hay-its-my-server.local:8081"
+            ]
+        );
+        assert_eq!(
+            server_candidates("http://[::1]").unwrap(),
+            vec!["http://[::1]:8081"]
+        );
+        assert_eq!(
+            server_candidates("https://host:0").unwrap_err().kind,
             ErrorKind::InvalidServer
         );
         assert_eq!(
-            validate_server("host").unwrap_err().kind,
+            server_candidates("https://host/path").unwrap_err().kind,
             ErrorKind::InvalidServer
         );
         assert_eq!(
-            validate_server("ho st:80").unwrap_err().kind,
+            server_candidates("https://oh-hay-it's-my-server.local:8081")
+                .unwrap_err()
+                .kind,
             ErrorKind::InvalidServer
         );
     }
@@ -415,9 +666,35 @@ mod tests {
     }
 
     #[test]
+    fn registration_posts_credentials_to_the_public_endpoint() {
+        let (server, requests, handle) =
+            serve_with_capture("201 Created", r#"{"steam_id":76561197960265731}"#);
+        register(&server, "alice", "pw").unwrap();
+        handle.join().unwrap();
+
+        let request = requests.recv().unwrap();
+        let (headers, body) = request.split_once("\r\n\r\n").unwrap();
+        assert!(headers.starts_with("POST /api/v1/register HTTP/1.1"));
+        let payload: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(payload["username"], "alice");
+        assert_eq!(payload["password"], "pw");
+    }
+
+    #[test]
+    fn registration_reports_when_the_server_disables_it() {
+        let (server, _requests, handle) =
+            serve_with_capture("403 Forbidden", "registration is disabled");
+        let error = register(&server, "alice", "pw").unwrap_err();
+        handle.join().unwrap();
+
+        assert_eq!(error.kind, ErrorKind::PermissionDenied);
+        assert!(error.message.contains("--allow-register"));
+    }
+
+    #[test]
     fn unreachable_server_is_specific() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let server = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let server = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
         let handle = thread::spawn(move || {
             let (_stream, _) = listener.accept().unwrap();
         });
@@ -453,7 +730,11 @@ mod tests {
                 .unwrap();
             stream.write_all(response.as_bytes()).unwrap();
         });
-        (format!("127.0.0.1:{}", addr.port()), receiver, handle)
+        (
+            format!("http://127.0.0.1:{}", addr.port()),
+            receiver,
+            handle,
+        )
     }
 
     fn serve_empty_with_capture() -> (String, mpsc::Receiver<String>, thread::JoinHandle<()>) {
@@ -473,7 +754,11 @@ mod tests {
                 )
                 .unwrap();
         });
-        (format!("127.0.0.1:{}", addr.port()), receiver, handle)
+        (
+            format!("http://127.0.0.1:{}", addr.port()),
+            receiver,
+            handle,
+        )
     }
 
     #[test]

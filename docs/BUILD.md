@@ -142,7 +142,7 @@ On Ubuntu 24.04, install the windowing, OpenGL and XDG portal development librar
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y build-essential pkg-config libdbus-1-dev libglib2.0-dev \
+sudo apt-get install -y build-essential pkg-config libudev-dev libdbus-1-dev libglib2.0-dev \
   libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
   libx11-dev libx11-xcb-dev libxcb1-dev libxcb-randr0-dev \
   libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
