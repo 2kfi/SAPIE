@@ -4,12 +4,19 @@ on:
   push:
     tags: ['0.*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Output release tag (for example, 0.6.1)'
+        required: true
+        type: string
+
+run-name: Build SAPIE ${{ inputs.tag || github.ref_name }} (source: ${{ github.ref_name }})
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -17,7 +24,27 @@ defaults:
     shell: bash
 
 jobs:
+  resolve:
+    name: Resolve output tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Validate and normalize output tag
+        id: resolve
+        env:
+          REQUESTED_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$REQUESTED_TAG" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "not a numeric release tag: $REQUESTED_TAG" >&2; exit 1; }
+          version="$REQUESTED_TAG"
+          [[ "$version" == *.*.* ]] || version="$version.0"
+          echo "tag=$REQUESTED_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   ci:
+    needs: resolve
     uses: ./.github/workflows/ci.yml
     # The reusable CI workflow contains a conditional README screenshot publisher
     # that requires contents: write. The job is skipped for tag builds, but the
@@ -26,7 +53,7 @@ jobs:
       contents: write
 
   proto-sync:
-    needs: ci
+    needs: [resolve, ci]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -34,7 +61,7 @@ jobs:
         run: bash tools/check-proto-sync.sh
 
   client:
-    needs: ci
+    needs: [resolve, ci]
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     env:
@@ -93,7 +120,7 @@ jobs:
           if-no-files-found: error
 
   server:
-    needs: ci
+    needs: [resolve, ci]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -134,7 +161,7 @@ jobs:
           if-no-files-found: error
 
   web:
-    needs: ci
+    needs: [resolve, ci]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -149,16 +176,13 @@ jobs:
         with:
           node-version: '24.15.0'
           package-manager-cache: false
-      - name: Stamp version from tag
+      - name: Stamp version from output tag
         env:
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "not a numeric release tag: $TAG" >&2; exit 1; }
-          ver="$TAG"
-          [[ "$ver" == *.*.* ]] || ver="$ver.0"
-          sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$ver\"/" web/package.json
-          echo "stamped $ver"
+          sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION\"/" web/package.json
+          echo "stamped $VERSION"
       - name: Build web UI
         run: cd web && npm ci && npm run build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -168,7 +192,7 @@ jobs:
           if-no-files-found: error
 
   launcher-native:
-    needs: [ci, client]
+    needs: [resolve, ci, client]
     strategy:
       fail-fast: false
       matrix:
@@ -201,12 +225,9 @@ jobs:
       - name: Stamp app version
         shell: bash
         env:
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "not a numeric release tag: $TAG" >&2; exit 1; }
-          VERSION="$TAG"
-          [[ "$VERSION" == *.*.* ]] || VERSION="$VERSION.0"
           sed -i "s/^version = .*/version = \"$VERSION\"/" launcher/native/Cargo.toml
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Build native Rust launcher
@@ -306,7 +327,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [proto-sync, client, server, web, launcher-native]
+    needs: [resolve, proto-sync, client, server, web, launcher-native]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -322,21 +343,26 @@ jobs:
           pattern: installer-native-*
       - name: Build release bundles
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.resolve.outputs.tag }}
           SAPIE_UPDATE_SIGNING_KEY: ${{ secrets.SAPIE_UPDATE_SIGNING_KEY }}
         run: bash tools/release-bundle.sh "$TAG" release-artifacts release-dist
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.resolve.outputs.tag }}
         run: |
           set -euo pipefail
           mapfile -t installers < <(find installers -type f \\( -name '*.zip' -o -name '*.tar.gz' \\) -print)
-          ((${#installers[@]} > 0)) || { echo "no native launcher archives found" >&2; exit 1; }
-          gh release create "$TAG" release-dist/* "${installers[@]}" --generate-notes --title "$TAG"
+          (("${#installers[@]}" > 0)) || { echo "no native launcher archives found" >&2; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; replacing its build assets."
+            gh release upload "$TAG" release-dist/* "${installers[@]}" --clobber
+          else
+            gh release create "$TAG" release-dist/* "${installers[@]}" --generate-notes --title "$TAG" --target "$GITHUB_SHA"
+          fi
 
   docker:
-    needs: [proto-sync]
+    needs: [resolve, proto-sync]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -349,11 +375,23 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare image tags
+        id: image-tags
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          {
+            echo 'tags<<EOF'
+            echo "ghcr.io/2kfi/sapie-server:$TAG"
+            if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+              echo "ghcr.io/2kfi/sapie-server:latest"
+            fi
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: ./Dockerfile
           push: true
-          tags: |
-            ghcr.io/2kfi/sapie-server:${{ github.ref_name }}
-            ghcr.io/2kfi/sapie-server:latest
+          tags: ${{ steps.image-tags.outputs.tags }}
