@@ -47,8 +47,18 @@ jobs:
         run: bash tools/build-protobuf.sh ${{ matrix.target }}
       - name: Configure and build
         run: |
+          set -euo pipefail
+          protoc="$PWD/third_party/protobuf/host/bin/protoc"
+          if [[ "${{ matrix.target }}" == "linux-x64" ]]; then
+            # The host target uses the system protoc and system protobuf runtime as a matched pair.
+            protoc="$(command -v protoc)"
+          elif [[ ! -x "$protoc" ]]; then
+            echo "Pinned Protobuf v36.1 host protoc is missing: $protoc" >&2
+            exit 1
+          fi
           cmake -S client -B build/${{ matrix.target }}-${{ matrix.era }} -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$PWD/client/cmake/toolchains/${{ matrix.target }}.cmake" \
+            -DSAPIE_PROTOC="$protoc" \
             -DSAPIE_INTERFACE_ERA=${{ matrix.era }} \
             -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/out/${{ matrix.target }}-${{ matrix.era }}" \
             -DCMAKE_BUILD_TYPE=Release
