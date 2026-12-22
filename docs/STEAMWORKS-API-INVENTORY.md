@@ -253,13 +253,13 @@ Do not populate a profile from assumptions about neighboring titles. Record exac
 
 ## Prioritized implementation gaps
 
-1. **Server discovery boundary:** separate LAN from Internet/favorites/history/friends; define provider-neutral request/result semantics, filtering, cancellation, refresh, and callback completion before adding a master-server adapter.
-2. **Stats write semantics:** define typed stat values, validation, persistence, conflict behavior, and StoreStats callback results; then wire `StatsSet` end-to-end with backward-compatible tests.
-3. **Ticket semantics:** distinguish SAPIE-issued tickets from local compatibility tickets; define audience, expiry, replay/consumption, app scoping, and server validation before using them for authentication. Do not imply Steam ownership.
-4. **Interface ABI contract:** record the exact SDK interface layouts and validate every explicit historical cast; fail clearly for unsupported interface versions rather than silently assuming the current vtable is safe.
-5. **Callback harness:** test callback ordering, call-result correlation, callback pump requirements, cancellation, timeout, and teardown for the audited high-priority interfaces.
-6. **Friends/lobby method gaps:** replace success-shaped clan/chat placeholders only when a target game demonstrably uses them; fetch real avatar data only with an agreed compatible source/format.
-7. **Title profiles and real-game evidence:** capture each title/build separately before setting any capability to protocol-tested or game-tested.
+1. **DP master-server updater:** implement the `ISteamMasterServerUpdater` heartbeat/challenge/info-response contract against a configured DPMS endpoint, with packet validation, multiple-master handling, retry timing, shutdown behavior, and socket-sharing tests.
+2. **Server-browser provider boundary:** keep SAPIE LAN/lobby discovery separate from DPMS Internet discovery; implement `getservers` parsing, details queries, filters, cancellation, refresh, and callback completion behind a provider adapter.
+3. **Stats write semantics:** define typed stat values, validation, persistence, conflict behavior, and StoreStats callback results; then wire `StatsSet` end-to-end with backward-compatible tests.
+4. **Ticket semantics:** distinguish SAPIE-issued tickets from local compatibility tickets; define audience, expiry, replay/consumption, app scoping, and server validation before using them for authentication. Do not imply Steam ownership.
+5. **Interface ABI contract:** record the exact SDK interface layouts and validate every explicit historical cast; fail clearly for unsupported interface versions rather than silently assuming the current vtable is safe.
+6. **Callback harness:** test callback ordering, call-result correlation, callback pump requirements, cancellation, timeout, and teardown for the audited high-priority interfaces.
+7. **Friends/lobby method gaps and title evidence:** replace stubs only when a target game demonstrably uses them; capture each title/build separately before setting any capability to protocol-tested or game-tested.
 
 ## Safe implementation order
 
