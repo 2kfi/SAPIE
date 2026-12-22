@@ -57,6 +57,10 @@ jobs:
     needs: [validate, ci]
     runs-on: ubuntu-latest
     container: archlinux:base-devel
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPILERCHECK: content
     strategy:
       fail-fast: false
       matrix:
@@ -64,8 +68,19 @@ jobs:
         era: [legacy, modern]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Restore C++ compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-${{ hashFiles('tools/build-protobuf.sh', 'client/cmake/toolchains/*.cmake') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-${{ hashFiles('tools/build-protobuf.sh', 'client/cmake/toolchains/*.cmake') }}-
+            ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-
       - name: Toolchain
-        run: pacman -Syu --noconfirm cmake ninja git go python protobuf mingw-w64-gcc aarch64-linux-gnu-gcc lib32-glibc lib32-gcc-libs
+        run: |
+          pacman -Syu --noconfirm   ccache
+          ccache --max-size=300M
+          ccache --zero-stats
       - name: Protobuf for target
         run: bash tools/build-protobuf.sh ${{ matrix.target }}
       - name: Configure and build
@@ -80,12 +95,17 @@ jobs:
             exit 1
           fi
           cmake -S client -B build/${{ matrix.target }}-${{ matrix.era }} -G Ninja \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_TOOLCHAIN_FILE="$PWD/client/cmake/toolchains/${{ matrix.target }}.cmake" \
             -DSAPIE_PROTOC="$protoc" \
             -DSAPIE_INTERFACE_ERA=${{ matrix.era }} \
             -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/out/${{ matrix.target }}-${{ matrix.era }}" \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build/${{ matrix.target }}-${{ matrix.era }} --parallel
+      - name: C++ compiler cache statistics
+        if: always()
+        run: ccache --show-stats
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: client-${{ matrix.target }}-${{ matrix.era }}
@@ -141,6 +161,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Stamp version from tag
         env:
           TAG: ${{ inputs.release_tag }}
@@ -195,6 +217,12 @@ jobs:
           [[ "$VERSION" == *.*.* ]] || VERSION="$VERSION.0"
           sed -i "s/^version = .*/version = \"$VERSION\"/" launcher/native/Cargo.toml
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Cache native launcher and Rune Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: sapie-launcher-native-${{ runner.os }}-${{ runner.arch }}
+          workspaces: |
+            launcher/native -> target
       - name: Build native Rust launcher
         run: cargo build --manifest-path launcher/native/Cargo.toml --release
       - name: Download Windows x86 game libraries
