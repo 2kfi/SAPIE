@@ -39,7 +39,8 @@ jobs:
             exit 1
           }
 
-    ci:
+  ci:
+    needs: validate
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
@@ -53,7 +54,7 @@ jobs:
         run: bash tools/check-proto-sync.sh
 
   client:
-    needs: ci
+    needs: [validate, ci]
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     strategy:
@@ -92,7 +93,7 @@ jobs:
           if-no-files-found: error
 
   server:
-    needs: ci
+    needs: [validate, ci]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -133,7 +134,7 @@ jobs:
           if-no-files-found: error
 
   web:
-    needs: ci
+    needs: [validate, ci]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -315,9 +316,9 @@ jobs:
           {
             echo "# SAPIE $TAG — build from dev-client"
             echo
-            echo "- Source branch: `dev-client`"
-            echo "- Source commit: `$GITHUB_SHA`"
-            echo "- Tag being reproduced: `$TAG`"
+            echo "- Source branch: dev-client"
+            echo "- Source commit: $GITHUB_SHA"
+            echo "- Tag being reproduced: $TAG"
             echo "- Existing Git tag and GitHub release were not modified."
             echo
             echo "## Release artifacts"
