@@ -111,15 +111,25 @@ Review the detected platform, interface era, and AppID before adding it to your 
 
 For the full walkthrough and manual setup, see the **[Quickstart guide](docs/QUICKSTART.md)**.
 
-### Docker
+### Docker Compose
 
-You can also build and run the server with Docker Compose from the repository root:
+You can configure the deployment through `.env` (start from `.env.example`):
 
 ```bash
-docker compose up --build
+cp .env.example .env
+# Set SAPIE_ALLOW_REGISTER=true only while creating accounts.
+docker compose up -d --build
+docker compose logs -f sapie-server
 ```
 
-The Compose setup keeps its data in the persistent `sapie-data` volume. Account registration is disabled by default.
+The default web UI is published on `http://<server-host>:8081` and the game protocol on TCP
+port `47584`. Change the host bindings and published ports in `.env`. Registration is disabled
+by default; temporarily set `SAPIE_ALLOW_REGISTER=true` to create accounts, then set it back to
+`false` and run `docker compose up -d`.
+
+The admin API listens on container loopback `127.0.0.1:8080` and is not published. The named
+`sapie-data` volume stores the database, admin token and game library. `docker compose down`
+preserves it; `docker compose down -v` deletes it.
 
 ## Security notes
 
