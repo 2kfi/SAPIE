@@ -4065,6 +4065,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                     .role("button")
                     .label(format!("Open screenshot {}", index + 1))
                     .focusable(true)
+                    .press_on_return()
                     .cursor(Cursor::Pointer)
                     .hover_fill(tokens::panel_hover())
                     .on_press(move |s: &mut SapieApp| {
