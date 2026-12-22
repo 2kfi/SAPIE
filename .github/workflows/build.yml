@@ -56,7 +56,7 @@ jobs:
       - name: Toolchain
         run: |
           pacman -Syu --noconfirm   ccache
-          ccache --max-size=300M
+          ccache --max-size=150M
           ccache --zero-stats
       - name: Protobuf for target
         run: bash tools/build-protobuf.sh ${{ matrix.target }}
