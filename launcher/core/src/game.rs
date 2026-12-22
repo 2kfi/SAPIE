@@ -373,7 +373,9 @@ pub fn game_server_from_api(server: &str) -> Result<String> {
             "No saved server host to write.",
         )
     })?;
-    let host = if host.contains(':') {
+    let host = if host.starts_with('[') && host.ends_with(']') {
+        host.to_owned()
+    } else if host.contains(':') {
         format!("[{host}]")
     } else {
         host.to_owned()
