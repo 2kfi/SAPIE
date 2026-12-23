@@ -153,3 +153,5 @@ supersedes the earlier launcher surface palette and library geometry. The Nested
 interface face, IBM Plex Mono machine face, deterministic AppID fallback, and local-cover
 ownership rules remain unchanged. The artboard is a layout and style reference only: its example
 game artwork, account identity, counts, and playtime are not shipped as application data.
+
+- The Nested mark is rendered pure white (`#FFFFFF`) in the Rune desktop shell. Do not carry the legacy violet fill into the Figma-matched navigation or wordmark.

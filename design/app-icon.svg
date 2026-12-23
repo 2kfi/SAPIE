@@ -8,5 +8,5 @@
       <path d="M27 19 L27 33 L40 26 Z" fill="#ffffff"/>
     </mask>
   </defs>
-  <rect x="0" y="0" width="64" height="64" rx="14" fill="#C5A4FF" mask="url(#keyhole-app-icon)"/>
+  <rect x="0" y="0" width="64" height="64" rx="14" fill="#FFFFFF" mask="url(#keyhole-app-icon)"/>
 </svg>

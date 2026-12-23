@@ -60,3 +60,4 @@ Do not copy the Figma sample game images, labels, counts or playtime into produc
 The Rune framework remains pinned to an immutable upstream revision. This visual amendment is
 awaiting review of fresh Rune captures; do not claim a new screenshot sign-off until those
 captures are inspected.
+- Figma shell override: render the approved Nested mark in pure white (`#FFFFFF`) across the launcher chrome. The historical violet G1 specimen does not apply to the Figma-matched desktop shell.

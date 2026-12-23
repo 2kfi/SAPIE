@@ -561,6 +561,7 @@ surface palette and geometry above where they differ. Do not edit the Figma file
 
 - App background `#0D0A0B`, panel `#171214`, primary text `#F7F3F0`, secondary text
   `#B5ACA8`, muted text `#8E8480`, quiet borders, and green ready state `#3DD68C`.
+- Render the Nested brand mark as pure white (`#FFFFFF`) in the desktop shell. Do not reintroduce lavender/violet logo fills or accent surfaces.
 - Keep the floating top navigation 78 px high. The brand, Home/Library/Social navigation,
   Server, Downloads, Add game, notifications and account controls use compact rounded pills.
 - Library content uses 28 px desktop side padding, a 30 px collection heading, a 288×34 search

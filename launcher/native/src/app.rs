@@ -3646,7 +3646,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
                 .center_y()
                 .gap(6.0)
                 .radius(12.0)
-                .fill(Color::BLACK.alpha(0.76))
+                .fill(tokens::bg().alpha(0.88))
                 .absolute(10.0, (poster_height - 34.0).max(0.0))
                 .child(text("●").font(meta_text_style()).color(status_color))
                 .child(text(status).font(TextStyle::new(11.0, 500.0)).color(tokens::text_color())),
@@ -3731,9 +3731,9 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
             .gap(16.0)
             .center_y()
             .radius(12.0)
-            .fill(Color::WHITE.alpha(0.025))
-            .border(1.0, Color::WHITE.alpha(0.07))
-            .hover_fill(Color::WHITE.alpha(0.05))
+            .fill(tokens::panel())
+            .border(1.0, tokens::border())
+            .hover_fill(tokens::panel_hover())
             .on_press(move |s: &mut SapieApp| {
                 s.selected_game = Some(row_path.clone());
                 s.load_selected_game_options();
@@ -3912,8 +3912,8 @@ fn library_favorite_button(record: &GameRecord) -> El {
         .size(28.0, 28.0)
         .center()
         .radius(14.0)
-        .fill(Color::BLACK.alpha(0.72))
-        .border(1.0, Color::WHITE.alpha(0.18))
+        .fill(tokens::bg().alpha(0.76))
+        .border(1.0, tokens::border())
         .role("button")
         .label(if record.favorite { "Remove favorite" } else { "Add favorite" })
         .focusable(true)
@@ -3965,7 +3965,7 @@ fn cover_element_with_radius(
         el()
             .size(width, height)
             .radius(radius)
-            .border(1.0, Color::WHITE.alpha(0.09))
+            .border(1.0, tokens::border())
             .pixels_fit(image.pixels(), SurfaceFit::Fill)
     } else {
         el()
@@ -3973,7 +3973,7 @@ fn cover_element_with_radius(
             .radius(radius)
             .center()
             .fill(tokens::panel())
-            .border(1.0, Color::WHITE.alpha(0.09))
+            .border(1.0, tokens::border())
             .child(
                 col()
                     .center()
@@ -7686,12 +7686,12 @@ fn monogram_spec(appid: Option<u32>) -> Option<MonogramSpec> {
     })
 }
 
-fn monogram_colour(index: u8) -> &'static str {
+fn monogram_colour(index: u8) -> String {
     match index {
-        0 => "#17191D",
-        1 => "#1D2025",
-        2 => "#292D34",
-        _ => "#342A46",
+        0 => tokens::panel().hex(),
+        1 => tokens::panel_hover().hex(),
+        2 => tokens::elevated().hex(),
+        _ => tokens::accent_soft().hex(),
     }
 }
 
@@ -7699,7 +7699,8 @@ fn monogram_svg(appid: Option<u32>) -> Option<String> {
     let spec = monogram_spec(appid)?;
     let bg = monogram_colour(spec.background);
     let shade = monogram_colour(spec.shade);
-    let accent = "#B18AF0";
+    let accent = tokens::accent().hex();
+    let border = tokens::border().hex();
     let motif = match spec.motif {
         0 => format!(
             r#"<circle cx="32" cy="30" r="16" fill="{accent}"/><rect x="42" y="42" width="12" height="12" rx="2" fill="{shade}"/>"#
@@ -7715,7 +7716,7 @@ fn monogram_svg(appid: Option<u32>) -> Option<String> {
         ),
     };
     Some(format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="96" viewBox="0 0 64 96"><rect width="64" height="96" fill="{bg}"/><g transform="translate(32 48) rotate({}) translate(-32 -32)">{}</g><rect x="0.5" y="0.5" width="63" height="95" rx="4" fill="none" stroke="#2A2E35"/></svg>"##,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="96" viewBox="0 0 64 96"><rect width="64" height="96" fill="{bg}"/><g transform="translate(32 48) rotate({}) translate(-32 -32)">{}</g><rect x="0.5" y="0.5" width="63" height="95" rx="4" fill="none" stroke="{border}"/></svg>"##,
         spec.rotation_degrees, motif
     ))
 }
@@ -9081,6 +9082,18 @@ mod tests {
         assert!(monogram_svg(None).is_none());
         assert_eq!(monogram_svg(Some(1930)), monogram_svg(Some(1930)));
         assert_ne!(monogram_svg(Some(1930)), monogram_svg(Some(440)));
+    }
+
+    #[test]
+    fn app_id_monograms_use_the_figma_palette() {
+        assert_eq!(monogram_colour(0), tokens::panel().hex());
+        assert_eq!(monogram_colour(1), tokens::panel_hover().hex());
+        assert_eq!(monogram_colour(2), tokens::elevated().hex());
+        assert_eq!(monogram_colour(3), tokens::accent_soft().hex());
+
+        let svg = monogram_svg(Some(1930)).expect("real App ID creates a monogram");
+        assert!(svg.contains(&tokens::accent().hex()));
+        assert!(svg.contains(&tokens::border().hex()));
     }
 
     #[test]
