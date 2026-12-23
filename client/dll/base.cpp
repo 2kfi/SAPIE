@@ -16,6 +16,7 @@
    <http://www.gnu.org/licenses/>.  */
 
 #include "base.h"
+#include "auth_ticket_validation.h"
 
 #ifdef __WINDOWS__
 
@@ -351,25 +352,27 @@ void Auth_Ticket_Manager::launch_callback_gs(CSteamID id, bool approved)
     }
 }
 
-#define STEAM_ID_OFFSET_TICKET (4 + 8)
 #define STEAM_TICKET_MIN_SIZE (4 + 8 + 8)
 Auth_Ticket_Data Auth_Ticket_Manager::getTicketData( void *pTicket, int cbMaxTicket, uint32 *pcbTicket )
 {
+    Auth_Ticket_Data ticket_data = {};
+    if (!pTicket || cbMaxTicket < STEAM_TICKET_MIN_SIZE) return ticket_data;
+
     uint64 steam_id = settings->get_local_steam_id().ConvertToUint64();
     memset(pTicket, 123, cbMaxTicket);
     ((char *)pTicket)[0] = 0x14;
     ((char *)pTicket)[1] = 0;
     ((char *)pTicket)[2] = 0;
     ((char *)pTicket)[3] = 0;
-    memcpy((char *)pTicket + STEAM_ID_OFFSET_TICKET, &steam_id, sizeof(steam_id));
-    *pcbTicket = cbMaxTicket;
+    memcpy((char *)pTicket + 12, &steam_id, sizeof(steam_id));
+    if (pcbTicket) *pcbTicket = cbMaxTicket;
 
-    Auth_Ticket_Data ticket_data;
     ticket_data.id = settings->get_local_steam_id();
     ticket_data.number = generate_steam_ticket_id();
+    ticket_data.created = std::chrono::high_resolution_clock::now();
     uint32 ttt = ticket_data.number;
 
-    memcpy(((char *)pTicket) + sizeof(uint64), &ttt, sizeof(ttt));
+    memcpy(((char *)pTicket) + 8, &ttt, sizeof(ttt));
     return ticket_data;
 }
 //Conan Exiles doesn't work with 512 or 128, 256 seems to be the good size
@@ -378,7 +381,8 @@ Auth_Ticket_Data Auth_Ticket_Manager::getTicketData( void *pTicket, int cbMaxTic
 
 uint32 Auth_Ticket_Manager::getTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket )
 {
-    if (cbMaxTicket < STEAM_TICKET_MIN_SIZE) return 0;
+    if (pcbTicket) *pcbTicket = 0;
+    if (!pTicket || cbMaxTicket < STEAM_TICKET_MIN_SIZE) return 0;
     if (cbMaxTicket > STEAM_AUTH_TICKET_SIZE) cbMaxTicket = STEAM_AUTH_TICKET_SIZE;
 
     Auth_Ticket_Data ticket_data = getTicketData(pTicket, cbMaxTicket, pcbTicket );
@@ -418,50 +422,55 @@ void Auth_Ticket_Manager::cancelTicket(uint32 number)
     outbound.erase(ticket);
 }
 
-bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, const void *pvAuthBlob, uint32 cubAuthBlobSize, CSteamID *pSteamIDUser )
+bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, const void *pvAuthBlob, uint32 cubAuthBlobSize, CSteamID *pSteamIDUser, CSteamID expectedSteamID )
 {
-    if (cubAuthBlobSize < STEAM_TICKET_MIN_SIZE) return false;
+    if (!pSteamIDUser) return false;
+    *pSteamIDUser = k_steamIDNil;
 
-    Auth_Ticket_Data data;
-    uint64 id;
-    memcpy(&id, (char *)pvAuthBlob + STEAM_ID_OFFSET_TICKET, sizeof(id));
-    uint32 number;
-    memcpy(&number, ((char *)pvAuthBlob) + sizeof(uint64), sizeof(number));
-    data.id = CSteamID(id);
-    data.number = number;
-    if (pSteamIDUser) *pSteamIDUser = data.id;
+    SteamAuthTicketFields fields;
+    if (!parse_steam_auth_ticket(pvAuthBlob, cubAuthBlobSize, &fields)) return false;
 
-    for (auto & t : inbound) {
-        if (t.id == data.id) {
-            //Should this return false?
-            launch_callback_gs(id, true);
-            return true;
-        }
-    }
+    CSteamID ticket_id(static_cast<uint64>(fields.steam_id));
+    if (!ticket_id.IsValid() || !steam_auth_ticket_identity_matches(fields.steam_id, expectedSteamID.ConvertToUint64())) return false;
 
+    Auth_Ticket_Data data = {};
+    data.id = ticket_id;
+    data.number = fields.ticket_number;
+    data.created = std::chrono::high_resolution_clock::now();
+    auto existing = std::find_if(inbound.begin(), inbound.end(), [&data](Auth_Ticket_Data const& item) {
+        return item.id == data.id && item.number == data.number;
+    });
+    if (existing != inbound.end()) return false;
+
+    *pSteamIDUser = data.id;
     inbound.push_back(data);
-    launch_callback_gs(id, true);
+    launch_callback_gs(data.id, true);
     return true;
 }
 
 EBeginAuthSessionResult Auth_Ticket_Manager::beginAuth(const void *pAuthTicket, int cbAuthTicket, CSteamID steamID )
 {
-    if (cbAuthTicket < STEAM_TICKET_MIN_SIZE) return k_EBeginAuthSessionResultInvalidTicket;
+    if (cbAuthTicket < 0) return k_EBeginAuthSessionResultInvalidTicket;
 
-    Auth_Ticket_Data data;
-    uint64 id;
-    memcpy(&id, (char *)pAuthTicket + STEAM_ID_OFFSET_TICKET, sizeof(id));
-    uint32 number;
-    memcpy(&number, ((char *)pAuthTicket) + sizeof(uint64), sizeof(number));
-    data.id = CSteamID(id);
-    data.number = number;
+    SteamAuthTicketFields fields;
+    if (!parse_steam_auth_ticket(pAuthTicket, cbAuthTicket, &fields)) {
+        return k_EBeginAuthSessionResultInvalidTicket;
+    }
+
+    CSteamID ticket_id(static_cast<uint64>(fields.steam_id));
+    if (!ticket_id.IsValid() || !steamID.IsValid() || ticket_id != steamID) {
+        return k_EBeginAuthSessionResultInvalidTicket;
+    }
+
+    Auth_Ticket_Data data = {};
+    data.id = ticket_id;
+    data.number = fields.ticket_number;
     data.created = std::chrono::high_resolution_clock::now();
 
-    for (auto & t : inbound) {
-        if (t.id == data.id && !check_timedout(t.created, STEAM_TICKET_PROCESS_TIME)) {
-            return k_EBeginAuthSessionResultDuplicateRequest;
-        }
-    }
+    auto existing = std::find_if(inbound.begin(), inbound.end(), [&data](Auth_Ticket_Data const& item) {
+        return item.id == data.id && item.number == data.number;
+    });
+    if (existing != inbound.end()) return k_EBeginAuthSessionResultDuplicateRequest;
 
     inbound.push_back(data);
     launch_callback(steamID, k_EAuthSessionResponseOK, STEAM_TICKET_PROCESS_TIME);

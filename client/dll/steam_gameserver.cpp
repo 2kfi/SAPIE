@@ -356,7 +356,11 @@ bool Steam_GameServer::SendUserConnectAndAuthenticate( uint32 unIPClient, const 
 
 void Steam_GameServer::SendUserConnectAndAuthenticate( CSteamID steamIDUser, uint32 unIPClient, void *pvAuthBlob, uint32 cubAuthBlobSize )
 {
-    SendUserConnectAndAuthenticate(unIPClient, pvAuthBlob, cubAuthBlobSize, NULL);
+    PRINT_DEBUG("SendUserConnectAndAuthenticate expected SteamID %llu\n", steamIDUser.ConvertToUint64());
+    if (!steamIDUser.IsValid()) return;
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    CSteamID authenticatedSteamID = k_steamIDNil;
+    ticket_manager->SendUserConnectAndAuthenticate(unIPClient, pvAuthBlob, cubAuthBlobSize, &authenticatedSteamID, steamIDUser);
 }
 
 // Creates a fake user (ie, a bot) which will be listed as playing on the server, but skips validation.  
