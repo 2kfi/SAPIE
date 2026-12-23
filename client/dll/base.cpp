@@ -430,7 +430,7 @@ bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, con
     SteamAuthTicketFields fields;
     if (!parse_steam_auth_ticket(pvAuthBlob, cubAuthBlobSize, &fields)) return false;
 
-    CSteamID ticket_id(fields.steam_id);
+    CSteamID ticket_id(static_cast<uint64>(fields.steam_id));
     if (!ticket_id.IsValid() || !steam_auth_ticket_identity_matches(fields.steam_id, expectedSteamID.ConvertToUint64())) return false;
 
     Auth_Ticket_Data data = {};
@@ -457,7 +457,7 @@ EBeginAuthSessionResult Auth_Ticket_Manager::beginAuth(const void *pAuthTicket, 
         return k_EBeginAuthSessionResultInvalidTicket;
     }
 
-    CSteamID ticket_id(fields.steam_id);
+    CSteamID ticket_id(static_cast<uint64>(fields.steam_id));
     if (!ticket_id.IsValid() || !steamID.IsValid() || ticket_id != steamID) {
         return k_EBeginAuthSessionResultInvalidTicket;
     }
