@@ -112,9 +112,12 @@ writes the server and App ID configuration. Games are launchable through SAPIE o
 The launcher stores only the session token in the OS keychain; the password is never written to disk
 or to the log.
 
-A game with separate executables, such as MW3's `iw5sp.exe` and `iw5mp.exe`, can be imported as
-two entries. When using the unified `open-iw5.exe` launcher instead, open-iw5 chooses the actual
-mode first and passes the matching App ID to SAPIE for that process.
+For a game with separate executables, register the executable you actually intend to launch.
+Do not install SAPIE separately for two executables that share one game directory: the Steam API
+library and its backup are shared files in that directory. For MW3 with the unified
+`open-iw5.exe` launcher, import that single executable. It selects Singleplayer or Multiplayer
+internally and passes the matching App ID to SAPIE for each process, so the shared
+`steam_appid.txt` does not decide the mode's App ID.
 
 For a manual setup, put `host:port` in `sapie_server.txt` next to the executable (for a local server,
 `127.0.0.1:47584`) and the appid in `steam_appid.txt` on its own line. Sample files are in the
