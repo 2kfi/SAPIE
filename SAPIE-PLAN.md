@@ -199,6 +199,7 @@ These are the twelve release gates from the compatibility checklist. A gate is c
 - [PR #73 — Authentication-ticket validation](https://github.com/2kfi/SAPIE/pull/73): open draft, stacked on PR #72; latest observed CI run is pending.
 - [PR #74 — Go statistics persistence](https://github.com/2kfi/SAPIE/pull/74): open draft; latest observed CI run is in progress.
 - [PR #75 — Client statistics upload](https://github.com/2kfi/SAPIE/pull/75): open draft, stacked on PR #74; CI has not yet reported a run.
+- [PR #77 — Honest master-server updater results](https://github.com/2kfi/SAPIE/pull/77): open draft; changes unsupported packet/list operations to return failure rather than success.
 
 Do not mark a gate complete until its acceptance criteria are met and the corresponding tests or reproducible integration evidence are available.
 
