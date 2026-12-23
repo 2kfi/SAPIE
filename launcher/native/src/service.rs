@@ -358,54 +358,46 @@ pub fn inspect_game(executable: &str) -> Result<Value, String> {
     serde_json::to_value(result).map_err(|error| error.to_string())
 }
 
-pub fn add_game(executable: &str, appid: u32) -> Result<LauncherState, String> {
-    if appid == 0 {
-        return Err("Enter the game's real Steam App ID before adding it.".to_owned());
-    }
-    let platform = SystemPlatform;
-    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
-    let server = current.server.clone().ok_or_else(|| {
-        "Sign in to your SAPIE server before installing a game.".to_owned()
-    })?;
-    let session = platform.keychain().get().map_err(|error| error.to_string())?;
-    if session.as_deref().unwrap_or_default().is_empty() {
-        return Err("Sign in again before installing a game.".to_owned());
+/// Register a local executable in the launcher without modifying the game directory.
+/// SAPIE installation is a separate, explicit action so users can import games before
+/// configuring a server or installing a compatible Steam API wrapper.
+pub fn add_game(executable: &str, appid: Option<u32>) -> Result<LauncherState, String> {
+    if appid == Some(0) {
+        return Err("Steam App ID must be a positive number.".to_owned());
     }
 
+    let platform = SystemPlatform;
+    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
     let detected = game::detect(executable, None).map_err(|error| error.to_string())?;
-    let mut record = GameRecord::new(&detected.exe_path);
+    let path = detected.exe_path.clone();
+
+    let mut record = current
+        .games
+        .get(&path)
+        .cloned()
+        .unwrap_or_else(|| GameRecord::new(&path));
+    if record.is_remote() {
+        return Err("This executable is already registered as a remotely installed game.".to_owned());
+    }
+
     record.arch = detected.arch;
     record.era = detected.era;
     record.interfaces = detected.interfaces;
-    record.original_library = detected.original_library;
-    let path = record.exe_path.clone();
-
-    let installed = game::install(&path, None, Some(&record), None)
-        .map_err(|error| error.to_string())?;
-    record.arch = installed.arch;
-    record.era = installed.era;
-    record.interfaces = installed.interfaces;
-    record.original_library = installed.original_library;
-    record.library = Some(installed.library);
-
-    match game::configure(&path, appid, &server, None) {
-        Ok(_) => {
-            record.appid = Some(appid);
-            record.configured = true;
-            current.games.insert(path, record);
-            state::save(&platform, &current).map_err(|error| error.to_string())?;
-            Ok(current)
-        }
-        Err(error) => {
-            let _ = game::restore(&path, Some(&record), None);
-            Err(error.to_string())
-        }
+    if detected.original_library.is_some() || record.original_library.is_none() {
+        record.original_library = detected.original_library;
     }
+    record.appid = appid.or(record.appid);
+
+    current.games.insert(path, record);
+    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    Ok(current)
 }
 
 #[derive(Clone, Debug)]
 pub enum GameCommand {
     Play,
+    Install,
+    SaveAppId(u32),
     Repair,
     Restore,
     Remove,
@@ -431,6 +423,9 @@ pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherS
                 game::launch_remote(executable, &record, &platform)
                     .map_err(|error| error.to_string())?
             } else {
+                if !record.configured {
+                    return Err("Install and configure SAPIE for this game before launching it.".to_owned());
+                }
                 let token = platform
                     .keychain()
                     .get()
@@ -442,6 +437,55 @@ pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherS
             };
             record.last_played = Some(auth::now_secs());
             format!("Game process started (PID {pid}).")
+        }
+        GameCommand::Install => {
+            if record.is_remote() {
+                return Err("Remote games are installed from Remote Store.".to_owned());
+            }
+            if record.configured {
+                return Err("SAPIE is already installed for this game. Use Repair to reinstall it.".to_owned());
+            }
+            let appid = record.appid.filter(|value| *value > 0).ok_or_else(|| {
+                "Set this game's Steam App ID before installing SAPIE.".to_owned()
+            })?;
+            let server = current.server.clone().ok_or_else(|| {
+                "Connect to your SAPIE server before installing SAPIE for a game.".to_owned()
+            })?;
+            let session = platform.keychain().get().map_err(|error| error.to_string())?;
+            if session.as_deref().unwrap_or_default().is_empty() {
+                return Err("Sign in again before installing SAPIE for a game.".to_owned());
+            }
+
+            let installed = game::install(executable, None, Some(&record), None)
+                .map_err(|error| error.to_string())?;
+            record.arch = installed.arch;
+            record.era = installed.era;
+            record.interfaces = installed.interfaces;
+            record.original_library = installed.original_library;
+            record.library = Some(installed.library);
+
+            if let Err(error) = game::configure(executable, appid, &server, None) {
+                let rollback = game::restore(executable, Some(&record), None);
+                return Err(match rollback {
+                    Ok(_) => format!("SAPIE configuration failed and the original library was restored: {error}"),
+                    Err(rollback_error) => format!("SAPIE configuration failed: {error}. Automatic restoration also failed: {rollback_error}"),
+                });
+            }
+            record.configured = true;
+            "SAPIE library installed and the game configured.".to_owned()
+        }
+        GameCommand::SaveAppId(appid) => {
+            if record.is_remote() {
+                return Err("Steam App IDs for Remote Store games come from their published metadata.".to_owned());
+            }
+            if appid == 0 {
+                return Err("Steam App ID must be a positive number.".to_owned());
+            }
+            if record.configured {
+                game::set_appid(executable, appid).map_err(|error| error.to_string())?;
+            }
+            record.appid = Some(appid);
+            "Steam App ID saved.".to_owned()
         }
         GameCommand::Repair => {
             if record.is_remote() {
