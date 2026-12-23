@@ -11,6 +11,11 @@ struct SteamAuthTicketFields
     std::uint32_t ticket_number = 0;
 };
 
+inline bool steam_auth_ticket_identity_matches(std::uint64_t ticket_steam_id, std::uint64_t expected_steam_id)
+{
+    return expected_steam_id == 0 || ticket_steam_id == expected_steam_id;
+}
+
 inline bool parse_steam_auth_ticket(
     const void *ticket,
     std::size_t ticket_size,
