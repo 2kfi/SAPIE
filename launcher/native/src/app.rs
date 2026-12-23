@@ -2874,9 +2874,17 @@ fn home_game_rail(
 }
 
 fn game_is_ready(record: &GameRecord) -> bool {
-    Path::new(&record.exe_path).is_file()
-        && record.is_installed()
-        && (record.is_remote() || record.configured)
+    if !Path::new(&record.exe_path).is_file() || !record.is_installed() {
+        return false;
+    }
+    if record.is_remote() {
+        return true;
+    }
+    record.configured
+        && record
+            .library
+            .as_deref()
+            .is_some_and(|library| Path::new(library).is_file())
 }
 
 
@@ -3248,7 +3256,7 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
     let path = record.exe_path.clone();
     let exists = Path::new(&path).is_file();
     let installed = record.is_installed();
-    let ready = exists && installed && (record.is_remote() || record.configured);
+    let ready = game_is_ready(&record);
     let cover_width = (width - 24.0).clamp(170.0, 320.0);
     let cover_height = (cover_width * 0.56).clamp(100.0, 180.0);
 
@@ -3294,7 +3302,7 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
                     "Remote game files are missing"
                 } else if !exists {
                     "Executable missing"
-                } else if record.configured && !installed {
+                } else if record.configured && !ready {
                     "Needs repair"
                 } else {
                     "Not configured"
@@ -3429,8 +3437,21 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
         let title = display_game_name(s, &path);
         let selected = s.selected_game.as_deref() == Some(path.as_str());
         let installed = record.is_installed();
-        let status = if installed { "Installed" } else if record.configured { "Needs repair" } else { "Not installed" };
-        let status_color = if installed { Color::srgb_u8(52, 211, 153) } else { Color::srgb_u8(111, 105, 125) };
+        let ready = game_is_ready(record);
+        let status = if ready {
+            "Ready"
+        } else if !installed {
+            "Not installed"
+        } else if record.configured {
+            "Needs repair"
+        } else {
+            "Imported"
+        };
+        let status_color = if ready {
+            Color::srgb_u8(52, 211, 153)
+        } else {
+            Color::srgb_u8(111, 105, 125)
+        };
 
         let mut poster_layers = vec![
             cover_element_with_radius(
@@ -3536,15 +3557,15 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
         let installed = record.is_installed();
         let ready = game_is_ready(record);
         let status = if ready {
-            "Installed"
-        } else if record.configured && installed {
-            "Needs repair"
-        } else if installed {
-            "Installed"
-        } else {
+            "Ready"
+        } else if !installed {
             "Not installed"
+        } else if record.configured {
+            "Needs repair"
+        } else {
+            "Imported"
         };
-        let status_color = if installed {
+        let status_color = if ready {
             Color::srgb_u8(52, 211, 153)
         } else {
             Color::srgb_u8(111, 105, 125)
@@ -3860,7 +3881,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                 name.to_string_lossy().ends_with(".sapie-original.bak")
             })
     });
-    let can_play = exists && installed && (record.is_remote() || record.configured);
+    let can_play = game_is_ready(&record);
     let hero_height = (content_width * 0.35).clamp(390.0, 510.0);
 
     let meta_line = s.metadata.get(&path).map(|metadata| {
@@ -3967,7 +3988,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                     "Ready to play"
                 } else if !exists {
                     "Executable missing"
-                } else if record.configured && !installed {
+                } else if record.configured && !can_play {
                     "SAPIE library needs repair"
                 } else {
                     "Not configured with SAPIE"
@@ -7559,6 +7580,25 @@ fn open_path(path: &Path) {
 mod tests {
     use super::*;
     use rune::{Env, Runtime};
+
+    #[test]
+    fn local_game_is_not_ready_until_its_sapie_library_exists() {
+        let root = std::env::temp_dir().join(format!("sapie-ready-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let executable = root.join("game.exe");
+        let library = root.join("steam_api64.dll");
+        std::fs::write(&executable, b"game").unwrap();
+
+        let mut record = GameRecord::new(executable.to_str().unwrap());
+        record.configured = true;
+        record.library = Some(library.to_string_lossy().into_owned());
+        assert!(!game_is_ready(&record));
+
+        std::fs::write(&library, b"sapie").unwrap();
+        assert!(game_is_ready(&record));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     fn test_state() -> SapieApp {
         SapieApp {
