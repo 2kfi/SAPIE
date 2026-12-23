@@ -491,6 +491,44 @@ func storeWithStats(t *testing.T) (*state.Store, uint64) {
 	return store, id
 }
 
+func TestStatsSetPersistsAuthenticatedAccount(t *testing.T) {
+	store, alice, _ := testStore(t)
+	srv := New(store, nil)
+	session := &Session{steamID: alice}
+	srv.handleStatsSet(session, &protocol.StatsSet{
+		Appid: 480,
+		Stats: []*protocol.StatValue{
+			{Name: "kills", Value: []byte("12")},
+			{Name: "rounds", Value: []byte{0, 1, 2}},
+		},
+	})
+	got, err := store.StatsOf(alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Stats) != 2 || got.Stats[0].Name != "kills" || string(got.Stats[0].Value) != "12" {
+		t.Fatalf("stats not persisted for authenticated account: %+v", got.Stats)
+	}
+}
+
+func TestStatsSetRejectsMissingAppIDAndNilEntries(t *testing.T) {
+	store, alice, _ := testStore(t)
+	srv := New(store, nil)
+	srv.handleStatsSet(&Session{steamID: alice}, &protocol.StatsSet{
+		Appid: 0, Stats: []*protocol.StatValue{{Name: "kills", Value: []byte("1")}},
+	})
+	srv.handleStatsSet(&Session{steamID: alice}, &protocol.StatsSet{
+		Appid: 480, Stats: []*protocol.StatValue{nil},
+	})
+	got, err := store.StatsOf(alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Stats) != 0 {
+		t.Fatalf("invalid StatsSet persisted values: %+v", got.Stats)
+	}
+}
+
 func TestStatsGetNamesFilter(t *testing.T) {
 	store, alice := storeWithStats(t)
 	srv := New(store, nil)
