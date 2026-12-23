@@ -40,25 +40,25 @@ Values live in `design/tokens.css`. The table names the job of each choice.
 
 | Token | Value | Reason |
 | --- | --- | --- |
-| `--bg-app` | `#17191D` | A dark gray, not black, so panels can separate without a gradient. |
-| `--bg-sidebar` | `#14161A` | Slightly darker than the workspace so the persistent rail recedes. |
-| `--bg-panel` | `#1D2025` | Neutral enough for dense rows and cover captions. |
-| `--bg-panel-hover` | `#252930` | One step brighter reads as hover without a new hue. |
-| `--bg-elevated` | `#292D34` | The top surface for dialogs and menus only. |
-| `--border-subtle` | `#2A2E35` | A hairline edge defines boundaries without a shadow. |
-| `--border-strong` | `#383E47` | A stronger edge is reserved for focus containers. |
-| `--text-primary` | `#E6E8EB` | Near-white stays legible at 12px on every dark surface. |
-| `--text-secondary` | `#A0A5AE` | One dimmer step separates labels from values without a new accent. |
-| `--text-muted` | `#969DA8` | Muted metadata remains subordinate while meeting WCAG AA normal-text contrast on dark surfaces. |
-| `--accent` | `#B18AF0` | Violet marks active navigation, focus, selection and the primary action. |
-| `--accent-soft` | `#342A46` | A quiet violet fill marks a selected row without a wash. |
-| `--on-accent` | `#17191D` | Dark ink on violet keeps primary action text readable. |
-| `--success` | `#73C991` | Green is reserved for a real online or success state. |
-| `--warning` | `#E6B86C` | Amber is reserved for away and warning states. |
-| `--danger` | `#E17B7B` | Red is reserved for errors and destructive actions. |
-| `--info` | `#82B8E8` | Blue is reserved for informational status. |
+| `--bg-app` | `#0D0A0B` | A dark gray, not black, so panels can separate without a gradient. |
+| `--bg-sidebar` | `#0D0A0B` | The Figma shell uses one continuous dark canvas behind its floating controls. |
+| `--bg-panel` | `#171214` | Neutral enough for dense rows and cover captions. |
+| `--bg-panel-hover` | `#211A1D` | One step brighter reads as hover without a new hue. |
+| `--bg-elevated` | `#241D20` | The top surface for dialogs and menus only. |
+| `--border-subtle` | `#342B2D` | A hairline edge defines boundaries without a shadow. |
+| `--border-strong` | `#514448` | A stronger edge is reserved for focus containers. |
+| `--text-primary` | `#F7F3F0` | Near-white stays legible at 12px on every dark surface. |
+| `--text-secondary` | `#B5ACA8` | One dimmer step separates labels from values without a new accent. |
+| `--text-muted` | `#8E8480` | Muted metadata remains subordinate while meeting WCAG AA normal-text contrast on dark surfaces. |
+| `--accent` | `#F7F3F0` | Warm off-white marks active navigation, focus, selection and primary actions. |
+| `--accent-soft` | `#2C2426` | A muted warm surface distinguishes selected and hovered controls. |
+| `--on-accent` | `#0D0A0B` | Dark ink keeps text readable on the light active surface. |
+| `--success` | `#3DD68C` | Green is reserved for a real online or success state. |
+| `--warning` | `#E5A84C` | Amber is reserved for away and warning states. |
+| `--danger` | `#F07070` | Red is reserved for errors and destructive actions. |
+| `--info` | `#93A4C8` | Blue is reserved for informational status. |
 
-One accent, four status colours, no gradients, no glow, no glass. Status is never the only signal;
+One neutral accent, four status colours, no gradients, no glow, no glass. Status is never the only signal;
 a dot is paired with a text label. The ember `#ff9b6a` is retired as identity. A warm tone may return
 as a warning status only, after a separate decision.
 
@@ -144,3 +144,14 @@ The following direction overrides the older left-sidebar and lavender-accent gui
 - Game detail heroes may use a full-bleed game artwork crop with a dark lower fade. Never invent metadata such as ratings, years or screenshots when a provider has not supplied it.
 - SAPIE is not a game downloader. For a game that has no executable or is not configured, offer an honest locate/configure path rather than a fabricated installer action.
 - Keep all existing Rune-native command wiring and behavior. This is a presentation refresh, not a frontend framework migration.
+
+
+## Figma Library surface update (2026-12-23)
+
+The read-only `SAPIE — Library` Figma artboard (`LMjZzbroujtuLCQOXdf7Sv`, node `1:2`)
+supersedes the earlier launcher surface palette and library geometry. The Nested mark, Manrope
+interface face, IBM Plex Mono machine face, deterministic AppID fallback, and local-cover
+ownership rules remain unchanged. The artboard is a layout and style reference only: its example
+game artwork, account identity, counts, and playtime are not shipped as application data.
+
+- The Nested mark is rendered pure white (`#FFFFFF`) in the Rune desktop shell. Do not carry the legacy violet fill into the Figma-matched navigation or wordmark.

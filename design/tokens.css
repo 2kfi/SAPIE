@@ -6,32 +6,32 @@
   color-scheme: dark;
 
   /* Backgrounds */
-  --bg-app: #0B0C10;
-  --bg-about: #0B0C10;
-  --bg-sidebar: #0E1118;
-  --bg-panel: #151821;
-  --bg-panel-hover: #1D2230;
-  --bg-elevated: #1D212D;
+  --bg-app: #0D0A0B;
+  --bg-about: #0D0A0B;
+  --bg-sidebar: #0D0A0B;
+  --bg-panel: #171214;
+  --bg-panel-hover: #211A1D;
+  --bg-elevated: #241D20;
 
   /* Borders */
-  --border-subtle: #272B36;
-  --border-strong: #3D4352;
+  --border-subtle: #342B2D;
+  --border-strong: #514448;
 
   /* Text */
-  --text-primary: #F3F4F6;
-  --text-secondary: #9CA3AF;
-  --text-muted: #9CA3AF;
+  --text-primary: #F7F3F0;
+  --text-secondary: #B5ACA8;
+  --text-muted: #8E8480;
 
   /* Accent */
-  --accent: #8B5CF6;
-  --accent-soft: #251B3F;
-  --on-accent: #FFFFFF;
+  --accent: #F7F3F0;
+  --accent-soft: #2C2426;
+  --on-accent: #0D0A0B;
 
   /* Status */
-  --success: #22C55E;
-  --warning: #F59E0B;
-  --danger: #EF4444;
-  --info: #818CF8;
+  --success: #3DD68C;
+  --warning: #E5A84C;
+  --danger: #F07070;
+  --info: #93A4C8;
 
   /* Type */
   --font-ui: 'Manrope', 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -52,9 +52,9 @@
   --sp-6: 24px;
   --sp-8: 32px;
 
-  /* Radius. 4 and 6 only, per AGENTS-UI.md section 12. */
-  --r-xs: 4px;
-  --r-sm: 6px;
+  /* Reference radii: 8 px compact controls, 14 px library cards and pills. */
+  --r-xs: 8px;
+  --r-sm: 14px;
 
   /* One elevation level, for dialogs and menus only. */
   --shadow: 0 12px 32px rgb(0 0 0 / 40%);

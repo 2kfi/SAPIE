@@ -2,63 +2,63 @@
 use rune::Color;
 
 pub(crate) fn bg() -> Color {
-    Color::srgb_u8(11, 12, 16)
+    Color::srgb_u8(13, 10, 11)
 }
 
 pub(crate) fn about() -> Color {
-    Color::srgb_u8(11, 12, 16)
+    Color::srgb_u8(13, 10, 11)
 }
 
 pub(crate) fn panel() -> Color {
-    Color::srgb_u8(21, 24, 33)
+    Color::srgb_u8(23, 18, 20)
 }
 
 pub(crate) fn panel_hover() -> Color {
-    Color::srgb_u8(29, 34, 48)
+    Color::srgb_u8(33, 26, 29)
 }
 
 pub(crate) fn elevated() -> Color {
-    Color::srgb_u8(29, 33, 45)
+    Color::srgb_u8(36, 29, 32)
 }
 
 pub(crate) fn border() -> Color {
-    Color::srgb_u8(39, 43, 54)
+    Color::srgb_u8(52, 43, 45)
 }
 
 pub(crate) fn text_color() -> Color {
-    Color::srgb_u8(243, 244, 246)
+    Color::srgb_u8(247, 243, 240)
 }
 
 pub(crate) fn secondary() -> Color {
-    Color::srgb_u8(156, 163, 175)
+    Color::srgb_u8(181, 172, 168)
 }
 
 pub(crate) fn muted() -> Color {
-    Color::srgb_u8(156, 163, 175)
+    Color::srgb_u8(142, 132, 128)
 }
 
 pub(crate) fn accent() -> Color {
-    Color::srgb_u8(139, 92, 246)
+    Color::srgb_u8(247, 243, 240)
 }
 
 pub(crate) fn accent_soft() -> Color {
-    Color::srgb_u8(37, 27, 63)
+    Color::srgb_u8(44, 36, 38)
 }
 
 pub(crate) fn success() -> Color {
-    Color::srgb_u8(34, 197, 94)
+    Color::srgb_u8(61, 214, 140)
 }
 
 pub(crate) fn warning() -> Color {
-    Color::srgb_u8(245, 158, 11)
+    Color::srgb_u8(229, 168, 76)
 }
 
 pub(crate) fn danger() -> Color {
-    Color::srgb_u8(239, 68, 68)
+    Color::srgb_u8(240, 112, 112)
 }
 
 pub(crate) fn info() -> Color {
-    Color::srgb_u8(129, 140, 248)
+    Color::srgb_u8(147, 164, 200)
 }
 
 #[cfg(test)]
@@ -67,20 +67,20 @@ mod tests {
 
     #[test]
     fn generated_tokens_match_the_canonical_srgb_hex_values() {
-        assert_eq!(bg().hex(), "#0b0c10ff");
-        assert_eq!(about().hex(), "#0b0c10ff");
-        assert_eq!(panel().hex(), "#151821ff");
-        assert_eq!(panel_hover().hex(), "#1d2230ff");
-        assert_eq!(elevated().hex(), "#1d212dff");
-        assert_eq!(border().hex(), "#272b36ff");
-        assert_eq!(text_color().hex(), "#f3f4f6ff");
-        assert_eq!(secondary().hex(), "#9ca3afff");
-        assert_eq!(muted().hex(), "#9ca3afff");
-        assert_eq!(accent().hex(), "#8b5cf6ff");
-        assert_eq!(accent_soft().hex(), "#251b3fff");
-        assert_eq!(success().hex(), "#22c55eff");
-        assert_eq!(warning().hex(), "#f59e0bff");
-        assert_eq!(danger().hex(), "#ef4444ff");
-        assert_eq!(info().hex(), "#818cf8ff");
+        assert_eq!(bg().hex(), "#0d0a0bff");
+        assert_eq!(about().hex(), "#0d0a0bff");
+        assert_eq!(panel().hex(), "#171214ff");
+        assert_eq!(panel_hover().hex(), "#211a1dff");
+        assert_eq!(elevated().hex(), "#241d20ff");
+        assert_eq!(border().hex(), "#342b2dff");
+        assert_eq!(text_color().hex(), "#f7f3f0ff");
+        assert_eq!(secondary().hex(), "#b5aca8ff");
+        assert_eq!(muted().hex(), "#8e8480ff");
+        assert_eq!(accent().hex(), "#f7f3f0ff");
+        assert_eq!(accent_soft().hex(), "#2c2426ff");
+        assert_eq!(success().hex(), "#3dd68cff");
+        assert_eq!(warning().hex(), "#e5a84cff");
+        assert_eq!(danger().hex(), "#f07070ff");
+        assert_eq!(info().hex(), "#93a4c8ff");
     }
 }
