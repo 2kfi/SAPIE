@@ -8872,7 +8872,6 @@ mod tests {
             "about-copy-system-info",
             "about-check-updates",
             "about-licenses-open",
-            "preview-pill",
         ] {
             assert!(runtime.find(key).is_some(), "About control {key:?} is rendered");
         }
@@ -8962,7 +8961,7 @@ mod tests {
         }
         assert!(runtime.find("home-heading").is_none());
         assert!(runtime.find("home-add-game").is_none());
-        assert!(runtime.find("preview-pill").is_some());
+        assert!(runtime.find("preview-pill").is_none());
         assert!(runtime.find("nav-account-menu").is_some());
     }
 
