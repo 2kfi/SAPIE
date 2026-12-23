@@ -420,6 +420,18 @@ bool GetStat( const char *pchName, int32 *pData )
         if (stats_data->second.type != Stat_Type::STAT_TYPE_INT) return false;
     }
 
+    if (sapie_active()) {
+        std::vector<char> remote_value;
+        if (sapie::local_mirror().stat_value(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, remote_value)
+            && remote_value.size() == sizeof(int32)) {
+            int32 value = 0;
+            memcpy(&value, remote_value.data(), sizeof(value));
+            stats_cache_int[stat_name] = value;
+            *pData = value;
+            return true;
+        }
+    }
+
     auto cached_stat = stats_cache_int.find(stat_name);
     if (cached_stat != stats_cache_int.end()) {
         *pData = cached_stat->second;
@@ -454,6 +466,18 @@ bool GetStat( const char *pchName, float *pData )
     auto stats_data = stats_config.find(stat_name);
     if (stats_data != stats_config.end()) {
         if (stats_data->second.type == Stat_Type::STAT_TYPE_INT) return false;
+    }
+
+    if (sapie_active()) {
+        std::vector<char> remote_value;
+        if (sapie::local_mirror().stat_value(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, remote_value)
+            && remote_value.size() >= sizeof(float)) {
+            float value = 0.0f;
+            memcpy(&value, remote_value.data(), sizeof(value));
+            stats_cache_float[stat_name] = value;
+            *pData = value;
+            return true;
+        }
     }
 
     auto cached_stat = stats_cache_float.find(stat_name);
@@ -504,6 +528,7 @@ bool SetStat( const char *pchName, int32 nData )
 
     if (local_storage->store_data(Local_Storage::stats_storage_folder, stat_name, (char* )&nData, sizeof(nData)) == sizeof(nData)) {
         stats_cache_int[stat_name] = nData;
+        if (sapie_active()) sapie::local_mirror().set_stat(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, &nData, sizeof(nData));
         return true;
     }
 
@@ -533,6 +558,7 @@ bool SetStat( const char *pchName, float fData )
 
     if (local_storage->store_data(Local_Storage::stats_storage_folder, stat_name, (char* )&fData, sizeof(fData)) == sizeof(fData)) {
         stats_cache_float[stat_name] = fData;
+        if (sapie_active()) sapie::local_mirror().set_stat(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, &fData, sizeof(fData));
         return true;
     }
 
@@ -566,6 +592,7 @@ bool UpdateAvgRateStat( const char *pchName, float flCountThisSession, double dS
 
     if (local_storage->store_data(Local_Storage::stats_storage_folder, stat_name, data, sizeof(data)) == sizeof(data)) {
         stats_cache_float[stat_name] = average;
+        if (sapie_active()) sapie::local_mirror().set_stat(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, data, sizeof(data));
         return true;
     }
 
