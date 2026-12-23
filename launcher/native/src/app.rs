@@ -9255,11 +9255,12 @@ mod tests {
             Env { system_dark: true, scale: 1.0 },
         );
         runtime.frame(0.0);
-        for key in ["activity-page", "social-navigation", "social-tab-activity", "activity-kpis", "activity-empty-states"] {
+        for key in ["activity-page", "social-navigation", "social-tab-activity", "activity-kpis", "activity-empty-all"] {
             assert!(runtime.find(key).is_some(), "activity screen missing {key}");
         }
-        assert!(runtime.find("activity-stats-empty").is_some());
-        assert!(runtime.find("activity-achievements-empty").is_some());
+        assert!(runtime.find("activity-empty-states").is_none());
+        assert!(runtime.find("activity-stats-empty").is_none());
+        assert!(runtime.find("activity-achievements-empty").is_none());
     }
 
     #[test]
