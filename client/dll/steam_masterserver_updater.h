@@ -97,7 +97,7 @@ void SetHeartbeatInterval( int iHeartbeatInterval )
 bool HandleIncomingPacket( const void *pData, int cbData, uint32 srcIP, uint16 srcPort )
 {
     PRINT_DEBUG("Steam_Masterserver_Updater::HandleIncomingPacket\n");
-    return true;
+    return false; // No master-server packet handler is implemented yet.
 }
 
 
@@ -173,13 +173,13 @@ void ForceHeartbeat()
 bool AddMasterServer( const char *pServerAddress )
 {
     PRINT_DEBUG("Steam_Masterserver_Updater::AddMasterServer\n");
-    return true;
+    return false; // Master-server management is not implemented yet.
 }
 
 bool RemoveMasterServer( const char *pServerAddress )
 {
     PRINT_DEBUG("Steam_Masterserver_Updater::RemoveMasterServer\n");
-    return true;
+    return false; // Master-server management is not implemented yet.
 }
 
 
