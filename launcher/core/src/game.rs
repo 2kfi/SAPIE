@@ -425,6 +425,20 @@ pub fn configure(
     })
 }
 
+/// Persist a Steam App ID without requiring the SAPIE server connection config.
+pub fn set_appid(path: &str, appid: u32) -> Result<()> {
+    if appid == 0 {
+        return Err(CommandError::new(
+            ErrorKind::InvalidPath,
+            "Steam App ID must be a positive number.",
+        ));
+    }
+    let (_exe, dir) = canonical_game(path)?;
+    let file = scoped(&dir, "steam_appid.txt")?;
+    fs::write(file, format!("{appid}\\n"))?;
+    Ok(())
+}
+
 pub fn unpack_steamstub(path: &str, progress: Progress<'_>) -> Result<Option<String>> {
     if cfg!(not(target_os = "windows")) {
         return Err(CommandError::new(
