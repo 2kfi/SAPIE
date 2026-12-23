@@ -1507,6 +1507,7 @@ fn scene_signed_out(s: &mut SapieApp) {
     s.password_confirmation.clear();
 }
 
+#[cfg(test)]
 fn scene_create_account(s: &mut SapieApp) {
     prepare_preview_scene(s, Page::CreateAccount, false);
     s.server.replace_text("127.0.0.1:8081");
@@ -7805,7 +7806,11 @@ mod tests {
         );
         runtime.frame(0.0);
 
-        let error = runtime.find("auth-error").expect("auth error banner is rendered");
+        let error = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some("auth-error"))
+            .expect("auth error banner is rendered");
         assert!(error.rect[2] <= 430.0, "auth error width exceeds its form: {:?}", error.rect);
         assert!(error.rect[3] > 42.0, "long error text did not wrap into multiple lines: {:?}", error.rect);
         assert!(error.rect[0] >= 0.0 && error.rect[0] + error.rect[2] <= 860.0);
