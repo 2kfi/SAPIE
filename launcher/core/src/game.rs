@@ -893,6 +893,9 @@ mod tests {
         let dir = temp_dir("launch");
         let exe = fake_exe(&dir, "game.exe");
         let mut record = GameRecord::new(exe.to_str().unwrap());
+        let library = dir.join(dll_name("x64").unwrap());
+        fs::write(&library, b"sapie").unwrap();
+        record.library = Some(library.to_string_lossy().into_owned());
         record.configured = true;
         record.launch_args = vec!["-windowed".into()];
         record.ld_preload = Some("/lib/fake.so".into());
