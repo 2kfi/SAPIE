@@ -5,6 +5,7 @@
 #define SAPIE_LOCAL_MIRROR_H
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <map>
 #include <mutex>
