@@ -323,7 +323,7 @@ func TestSetStatsPersistsAndScopesByAppID(t *testing.T) {
 	}
 	want := []Stat{
 		{Name: "kills", Value: []byte{0, 1, 2, 255}},
-		{Name: "deaths", Value: []byte("17")},
+		{Name: "deaths", Value: []byte{0, 1, 2, 255}},
 	}
 	if err := store.SetStats(id, 480, want); err != nil {
 		t.Fatal(err)
