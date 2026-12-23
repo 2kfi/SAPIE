@@ -4,7 +4,7 @@ use crate::tokens;
 use gilrs::{Axis, Button, EventType, Gilrs};
 use rune::{
     AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Key, KeyEvent, Latest, ScrollSpec,
-    SecretInput, SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, spacer, text,
+    SecretInput, SurfaceFit, TextEdit, TextStyle, Transition, Tx, Waker, col, el, row, spacer, text,
     text_input, secret_input,
 };
 use sapie_core::metadata::{preferred_cover_path, ArtworkAsset, ArtworkKind, GameMetadata, GameRating};
@@ -1777,6 +1777,11 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     // cannot be reused underneath the next page.
     let body = col()
         .key(format!("workspace-content-{}", s.page.key()))
+        // Rune gives removed elements a default exit fade. A route is a replacement,
+        // not an overlay: retaining the outgoing scroll viewport draws two pages at once.
+        // Keep this route surface presence transition instant; in-page controls retain
+        // their normal transitions because this is scoped to the page root.
+        .transition(Transition::none())
         .w_full()
         .grow(1.0)
         .min_h(0.0)
