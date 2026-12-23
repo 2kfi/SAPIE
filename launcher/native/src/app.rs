@@ -1820,13 +1820,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .directional_focus()
         .w_full()
         .h_full()
-        .fill(if home_empty {
-            tokens::bg()
-        } else if library_page {
-            tokens::bg()
-        } else {
-            tokens::bg()
-        });
+        .fill(tokens::bg());
     if s.page == Page::Game {
         root = root.child(
             col()
