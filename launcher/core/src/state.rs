@@ -242,10 +242,8 @@ mod tests {
 
     #[test]
     fn imported_local_executable_counts_as_installed_before_sapie_setup() {
-        let executable = std::env::temp_dir().join(format!(
-            "sapie-import-{}-game.exe",
-            std::process::id()
-        ));
+        let executable =
+            std::env::temp_dir().join(format!("sapie-import-{}-game.exe", std::process::id()));
         std::fs::write(&executable, b"placeholder executable").unwrap();
         let record = GameRecord::new(executable.to_str().unwrap());
 
