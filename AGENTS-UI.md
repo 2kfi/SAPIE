@@ -26,6 +26,7 @@ Always configure these exact tokens (e.g., in `tailwind.config` or CSS variables
 | `cinema-glass` | `rgba(23, 18, 20, 0.72)` | Floating header pills & overlay badges (`backdrop-blur-md`) |
 | `cinema-border` | `rgba(255, 255, 255, 0.10)` | Hairline borders on pills, cards, and dividers |
 | `ivory` | `#F7F3F0` | Primary text, active nav pills, primary CTA button fill |
+| `on-accent` | `#0D0A0B` | Text and icon ink on ivory-filled primary buttons and selected pills |
 | `ivory-muted` | `#B5ACA8` | Secondary copy, descriptions, inactive nav labels |
 | `ivory-dim` | `#8E8480` | Metadata labels, table headers, muted timestamps (≥ 4.5:1 contrast) |
 | `crimson` | `#E5484D` | Brand accent, destructive actions, active highlights |
@@ -52,6 +53,15 @@ colors: {
   amber: '#F59E0B',
 }
 ```
+
+---
+
+### Button contrast (required)
+
+- Any primary button or selected control with an ivory fill (`#F7F3F0`) must use dark `on-accent` ink (`#0D0A0B`) for every text label and foreground glyph.
+- This pairing applies in default, hover, pressed, and selected states. Never put white or ivory text on an ivory surface.
+- Secondary buttons on dark cinema surfaces use ivory/primary text. Destructive actions use the danger token with a transparent or dark surface.
+- In the Rune app, use `tokens::on_accent()` for ivory surfaces and keep the shared `button_label_color(primary)` mapping in use. Do not hardcode white/dark values per button.
 
 ---
 
