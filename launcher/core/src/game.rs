@@ -793,6 +793,39 @@ mod tests {
     }
 
     #[test]
+    fn missing_sapie_library_can_be_restored_and_reinstalled_from_backup() {
+        let dir = temp_dir("repair-missing-library");
+        let exe = fake_exe(&dir, "game.exe");
+        let name = dll_name("x64").unwrap();
+        fs::write(dir.join(name), ORIGINAL).unwrap();
+        let source = dir.join("source.bin");
+        fs::write(&source, b"sapie-lib").unwrap();
+
+        let first = install(exe.to_str().unwrap(), Some(&source), None, None).unwrap();
+        let original_backup = PathBuf::from(first.original_library.as_ref().unwrap());
+        let installed_library = PathBuf::from(&first.library);
+        assert_eq!(fs::read(&original_backup).unwrap(), ORIGINAL);
+        fs::remove_file(&installed_library).unwrap();
+
+        let mut record = GameRecord::new(exe.to_str().unwrap());
+        record.original_library = Some(original_backup.to_string_lossy().into_owned());
+        record.library = Some(installed_library.to_string_lossy().into_owned());
+        record.configured = true;
+
+        restore(exe.to_str().unwrap(), Some(&record), None).unwrap();
+        assert_eq!(fs::read(dir.join(name)).unwrap(), ORIGINAL);
+
+        let repaired = install(exe.to_str().unwrap(), Some(&source), Some(&record), None).unwrap();
+        assert_eq!(fs::read(&repaired.library).unwrap(), b"sapie-lib");
+        assert_eq!(
+            fs::read(repaired.original_library.as_deref().unwrap()).unwrap(),
+            ORIGINAL
+        );
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn install_refuses_a_foreign_backup() {
         let dir = temp_dir("backup-conflict");
         let exe = fake_exe(&dir, "game.exe");
