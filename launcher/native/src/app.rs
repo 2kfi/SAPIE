@@ -5846,51 +5846,18 @@ fn social_navigation(s: &SapieApp, active: Page) -> El {
         .radius(20.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
-        .child(social_nav_tab(Page::Friends, friends_label.clone(), active))
+        .child(social_nav_tab(Page::Friends, friends_label, active))
         .child(social_nav_tab(Page::Requests, "Requests".to_owned(), active))
         .child(social_nav_tab(Page::Blocked, "Blocked".to_owned(), active))
         .child(social_nav_tab(Page::Lobbies, "Lobbies".to_owned(), active))
         .child(social_nav_tab(Page::Activity, "Activity".to_owned(), active));
 
-    if active == Page::Friends {
-        col()
-            .key("social-navigation")
-            .w_full()
-            .gap(12.0)
-            .child(text("Social").font(page_heading_style()).color(tokens::text_color()))
-            .child(tabs)
-    } else {
-        col()
-            .key("social-navigation")
-            .w_full()
-            .padding(12.0)
-            .gap(0.0)
-            .radius(8.0)
-            .fill(tokens::panel())
-            .border(1.0, tokens::border())
-            .child(
-                row()
-                    .key("social-heading")
-                    .w_full()
-                    .h(36.0)
-                    .center_y()
-                    .child(text("Social").font(section_heading_style()).color(tokens::text_color())),
-            )
-            .child(el().w_full().h(1.0).fill(tokens::border()))
-            .child(
-                row()
-                    .key("social-tabs")
-                    .w_full()
-                    .h(46.0)
-                    .pt(6.0)
-                    .gap(5.0)
-                    .child(social_nav_tab(Page::Friends, friends_label, active))
-                    .child(social_nav_tab(Page::Requests, "Requests".to_owned(), active))
-                    .child(social_nav_tab(Page::Blocked, "Blocked".to_owned(), active))
-                    .child(social_nav_tab(Page::Lobbies, "Lobbies".to_owned(), active))
-                    .child(social_nav_tab(Page::Activity, "Activity".to_owned(), active)),
-            )
-    }
+    col()
+        .key("social-navigation")
+        .w_full()
+        .gap(10.0)
+        .child(text("Social").font(page_heading_style()).color(tokens::text_color()))
+        .child(tabs)
 }
 
 fn social_nav_tab(page: Page, label: String, active: Page) -> El {
@@ -5988,8 +5955,8 @@ fn friend_row(s: &SapieApp, friend: &Value) -> El {
 
     let avatar_label = name.chars().next().unwrap_or('•').to_uppercase().collect::<String>();
     let avatar = el()
-        .size(40.0, 40.0)
-        .radius(20.0)
+        .size(32.0, 32.0)
+        .radius(16.0)
         .center()
         .fill(tokens::accent_soft())
         .child(text(avatar_label).font(body_text_style()).color(tokens::accent()));
@@ -6018,13 +5985,13 @@ fn friend_row(s: &SapieApp, friend: &Value) -> El {
     row()
         .key(format!("friend-{}", stable_key(&id)))
         .w_full()
-        .h(72.0)
-        .px(14.0)
-        .gap(11.0)
+        .h(56.0)
+        .px(10.0)
+        .gap(9.0)
         .center_y()
         .radius(7.0)
         .fill(tokens::panel())
-        .border(1.0, Color::WHITE.alpha(0.055))
+        .border(1.0, tokens::border())
         .hover_fill(tokens::panel_hover())
         .child(avatar)
         .child(
@@ -6032,7 +5999,7 @@ fn friend_row(s: &SapieApp, friend: &Value) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(3.0)
-                .child(text(name).font(TextStyle::new(16.0, 600.0)).color(tokens::text_color()).max_lines(1))
+                .child(text(name).font(body_text_style()).color(tokens::text_color()).max_lines(1))
                 .child(
                     row()
                         .gap(6.0)
@@ -6159,20 +6126,24 @@ fn friends_view(s: &SapieApp) -> El {
 
 
 fn requests_view(s: &SapieApp) -> El {
+    let navigation = social_navigation(s, Page::Requests);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Requests)) else {
-        return col().key("requests-page").w_full().child(remote_empty(
-            s,
-            "Loading requests",
-            "The server has not returned friend requests.",
-        ));
+        return col()
+            .key("requests-page")
+            .w_full()
+            .gap(14.0)
+            .child(navigation)
+            .child(remote_empty(s, "Loading requests", "The server has not returned friend requests."));
     };
     let incoming = value["incoming"].as_array().cloned().unwrap_or_default();
     let outgoing = value["outgoing"].as_array().cloned().unwrap_or_default();
     if incoming.is_empty() && outgoing.is_empty() {
-        return col().key("requests-page").w_full().child(empty_state(
-            "No pending requests",
-            "Incoming and outgoing friend requests will appear here.",
-        ));
+        return col()
+            .key("requests-page")
+            .w_full()
+            .gap(14.0)
+            .child(navigation)
+            .child(empty_state("No pending requests", "Incoming and outgoing friend requests will appear here."));
     }
 
     let mut rows = col().key("requests-list").w_full().gap(8.0);
@@ -6194,7 +6165,7 @@ fn requests_view(s: &SapieApp) -> El {
             rows = rows.child(request_card(&id, &name, &message, false));
         }
     }
-    col().key("requests-page").w_full().child(rows)
+    col().key("requests-page").w_full().gap(14.0).child(navigation).child(rows)
 }
 
 fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
@@ -6244,13 +6215,13 @@ fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
     row()
         .key(format!("request-{}", stable_key(&id)))
         .w_full()
-        .h(62.0)
+        .h(56.0)
         .px(10.0)
-        .gap(10.0)
+        .gap(9.0)
         .center_y()
         .radius(6.0)
         .fill(tokens::panel())
-        .border(1.0, Color::WHITE.alpha(0.045))
+        .border(1.0, tokens::border())
         .hover_fill(tokens::panel_hover())
         .child(
             el()
@@ -6274,19 +6245,23 @@ fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
 }
 
 fn blocked_view(s: &SapieApp) -> El {
+    let navigation = social_navigation(s, Page::Blocked);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Blocked)) else {
-        return col().key("blocked-page").w_full().child(remote_empty(
-            s,
-            "Loading blocked accounts",
-            "The server has not returned the blocked list.",
-        ));
+        return col()
+            .key("blocked-page")
+            .w_full()
+            .gap(14.0)
+            .child(navigation)
+            .child(remote_empty(s, "Loading blocked accounts", "The server has not returned the blocked list."));
     };
     let blocked = value["blocked"].as_array().cloned().unwrap_or_default();
     if blocked.is_empty() {
-        return col().key("blocked-page").w_full().child(empty_state(
-            "No blocked accounts",
-            "Accounts you block on this server will appear here.",
-        ));
+        return col()
+            .key("blocked-page")
+            .w_full()
+            .gap(14.0)
+            .child(navigation)
+            .child(empty_state("No blocked accounts", "Accounts you block on this server will appear here."));
     }
     let mut rows = col().key("blocked-list").w_full().gap(6.0);
     for account in blocked {
@@ -6298,9 +6273,9 @@ fn blocked_view(s: &SapieApp) -> El {
             row()
                 .key(format!("blocked-{}", stable_key(&id)))
                 .w_full()
-                .h(56.0)
+                .h(52.0)
                 .px(10.0)
-                .gap(10.0)
+                .gap(9.0)
                 .center_y()
                 .radius(6.0)
                 .fill(tokens::panel())
@@ -6337,23 +6312,27 @@ fn blocked_view(s: &SapieApp) -> El {
                 )),
         );
     }
-    col().key("blocked-page").w_full().child(rows)
+    col().key("blocked-page").w_full().gap(14.0).child(navigation).child(rows)
 }
 
 fn lobbies_view(s: &SapieApp) -> El {
+    let navigation = social_navigation(s, Page::Lobbies);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Lobbies)) else {
-        return col().key("lobbies-page").w_full().child(remote_empty(
-            s,
-            "Loading lobbies",
-            "The server has not returned lobby data.",
-        ));
+        return col()
+            .key("lobbies-page")
+            .w_full()
+            .gap(14.0)
+            .child(navigation)
+            .child(remote_empty(s, "Loading lobbies", "The server has not returned lobby data."));
     };
     let lobbies = value["lobbies"].as_array().cloned().unwrap_or_default();
     if lobbies.is_empty() {
-        return col().key("lobbies-page").w_full().child(empty_state(
-            "No lobbies available",
-            "The server did not return any lobbies. Only existing server lobbies appear here.",
-        ));
+        return col()
+            .key("lobbies-page")
+            .w_full()
+            .gap(14.0)
+            .child(navigation)
+            .child(empty_state("No lobbies available", "The server did not return any lobbies. Only existing server lobbies appear here."));
     }
 
     let mut rows = col().key("lobbies-list").w_full().gap(6.0);
@@ -6396,9 +6375,9 @@ fn lobbies_view(s: &SapieApp) -> El {
             row()
                 .key(format!("lobby-{}", stable_key(&id)))
                 .w_full()
-                .h(62.0)
-                .px(12.0)
-                .gap(12.0)
+                .h(58.0)
+                .px(10.0)
+                .gap(10.0)
                 .center_y()
                 .radius(6.0)
                 .fill(tokens::panel())
@@ -6415,7 +6394,7 @@ fn lobbies_view(s: &SapieApp) -> El {
                 .child(action),
         );
     }
-    col().key("lobbies-page").w_full().child(rows)
+    col().key("lobbies-page").w_full().gap(14.0).child(navigation).child(rows)
 }
 
 fn activity_metric(icon: &str, label: &str, value: &str, tone: Color) -> El {
@@ -6423,21 +6402,21 @@ fn activity_metric(icon: &str, label: &str, value: &str, tone: Color) -> El {
         .key(format!("activity-metric-{}", stable_key(label)))
         .w_full()
         .grow(1.0)
-        .min_h(136.0)
-        .padding(16.0)
-        .gap(8.0)
+        .min_h(104.0)
+        .padding(12.0)
+        .gap(6.0)
         .radius(8.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
         .child(
             row()
-                .size(36.0, 36.0)
+                .size(28.0, 28.0)
                 .center()
-                .radius(8.0)
+                .radius(7.0)
                 .fill(tone.alpha(0.12))
                 .child(text(icon).font(TextStyle::new(18.0, 650.0)).color(tone)),
         )
-        .child(text(value.to_owned()).font(TextStyle::new(29.0, 700.0)).color(tokens::text_color()))
+        .child(text(value.to_owned()).font(TextStyle::new(24.0, 650.0)).color(tokens::text_color()))
         .child(text(label.to_owned()).font(secondary_text_style()).color(tokens::secondary()))
 }
 
@@ -6454,15 +6433,15 @@ fn activity_empty_panel(
         .key(key)
         .w_full()
         .grow(1.0)
-        .h(232.0)
-        .min_h(232.0)
-        .padding(22.0)
-        .gap(10.0)
+        .h(164.0)
+        .min_h(164.0)
+        .padding(14.0)
+        .gap(7.0)
         .center()
         .radius(8.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
-        .child(text(icon).font(TextStyle::new(34.0, 600.0)).color(tokens::accent()))
+        .child(text(icon).font(TextStyle::new(24.0, 600.0)).color(tokens::accent()))
         .child(text(title).font(card_heading_style()).color(tokens::text_color()))
         .child(body_muted(description.to_owned()).max_lines(3))
         .child(spacer())
@@ -6725,9 +6704,10 @@ fn settings_view(s: &SapieApp) -> El {
     }
 
     let page = col()
-        .key("settings-page")
-        .w_full()
+        .key("settings-content")
+        .w(760.0)
         .gap(12.0)
+        .child(text("Settings").font(page_heading_style()).color(tokens::text_color()))
         .child(card(
             "settings-account",
             "Account",
@@ -6796,7 +6776,7 @@ fn settings_view(s: &SapieApp) -> El {
             ],
         ));
 
-    page
+    row().key("settings-page").w_full().center().child(page)
 }
 
 fn screenshot_lightbox(s: &SapieApp, path: &str, index: usize) -> El {
@@ -7119,10 +7099,11 @@ fn about_licenses_dialog() -> El {
 }
 
 fn logs_view(s: &SapieApp) -> El {
-    col()
-        .key("logs-page")
-        .w_full()
+    let page = col()
+        .key("logs-content")
+        .w(760.0)
         .gap(10.0)
+        .child(text("Logs").font(page_heading_style()).color(tokens::text_color()))
         .child(
             row()
                 .w_full()
@@ -7149,7 +7130,8 @@ fn logs_view(s: &SapieApp) -> El {
                 "Recent operations",
                 vec![text(s.log_cache.clone()).font(meta_text_style()).color(tokens::secondary())],
             )
-        })
+        });
+    row().key("logs-page").w_full().center().child(page)
 }
 
 fn input_container(key: &'static str, input: El) -> El {
