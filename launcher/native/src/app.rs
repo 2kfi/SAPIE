@@ -180,7 +180,11 @@ pub struct SapieApp {
     login_background: Option<Image>,
     brand_mark: Option<Image>,
     about_icon: Option<Image>,
-    home_empty_glow: Option<Image>,
+    cream_glow: Option<Image>,
+    downloads_icon: Option<Image>,
+    game_cover_fallback: Option<Image>,
+    game_banner_fallback: Option<Image>,
+    server_catalog_empty: Option<Image>,
     home_library_icon: Option<Image>,
     home_server_icon: Option<Image>,
     home_friends_icon: Option<Image>,
@@ -295,7 +299,11 @@ impl SapieApp {
             login_background: None,
             brand_mark: None,
             about_icon: None,
-            home_empty_glow: None,
+            cream_glow: None,
+            downloads_icon: None,
+            game_cover_fallback: None,
+            game_banner_fallback: None,
+            server_catalog_empty: None,
             home_library_icon: None,
             home_server_icon: None,
             home_friends_icon: None,
@@ -858,7 +866,10 @@ impl SapieApp {
                 .as_deref()
                 .map(|cover| cache.file(cover.to_string_lossy().as_ref(), 512.0, 1.0))
                 .or_else(|| {
-                    monogram_svg(record.appid).map(|svg| cache.load(svg.into_bytes()))
+                    self.game_cover_fallback
+                        .is_none()
+                        .then(|| monogram_svg(record.appid).map(|svg| cache.load(svg.into_bytes())))
+                        .flatten()
                 });
             if let Some(image) = image {
                 self.cover_images.insert(path.clone(), image);
@@ -1032,7 +1043,11 @@ fn setup(s: &mut SapieApp, waker: Waker) {
         cache.load(include_bytes!("../../../design/icons/mark-directions/candidate-a-nested.svg").as_slice()),
     );
     s.about_icon = Some(cache.load(include_bytes!("../../../design/app-icon.svg").as_slice()));
-    s.home_empty_glow = Some(cache.load(include_bytes!("../assets/home-empty-glow.svg").as_slice()));
+    s.cream_glow = Some(cache.load(include_bytes!("../assets/cream-glow.webp").as_slice()));
+    s.downloads_icon = Some(cache.load(include_bytes!("../assets/downloads-icon.webp").as_slice()));
+    s.game_cover_fallback = Some(cache.load(include_bytes!("../assets/game-cover-fallback.webp").as_slice()));
+    s.game_banner_fallback = Some(cache.load(include_bytes!("../assets/game-banner-fallback.webp").as_slice()));
+    s.server_catalog_empty = Some(cache.load(include_bytes!("../assets/server-catalog-empty.webp").as_slice()));
     s.home_library_icon = Some(cache.load(include_bytes!("../assets/home-feature-library.svg").as_slice()));
     s.home_server_icon = Some(cache.load(include_bytes!("../assets/home-feature-server.svg").as_slice()));
     s.home_friends_icon = Some(cache.load(include_bytes!("../assets/home-feature-friends.svg").as_slice()));
@@ -1925,7 +1940,7 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
         let server_tone = if s.offline { tokens::warning() } else { tokens::secondary() };
         bar = bar
             .child(nav_header_pill("nav-server", "▤", "Server", Page::RemoteStore, server_tone))
-            .child(nav_header_pill("nav-downloads-status", "↓", download_header_label(s), Page::Downloads, tokens::secondary()));
+            .child(nav_header_image_pill("nav-downloads-status", s.downloads_icon.as_ref(), download_header_label(s), Page::Downloads));
     } else if s.offline && !empty_home {
         bar = bar.child(text("●").font(meta_text_style()).color(tokens::warning()));
     }
@@ -2090,6 +2105,45 @@ fn nav_header_pill(key: &'static str, glyph: &'static str, label: impl Into<Stri
         })
         .child(text(glyph).font(body_text_style()).color(glyph_color))
         .child(text(label).font(button_text_style()).color(tokens::text_color()))
+}
+
+fn nav_header_image_pill(
+    key: &'static str,
+    image: Option<&Image>,
+    label: impl Into<String>,
+    page: Page,
+) -> El {
+    let label = label.into();
+    let mut pill = row()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(38.0)
+        .px(10.0)
+        .center_y()
+        .gap(7.0)
+        .radius(19.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .hover_fill(tokens::panel_hover())
+        .on_press(move |s: &mut SapieApp, tx: &mut Tx| {
+            tx.instant();
+            s.nav_menu_open = None;
+            s.navigate(page);
+        });
+    if let Some(image) = image {
+        pill = pill.child(
+            el()
+                .size(18.0, 18.0)
+                .pixels_fit(image.pixels(), SurfaceFit::Fit),
+        );
+    } else {
+        pill = pill.child(text("↓").font(body_text_style()).color(tokens::secondary()));
+    }
+    pill.child(text(label).font(button_text_style()).color(tokens::text_color()))
 }
 
 fn download_header_label(s: &SapieApp) -> String {
@@ -3223,7 +3277,7 @@ fn library_empty_state(s: &SapieApp, content_width: f32) -> El {
         .fill(tokens::bg())
         .border(1.0, tokens::border());
 
-    if let Some(glow) = &s.home_empty_glow {
+    if let Some(glow) = &s.cream_glow {
         card = card.child(
             el()
                 .key("library-empty-ambient-glow")
@@ -3943,6 +3997,12 @@ fn cover_element_with_radius(
             .radius(radius)
             .border(1.0, tokens::border())
             .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    } else if let Some(image) = &s.game_cover_fallback {
+        el()
+            .size(width, height)
+            .radius(radius)
+            .border(1.0, tokens::border())
+            .pixels_fit(image.pixels(), SurfaceFit::Fill)
     } else {
         el()
             .size(width, height)
@@ -3966,6 +4026,11 @@ fn hero_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> E
     if let Some(image) = s.detail_hero_images.get(&record.exe_path)
         .or_else(|| s.hero_images.get(&record.exe_path))
     {
+        el()
+            .size(width, height)
+            .radius(4.0)
+            .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    } else if let Some(image) = &s.game_banner_fallback {
         el()
             .size(width, height)
             .radius(4.0)
@@ -4527,26 +4592,34 @@ fn remote_store_view(s: &SapieApp) -> El {
                 ))),
         );
         if games.is_empty() {
-            content = content.child(
-                col()
-                    .key("remote-store-empty")
-                    .w_full()
-                    .padding(14.0)
-                    .gap(8.0)
-                    .radius(6.0)
-                    .fill(tokens::panel())
-                    .border(1.0, tokens::border())
-                    .child(
-                        text("No games published yet")
-                            .key("remote-store-empty-title")
-                            .font(card_heading_style())
-                            .color(tokens::text_color()),
-                    )
-                    .child(body_text("This SAPIE server has not published any games yet."))
-                    .child(body_muted(
-                        "Games will appear here after the server administrator publishes them.",
-                    )),
-            );
+            let mut empty = col()
+                .key("remote-store-empty")
+                .w_full()
+                .padding(18.0)
+                .gap(10.0)
+                .center()
+                .radius(6.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border());
+            if let Some(image) = &s.server_catalog_empty {
+                empty = empty.child(
+                    el()
+                        .size(420.0, 205.0)
+                        .pixels_fit(image.pixels(), SurfaceFit::Fit),
+                );
+            }
+            empty = empty
+                .child(
+                    text("No games published yet")
+                        .key("remote-store-empty-title")
+                        .font(card_heading_style())
+                        .color(tokens::text_color()),
+                )
+                .child(body_text("This SAPIE server has not published any games yet."))
+                .child(body_muted(
+                    "Games will appear here after the server administrator publishes them.",
+                ));
+            content = content.child(empty);
         } else {
             let mut cards = Vec::new();
             for game in games {
@@ -4570,14 +4643,19 @@ fn remote_store_view(s: &SapieApp) -> El {
                         .radius(6.0)
                         .fill(if selected { tokens::panel_hover() } else { tokens::panel() })
                         .border(1.0, if selected { tokens::accent() } else { tokens::border() })
-                        .child(
+                        .child(if let Some(image) = &s.game_cover_fallback {
+                            el()
+                                .size(54.0, 72.0)
+                                .radius(5.0)
+                                .pixels_fit(image.pixels(), SurfaceFit::Fill)
+                        } else {
                             el()
                                 .size(54.0, 72.0)
                                 .center()
                                 .radius(5.0)
                                 .fill(tokens::accent_soft())
-                                .child(text(initial).font(section_heading_style()).color(tokens::accent())),
-                        )
+                                .child(text(initial).font(section_heading_style()).color(tokens::accent()))
+                        })
                         .child(
                             col()
                                 .grow(1.0)
@@ -5024,6 +5102,12 @@ fn downloads_view(s: &SapieApp) -> El {
             .and_then(|metadata| metadata["cached_artwork"]["poster"].as_str())
             .and_then(|path| s.image_cache.as_ref().map(|cache| cache.file(path, 240.0, 1.0)));
         let thumbnail = if let Some(image) = thumbnail_image {
+            el()
+                .key(format!("downloads-cover-{}", stable_key(&game_id)))
+                .size(120.0, 68.0)
+                .radius(6.0)
+                .pixels_fit(image.pixels(), SurfaceFit::Fill)
+        } else if let Some(image) = &s.game_banner_fallback {
             el()
                 .key(format!("downloads-cover-{}", stable_key(&game_id)))
                 .size(120.0, 68.0)
@@ -5567,7 +5651,13 @@ fn add_game_view(s: &SapieApp) -> El {
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(6.0)
-                    .child(
+                    .child(if let Some(image) = &s.game_banner_fallback {
+                        el()
+                            .w_full()
+                            .h(68.0)
+                            .radius(4.0)
+                            .pixels_fit(image.pixels(), SurfaceFit::Fill)
+                    } else {
                         el()
                             .w_full()
                             .h(68.0)
@@ -5579,8 +5669,8 @@ fn add_game_view(s: &SapieApp) -> El {
                                 text("GAME")
                                     .font(overline_text_style())
                                     .color(tokens::secondary()),
-                            ),
-                    )
+                            )
+                    })
                     .child(
                         text(name)
                             .font(secondary_text_style())
@@ -5593,10 +5683,21 @@ fn add_game_view(s: &SapieApp) -> El {
 
     let featured_content = if let Some(games) = catalog_games {
         if games.is_empty() {
-            empty_state(
-                "No games published yet",
-                "Games published to this SAPIE server will appear here.",
-            )
+            let mut empty = col()
+                .key("add-game-featured-empty")
+                .w_full()
+                .gap(7.0)
+                .center();
+            if let Some(image) = &s.server_catalog_empty {
+                empty = empty.child(
+                    el()
+                        .size(340.0, 164.0)
+                        .pixels_fit(image.pixels(), SurfaceFit::Fit),
+                );
+            }
+            empty
+                .child(text("No games published yet").font(body_text_style()).color(tokens::text_color()))
+                .child(body_muted("Games published to this SAPIE server will appear here."))
         } else {
             col()
                 .key("add-game-featured-games")
@@ -6487,6 +6588,13 @@ fn activity_achievements_panel(achievements: &[Value]) -> El {
         .grow(1.0)
 }
 
+fn activity_collections_are_empty(value: &Value) -> bool {
+    value["stats"].as_array().is_some_and(|stats| stats.is_empty())
+        && value["achievements"]
+            .as_array()
+            .is_some_and(|achievements| achievements.is_empty())
+}
+
 fn activity_view(s: &SapieApp) -> El {
     let loaded = s.social.as_ref().filter(|_| s.social_page == Some(Page::Activity));
     let value = loaded.cloned().unwrap_or(Value::Null);
@@ -6599,14 +6707,24 @@ fn activity_view(s: &SapieApp) -> El {
                 .child(activity_metric("🏆", "Achievements", &achievement_value, tokens::warning()))
                 .child(activity_metric("✓", "Unlocked", &unlocked_value, tokens::success())),
         )
-        .child(
+        .child(if activity_collections_are_empty(&value) {
+            activity_empty_panel(
+                "activity-empty-all",
+                "▂▅▇",
+                "No activity synced yet",
+                "Launch a game from your library to start recording playtime, stats, and achievements.",
+                "activity-go-library",
+                "Go to Library",
+                |s, _| s.navigate(Page::Library),
+            )
+        } else {
             row()
                 .key("activity-empty-states")
                 .w_full()
                 .gap(12.0)
                 .child(stats_panel)
-                .child(achievements_panel),
-        )
+                .child(achievements_panel)
+        })
         .child(if loaded.is_none() && s.busy {
             body_muted("Loading account activity from the SAPIE server.")
         } else {
@@ -7772,7 +7890,11 @@ mod tests {
             login_background: None,
             brand_mark: None,
             about_icon: None,
-            home_empty_glow: None,
+            cream_glow: None,
+            downloads_icon: None,
+            game_cover_fallback: None,
+            game_banner_fallback: None,
+            server_catalog_empty: None,
             home_library_icon: None,
             home_server_icon: None,
             home_friends_icon: None,
@@ -8542,6 +8664,26 @@ mod tests {
         assert_eq!(library_columns(1384.0), 6);
         assert_eq!(library_tile_width(1384.0), 214.0);
         assert!((library_poster_height(228.8) - 305.06668).abs() < 0.01);
+    }
+
+    #[test]
+    fn activity_empty_state_requires_both_collections_to_be_empty() {
+        assert!(activity_collections_are_empty(&serde_json::json!({
+            "stats": [],
+            "achievements": []
+        })));
+        assert!(!activity_collections_are_empty(&serde_json::json!({
+            "stats": [{"name": "Playtime", "value": "1h"}],
+            "achievements": []
+        })));
+        assert!(!activity_collections_are_empty(&serde_json::json!({
+            "stats": [],
+            "achievements": [{"id": "first-win"}]
+        })));
+        assert!(!activity_collections_are_empty(&serde_json::json!({
+            "stats": null,
+            "achievements": []
+        })));
     }
 
     #[test]
