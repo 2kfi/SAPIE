@@ -243,6 +243,75 @@ bool send_stats_get(uint64 steam_id = 0)
     return network->send_frame(frame);
 }
 
+bool send_stats_set()
+{
+    if (!sapie_active()) return false;
+
+    sapie::Frame frame;
+    sapie::StatsSet *set = frame.mutable_stats_set();
+    set->set_appid(appid());
+    std::set<std::string> sent;
+
+    auto add_value = [&](const std::string &name, const void *data, size_t size) {
+        auto *value = set->add_stats();
+        value->set_name(name);
+        value->set_value(data, size);
+        sent.insert(name);
+    };
+
+    auto stats_config = settings->getStats();
+    for (const auto &entry : stats_config) {
+        const std::string &name = entry.first;
+        const Stat_config &config = entry.second;
+        if (config.type == STAT_TYPE_INT) {
+            if (local_storage->file_size(Local_Storage::stats_storage_folder, name) != sizeof(int32)) continue;
+            int32 value = 0;
+            auto cached = stats_cache_int.find(name);
+            if (cached != stats_cache_int.end()) {
+                value = cached->second;
+            } else if (local_storage->get_data(Local_Storage::stats_storage_folder, name,
+                       reinterpret_cast<char *>(&value), sizeof(value)) != sizeof(value)) {
+                continue;
+            }
+            add_value(name, &value, sizeof(value));
+        } else if (config.type == STAT_TYPE_FLOAT) {
+            if (local_storage->file_size(Local_Storage::stats_storage_folder, name) != sizeof(float)) continue;
+            float value = 0.0f;
+            auto cached = stats_cache_float.find(name);
+            if (cached != stats_cache_float.end()) {
+                value = cached->second;
+            } else if (local_storage->get_data(Local_Storage::stats_storage_folder, name,
+                       reinterpret_cast<char *>(&value), sizeof(value)) != sizeof(value)) {
+                continue;
+            }
+            add_value(name, &value, sizeof(value));
+        } else if (config.type == STAT_TYPE_AVGRATE) {
+            constexpr size_t average_rate_size = sizeof(float) * 2 + sizeof(double);
+            if (local_storage->file_size(Local_Storage::stats_storage_folder, name) != average_rate_size) {
+                continue;
+            }
+            std::vector<char> value(average_rate_size);
+            if (local_storage->get_data(Local_Storage::stats_storage_folder, name,
+                    value.data(), value.size()) == value.size()) {
+                add_value(name, value.data(), value.size());
+            }
+        }
+    }
+
+    // SetStat also accepts game-defined names that have no schema entry.
+    for (const auto &entry : stats_cache_int) {
+        if (!sent.count(entry.first)) add_value(entry.first, &entry.second, sizeof(entry.second));
+    }
+    for (const auto &entry : stats_cache_float) {
+        if (!sent.count(entry.first)) add_value(entry.first, &entry.second, sizeof(entry.second));
+    }
+
+    // An empty stats set is a valid no-op; the follow-up StatsGet still
+    // completes StoreStats' callback path.
+    if (set->stats().empty()) return true;
+    return network->send_frame(frame);
+}
+
 bool send_achievement_unlock(const std::string &name, nlohmann::json &definition)
 {
     if (!sapie_active()) return false;
@@ -353,6 +422,18 @@ bool GetStat( const char *pchName, int32 *pData )
         if (stats_data->second.type != Stat_Type::STAT_TYPE_INT) return false;
     }
 
+    if (sapie_active()) {
+        std::vector<char> remote_value;
+        if (sapie::local_mirror().stat_value(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, remote_value)
+            && remote_value.size() == sizeof(int32)) {
+            int32 value = 0;
+            memcpy(&value, remote_value.data(), sizeof(value));
+            stats_cache_int[stat_name] = value;
+            *pData = value;
+            return true;
+        }
+    }
+
     auto cached_stat = stats_cache_int.find(stat_name);
     if (cached_stat != stats_cache_int.end()) {
         *pData = cached_stat->second;
@@ -387,6 +468,18 @@ bool GetStat( const char *pchName, float *pData )
     auto stats_data = stats_config.find(stat_name);
     if (stats_data != stats_config.end()) {
         if (stats_data->second.type == Stat_Type::STAT_TYPE_INT) return false;
+    }
+
+    if (sapie_active()) {
+        std::vector<char> remote_value;
+        if (sapie::local_mirror().stat_value(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, remote_value)
+            && remote_value.size() >= sizeof(float)) {
+            float value = 0.0f;
+            memcpy(&value, remote_value.data(), sizeof(value));
+            stats_cache_float[stat_name] = value;
+            *pData = value;
+            return true;
+        }
     }
 
     auto cached_stat = stats_cache_float.find(stat_name);
@@ -437,6 +530,7 @@ bool SetStat( const char *pchName, int32 nData )
 
     if (local_storage->store_data(Local_Storage::stats_storage_folder, stat_name, (char* )&nData, sizeof(nData)) == sizeof(nData)) {
         stats_cache_int[stat_name] = nData;
+        if (sapie_active()) sapie::local_mirror().set_stat(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, &nData, sizeof(nData));
         return true;
     }
 
@@ -466,6 +560,7 @@ bool SetStat( const char *pchName, float fData )
 
     if (local_storage->store_data(Local_Storage::stats_storage_folder, stat_name, (char* )&fData, sizeof(fData)) == sizeof(fData)) {
         stats_cache_float[stat_name] = fData;
+        if (sapie_active()) sapie::local_mirror().set_stat(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, &fData, sizeof(fData));
         return true;
     }
 
@@ -499,6 +594,7 @@ bool UpdateAvgRateStat( const char *pchName, float flCountThisSession, double dS
 
     if (local_storage->store_data(Local_Storage::stats_storage_folder, stat_name, data, sizeof(data)) == sizeof(data)) {
         stats_cache_float[stat_name] = average;
+        if (sapie_active()) sapie::local_mirror().set_stat(settings->get_local_steam_id().ConvertToUint64(), appid(), stat_name, data, sizeof(data));
         return true;
     }
 
@@ -649,7 +745,7 @@ bool StoreStats()
 
     if (sapie_active()) {
         sapie::local_mirror().note_stats_store();
-        if (!send_stats_get()) {
+        if (!send_stats_set() || !send_stats_get()) {
             sapie::local_mirror().consume_stats_store();
             return false;
         }

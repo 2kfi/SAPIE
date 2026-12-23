@@ -5,6 +5,7 @@
 #define SAPIE_LOCAL_MIRROR_H
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <map>
 #include <mutex>
@@ -31,6 +32,7 @@ class LocalMirror {
     std::map<uint64, int> persona_states;
     std::map<uint64, std::string> connect_strs;
     std::map<std::tuple<uint64, uint32, std::string>, int64> achievement_unlocks;
+    std::map<std::tuple<uint64, uint32, std::string>, std::vector<char>> stat_values;
     bool stats_store_pending = false;
 
     void extract_meta(Friend &f, uint64 id)
@@ -225,6 +227,10 @@ public:
     {
         std::lock_guard<std::recursive_mutex> lock(mutex);
         std::vector<std::string> added;
+        for (const auto &stat : response.stats()) {
+            stat_values[std::make_tuple(response.steam_id(), appid, stat.name())] =
+                std::vector<char>(stat.value().begin(), stat.value().end());
+        }
         for (const auto &achievement : response.achievements()) {
             if (achievement.achieved()
                 && set_achievement_unlock(response.steam_id(), appid, achievement.name(), achievement.unlock_time_unix())) {
@@ -232,6 +238,22 @@ public:
             }
         }
         return added;
+    }
+
+    void set_stat(uint64 steam_id, uint32 appid, const std::string &name, const void *data, size_t size)
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex);
+        const char *bytes = static_cast<const char *>(data);
+        stat_values[std::make_tuple(steam_id, appid, name)] = std::vector<char>(bytes, bytes + size);
+    }
+
+    bool stat_value(uint64 steam_id, uint32 appid, const std::string &name, std::vector<char> &value) const
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex);
+        auto it = stat_values.find(std::make_tuple(steam_id, appid, name));
+        if (it == stat_values.end()) return false;
+        value = it->second;
+        return true;
     }
 
     bool achievement_unlocked(uint64 steam_id, uint32 appid, const std::string &name) const
