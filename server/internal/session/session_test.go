@@ -1476,29 +1476,30 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 	if !session.gameServerRegistered {
 		t.Fatal("successful registration was not tracked by its session")
 	}
-	var gotID uint64
-	var ip, port, queryPort, players int
-	var name string
-	if err := store.db.QueryRow(`SELECT steam_id, ip, port, query_port, num_players, server_name
-		FROM game_servers`).Scan(&gotID,&ip,&port,&queryPort,&players,&name); err != nil { t.Fatal(err) }
-	if gotID != id || uint32(ip) != 0xcb00710a || port != 27015 || queryPort != 27016 ||
-		players != 3 || name != "Dedicated test" {
-		t.Fatalf("stored server: id=%d ip=%#x port=%d query=%d players=%d name=%q",
-			gotID,ip,port,queryPort,players,name)
+	registered, err := store.GameServerBySteamID(id)
+	if err != nil { t.Fatal(err) }
+	if registered.SteamID != id || registered.IP != 0xcb00710a ||
+		registered.Port != 27015 || registered.QueryPort != 27016 ||
+		registered.Players != 3 || registered.Name != "Dedicated test" {
+		t.Fatalf("stored server: %+v", registered)
 	}
 	srv.handleGameServer(session, &protocol.Gameserver{Offline:true})
 	if session.gameServerRegistered {
 		t.Fatal("offline heartbeat left the session marked as registered")
 	}
-	if err := store.db.QueryRow(`SELECT COUNT(*) FROM game_servers`).Scan(&players); err != nil { t.Fatal(err) }
-	if players != 0 { t.Fatalf("offline heartbeat left %d directory rows",players) }
+	if count, err := store.GameServerCount(); err != nil {
+		t.Fatal(err)
+	} else if count != 0 {
+		t.Fatalf("offline heartbeat left %d directory rows", count)
+	}
 
 	otherID, err := store.CreateAccount("ordinary", "hash", "Ordinary")
 	if err != nil { t.Fatal(err) }
 	if err := store.UpsertGameServer(state.GameServer{SteamID:otherID, AppID:480, IP:0xcb00710b,
 		Port:27015, QueryPort:27016}); err != nil { t.Fatal(err) }
 	srv.disconnect(&Session{steamID:otherID})
-	if err := store.db.QueryRow(`SELECT COUNT(*) FROM game_servers WHERE steam_id = ?`, otherID).Scan(&players); err != nil { t.Fatal(err) }
-	if players != 1 { t.Fatal("ordinary session disconnect removed an unrelated server registration") }
+	if _, err := store.GameServerBySteamID(otherID); err != nil {
+		t.Fatal("ordinary session disconnect removed an unrelated server registration:", err)
+	}
 }
 
