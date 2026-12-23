@@ -163,7 +163,7 @@ func (l *Library) ensureCatalog() error {
 	}
 	data, err := json.MarshalIndent(initial, "", "  ")
 	if err == nil {
-		_, err = file.Write(append(data, '\\n'))
+		_, err = file.Write(append(data, '\n'))
 	}
 	if err == nil {
 		err = file.Sync()
