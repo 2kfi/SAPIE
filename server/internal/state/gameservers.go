@@ -1,7 +1,6 @@
 package state
 
 import (
-	"database/sql"
 	"errors"
 	"strings"
 	"time"
@@ -113,4 +112,3 @@ func (s *Store) GameServers(appID uint32) ([]GameServer, error) {
 	return servers, rows.Err()
 }
 
-var _ = sql.ErrNoRows
