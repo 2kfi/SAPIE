@@ -466,12 +466,56 @@ func (s *Server) handleSteam(session *Session, msg *protocol.Common_Message) {
 		}
 	case *protocol.Common_Message_NetworkingSockets:
 		stampSourceHint(session.conn.RemoteAddr(), msg)
+	case *protocol.Common_Message_Gameserver:
+		s.handleGameServer(session, payload.Gameserver)
+		return // server-directory advertisements are never client-relayed
 	}
 	s.router.Route(session.steamID, msg)
 }
 
 // handleLobbyList answers a discovery request and sends the matching lobbies
 // through the same Common_Message_Lobby path the game already consumes.
+
+// handleGameServer treats the authenticated session as the authority for
+// SteamID and AppID, and derives the advertised IPv4 address from the TCP peer.
+func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameserver) {
+	if advertised == nil || session.steamID == 0 || session.appid == 0 {
+		return
+	}
+	if advertised.GetAppid() != 0 && advertised.GetAppid() != session.appid {
+		log.Printf("session %d: rejected game server AppID %d (session AppID %d)",
+			session.steamID, advertised.GetAppid(), session.appid)
+		return
+	}
+	if advertised.GetOffline() {
+		if err := s.store.DeleteGameServer(session.steamID); err != nil {
+			log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
+		}
+		return
+	}
+	tcp, ok := session.conn.RemoteAddr().(*net.TCPAddr)
+	if !ok || tcp.IP.To4() == nil {
+		log.Printf("session %d: game server advertisement requires an IPv4 TCP peer", session.steamID)
+		return
+	}
+	ip := binary.BigEndian.Uint32(tcp.IP.To4())
+	record := state.GameServer{
+		SteamID: session.steamID, AppID: session.appid, IP: ip,
+		Port: advertised.GetPort(), QueryPort: advertised.GetQueryPort(),
+		ServerName: string(advertised.GetServerName()), MapName: string(advertised.GetMapName()),
+		GameDescription: string(advertised.GetGameDescription()), Product: string(advertised.GetProduct()),
+		ModDir: string(advertised.GetModDir()), Region: string(advertised.GetRegion()),
+		Tags: string(advertised.GetTags()), GameData: string(advertised.GetGamedata()),
+		Dedicated: advertised.GetDedicatedServer(), PasswordProtected: advertised.GetPasswordProtected(),
+		Secure: advertised.GetSecure(), MaxPlayers: advertised.GetMaxPlayerCount(),
+		NumPlayers: advertised.GetNumPlayers(), BotPlayers: advertised.GetBotPlayerCount(),
+		Version: advertised.GetVersion(),
+	}
+	if err := s.store.UpsertGameServer(record); err != nil {
+		log.Printf("session %d: reject game server advertisement: %v", session.steamID, err)
+	}
+}
+
 func (s *Server) handleLobbyList(session *Session, req *protocol.LobbyListRequest) {
 	if req == nil {
 		return
@@ -759,6 +803,9 @@ func (s *Server) disconnect(session *Session) {
 	s.unregister(session)
 	if peer, ok := s.PeerFor(session.steamID); ok && peer != session {
 		return // a newer session already pushed its own presence
+	}
+	if err := s.store.DeleteGameServer(session.steamID); err != nil {
+		log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
 	}
 	ids, err := s.store.LobbiesOf(session.steamID)
 	if err != nil {
