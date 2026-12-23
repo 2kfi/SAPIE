@@ -5824,6 +5824,10 @@ fn add_game_view(s: &SapieApp) -> El {
 
     content
 }
+fn centered_social_page(key: &'static str, content: El) -> El {
+    row().key(key).w_full().center().child(content.w(760.0))
+}
+
 fn social_navigation(s: &SapieApp, active: Page) -> El {
     let friend_count = if s.preview_mode {
         s.preview_social["friends"].as_array().map(Vec::len)
@@ -6058,13 +6062,7 @@ fn friends_view(s: &SapieApp) -> El {
 
     let navigation = social_navigation(s, Page::Friends);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Friends)) else {
-        return col()
-            .key("friends-page")
-            .w_full()
-            .gap(14.0)
-            .child(navigation)
-            .child(add_friend)
-            .child(remote_empty(s, "Loading friends", "The server has not returned a friend list."));
+        return centered_social_page("friends-page-shell", col().key("friends-page").w_full().gap(14.0).child(navigation).child(add_friend).child(remote_empty(s, "Loading friends", "The server has not returned a friend list.")));
     };
 
     let friends = value["friends"].as_array().cloned().unwrap_or_default();
@@ -6115,35 +6113,19 @@ fn friends_view(s: &SapieApp) -> El {
         }
     }
 
-    col()
-        .key("friends-page")
-        .w_full()
-        .gap(15.0)
-        .child(navigation)
-        .child(add_friend)
-        .child(groups)
+    centered_social_page("friends-page-shell", col().key("friends-page").w_full().gap(15.0).child(navigation).child(add_friend).child(groups))
 }
 
 
 fn requests_view(s: &SapieApp) -> El {
     let navigation = social_navigation(s, Page::Requests);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Requests)) else {
-        return col()
-            .key("requests-page")
-            .w_full()
-            .gap(14.0)
-            .child(navigation)
-            .child(remote_empty(s, "Loading requests", "The server has not returned friend requests."));
+        return centered_social_page("requests-page-shell", col().key("requests-page").w_full().gap(14.0).child(navigation).child(remote_empty(s, "Loading requests", "The server has not returned friend requests.")));
     };
     let incoming = value["incoming"].as_array().cloned().unwrap_or_default();
     let outgoing = value["outgoing"].as_array().cloned().unwrap_or_default();
     if incoming.is_empty() && outgoing.is_empty() {
-        return col()
-            .key("requests-page")
-            .w_full()
-            .gap(14.0)
-            .child(navigation)
-            .child(empty_state("No pending requests", "Incoming and outgoing friend requests will appear here."));
+        return centered_social_page("requests-page-shell", col().key("requests-page").w_full().gap(14.0).child(navigation).child(empty_state("No pending requests", "Incoming and outgoing friend requests will appear here.")));
     }
 
     let mut rows = col().key("requests-list").w_full().gap(8.0);
@@ -6165,7 +6147,7 @@ fn requests_view(s: &SapieApp) -> El {
             rows = rows.child(request_card(&id, &name, &message, false));
         }
     }
-    col().key("requests-page").w_full().gap(14.0).child(navigation).child(rows)
+    centered_social_page("requests-page-shell", col().key("requests-page").w_full().gap(14.0).child(navigation).child(rows))
 }
 
 fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
@@ -6247,21 +6229,11 @@ fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
 fn blocked_view(s: &SapieApp) -> El {
     let navigation = social_navigation(s, Page::Blocked);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Blocked)) else {
-        return col()
-            .key("blocked-page")
-            .w_full()
-            .gap(14.0)
-            .child(navigation)
-            .child(remote_empty(s, "Loading blocked accounts", "The server has not returned the blocked list."));
+        return centered_social_page("blocked-page-shell", col().key("blocked-page").w_full().gap(14.0).child(navigation).child(remote_empty(s, "Loading blocked accounts", "The server has not returned the blocked list.")));
     };
     let blocked = value["blocked"].as_array().cloned().unwrap_or_default();
     if blocked.is_empty() {
-        return col()
-            .key("blocked-page")
-            .w_full()
-            .gap(14.0)
-            .child(navigation)
-            .child(empty_state("No blocked accounts", "Accounts you block on this server will appear here."));
+        return centered_social_page("blocked-page-shell", col().key("blocked-page").w_full().gap(14.0).child(navigation).child(empty_state("No blocked accounts", "Accounts you block on this server will appear here.")));
     }
     let mut rows = col().key("blocked-list").w_full().gap(6.0);
     for account in blocked {
@@ -6312,27 +6284,17 @@ fn blocked_view(s: &SapieApp) -> El {
                 )),
         );
     }
-    col().key("blocked-page").w_full().gap(14.0).child(navigation).child(rows)
+    centered_social_page("blocked-page-shell", col().key("blocked-page").w_full().gap(14.0).child(navigation).child(rows))
 }
 
 fn lobbies_view(s: &SapieApp) -> El {
     let navigation = social_navigation(s, Page::Lobbies);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Lobbies)) else {
-        return col()
-            .key("lobbies-page")
-            .w_full()
-            .gap(14.0)
-            .child(navigation)
-            .child(remote_empty(s, "Loading lobbies", "The server has not returned lobby data."));
+        return centered_social_page("lobbies-page-shell", col().key("lobbies-page").w_full().gap(14.0).child(navigation).child(remote_empty(s, "Loading lobbies", "The server has not returned lobby data.")));
     };
     let lobbies = value["lobbies"].as_array().cloned().unwrap_or_default();
     if lobbies.is_empty() {
-        return col()
-            .key("lobbies-page")
-            .w_full()
-            .gap(14.0)
-            .child(navigation)
-            .child(empty_state("No lobbies available", "The server did not return any lobbies. Only existing server lobbies appear here."));
+        return centered_social_page("lobbies-page-shell", col().key("lobbies-page").w_full().gap(14.0).child(navigation).child(empty_state("No lobbies available", "The server did not return any lobbies. Only existing server lobbies appear here.")));
     }
 
     let mut rows = col().key("lobbies-list").w_full().gap(6.0);
@@ -6394,7 +6356,7 @@ fn lobbies_view(s: &SapieApp) -> El {
                 .child(action),
         );
     }
-    col().key("lobbies-page").w_full().gap(14.0).child(navigation).child(rows)
+    centered_social_page("lobbies-page-shell", col().key("lobbies-page").w_full().gap(14.0).child(navigation).child(rows))
 }
 
 fn activity_metric(icon: &str, label: &str, value: &str, tone: Color) -> El {
@@ -6612,7 +6574,9 @@ fn activity_view(s: &SapieApp) -> El {
     };
 
     stats_panel = stats_panel.grow(1.0);
-    col()
+    centered_social_page(
+        "activity-page-shell",
+        col()
         .key("activity-page")
         .w_full()
         .gap(15.0)
@@ -6653,7 +6617,8 @@ fn activity_view(s: &SapieApp) -> El {
             body_muted("Loading account activity from the SAPIE server.")
         } else {
             text("").font(meta_text_style()).color(tokens::muted())
-        })
+        }),
+    )
 }
 
 
