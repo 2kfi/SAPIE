@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -808,9 +807,6 @@ func (s *Server) disconnect(session *Session) {
 	s.unregister(session)
 	if peer, ok := s.PeerFor(session.steamID); ok && peer != session {
 		return // a newer session already pushed its own presence
-	}
-	if err := s.store.RemoveGameServer(session.steamID); err != nil && err != sql.ErrNoRows {
-		log.Printf("session %d: remove game server: %v", session.steamID, err)
 	}
 	if err := s.store.RemoveGameServer(session.steamID); err != nil {
 		log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
