@@ -602,6 +602,16 @@ pub fn launch(
             "Configure this game before launching it.",
         ));
     }
+    let has_installed_library = record.library.as_deref().is_some_and(|library| {
+        let library = Path::new(library);
+        library.is_file() && library.starts_with(&dir)
+    });
+    if !has_installed_library {
+        return Err(CommandError::new(
+            ErrorKind::NotFound,
+            "The SAPIE Steam API library is missing. Repair this game before launching it.",
+        ));
+    }
     if token.is_empty() {
         return Err(CommandError::new(
             ErrorKind::TokenExpired,
@@ -676,6 +686,27 @@ mod tests {
         assert!(fake.spawned().is_empty());
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn launch_refuses_a_missing_sapie_library_even_when_configured() {
+        let dir = temp_dir("launch-missing-library");
+        let exe = fake_exe(&dir, "game.exe");
+        let mut record = GameRecord::new(exe.to_str().unwrap());
+        record.configured = true;
+        record.library = Some(
+            dir.join(dll_name("x64").unwrap())
+                .to_string_lossy()
+                .into_owned(),
+        );
+        let fake = FakePlatform::default();
+
+        let error = launch(exe.to_str().unwrap(), &record, "valid-token", &fake).unwrap_err();
+
+        assert_eq!(error.kind, ErrorKind::NotFound);
+        assert!(fake.spawned().is_empty());
+        assert!(!dir.join("steam_settings").join(TOKEN_FILE_NAME).exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
