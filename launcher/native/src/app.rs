@@ -180,8 +180,11 @@ pub struct SapieApp {
     login_background: Option<Image>,
     brand_mark: Option<Image>,
     about_icon: Option<Image>,
-    about_glow: Option<Image>,
-    home_empty_glow: Option<Image>,
+    cream_glow: Option<Image>,
+    downloads_icon: Option<Image>,
+    game_cover_fallback: Option<Image>,
+    game_banner_fallback: Option<Image>,
+    server_catalog_empty: Option<Image>,
     home_library_icon: Option<Image>,
     home_server_icon: Option<Image>,
     home_friends_icon: Option<Image>,
@@ -296,8 +299,11 @@ impl SapieApp {
             login_background: None,
             brand_mark: None,
             about_icon: None,
-            about_glow: None,
-            home_empty_glow: None,
+            cream_glow: None,
+            downloads_icon: None,
+            game_cover_fallback: None,
+            game_banner_fallback: None,
+            server_catalog_empty: None,
             home_library_icon: None,
             home_server_icon: None,
             home_friends_icon: None,
@@ -860,7 +866,10 @@ impl SapieApp {
                 .as_deref()
                 .map(|cover| cache.file(cover.to_string_lossy().as_ref(), 512.0, 1.0))
                 .or_else(|| {
-                    monogram_svg(record.appid).map(|svg| cache.load(svg.into_bytes()))
+                    self.game_cover_fallback
+                        .is_none()
+                        .then(|| monogram_svg(record.appid).map(|svg| cache.load(svg.into_bytes())))
+                        .flatten()
                 });
             if let Some(image) = image {
                 self.cover_images.insert(path.clone(), image);
@@ -1034,8 +1043,11 @@ fn setup(s: &mut SapieApp, waker: Waker) {
         cache.load(include_bytes!("../../../design/icons/mark-directions/candidate-a-nested.svg").as_slice()),
     );
     s.about_icon = Some(cache.load(include_bytes!("../../../design/app-icon.svg").as_slice()));
-    s.about_glow = Some(cache.load(include_bytes!("../assets/about-glow.svg").as_slice()));
-    s.home_empty_glow = Some(cache.load(include_bytes!("../assets/home-empty-glow.svg").as_slice()));
+    s.cream_glow = Some(cache.load(include_bytes!("../assets/cream-glow.webp").as_slice()));
+    s.downloads_icon = Some(cache.load(include_bytes!("../assets/downloads-icon.svg").as_slice()));
+    s.game_cover_fallback = Some(cache.load(include_bytes!("../assets/game-cover-fallback.webp").as_slice()));
+    s.game_banner_fallback = Some(cache.load(include_bytes!("../assets/game-banner-fallback.webp").as_slice()));
+    s.server_catalog_empty = Some(cache.load(include_bytes!("../assets/server-catalog-empty.webp").as_slice()));
     s.home_library_icon = Some(cache.load(include_bytes!("../assets/home-feature-library.svg").as_slice()));
     s.home_server_icon = Some(cache.load(include_bytes!("../assets/home-feature-server.svg").as_slice()));
     s.home_friends_icon = Some(cache.load(include_bytes!("../assets/home-feature-friends.svg").as_slice()));
@@ -1805,7 +1817,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .py(if s.page == Page::Game || home_empty {
             0.0
         } else if library_page {
-            36.0
+            16.0
         } else if add_game_page {
             26.0
         } else {
@@ -1820,13 +1832,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         .directional_focus()
         .w_full()
         .h_full()
-        .fill(if home_empty {
-            Color::srgb_u8(14, 12, 19)
-        } else if library_page {
-            Color::srgb_u8(12, 13, 18)
-        } else {
-            tokens::bg()
-        });
+        .fill(tokens::bg());
     if s.page == Page::Game {
         root = root.child(
             col()
@@ -1871,98 +1877,167 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
         .or(s.state.username.as_deref())
         .unwrap_or("Account");
     let account_label = if empty_home && s.preview_mode {
-        "Preview account"
+        "Preview account".to_owned()
     } else if window_width < 720.0 {
-        "Account"
+        "Account".to_owned()
     } else {
-        account_name
+        account_name.to_owned()
     };
     let compact_navigation = window_width < 720.0;
+    let show_server_actions = window_width >= 1120.0;
     let social_active = matches!(
         s.page,
         Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies | Page::Activity
     );
-
-    let mut bar = row()
-        .key("top-navigation")
-        .w_full()
-        .h(if s.page == Page::Library { 60.0 } else if empty_home { 56.0 } else { 54.0 })
-        .px(if (empty_home || s.page == Page::Library) && !compact_navigation { 28.0 } else { 18.0 })
+    let brand = row()
+        .key("nav-brand-group")
+        .h(38.0)
+        .px(10.0)
         .center_y()
-        .gap(10.0)
-        .fill(if empty_home {
-            Color::srgb_u8(16, 14, 22).alpha(0.72)
-        } else if s.page == Page::Library {
-            Color::srgb_u8(16, 14, 22).alpha(0.78)
-        } else if s.page == Page::Game {
-            Color::BLACK.alpha(0.30)
-        } else {
-            tokens::panel()
-        })
-        .child(
-            row()
-                .key("nav-brand-group")
-                .center_y()
-                .gap(7.0)
-                .child(brand_mark(s, 25.0))
-                .child(nav_menu_trigger("nav-sapie-menu", "SAPIE", "sapie", false, s.nav_menu_open.as_deref(), s.nav_caret.as_ref())),
-        );
-
+        .gap(8.0)
+        .radius(19.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .child(brand_mark(s, 20.0))
+        .child(nav_menu_trigger("nav-sapie-menu", "SAPIE", "sapie", false, s.nav_menu_open.as_deref(), s.nav_caret.as_ref()));
+    let mut navigation = row()
+        .key("nav-main-group")
+        .h(38.0)
+        .padding(4.0)
+        .center_y()
+        .gap(3.0)
+        .radius(19.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border());
     if !compact_navigation {
-        bar = bar
+        navigation = navigation
             .child(nav_tab(s, Page::Home, "Home"))
             .child(nav_tab(s, Page::Library, "Library"))
             .child(nav_social_tab(s, social_active));
     }
-    bar = bar.child(spacer());
-
-    if s.preview_mode {
+    let mut bar = row()
+        .key("top-navigation")
+        .w_full()
+        .h(78.0)
+        .px(if window_width < 1024.0 { 16.0 } else { 28.0 })
+        .center_y()
+        .gap(10.0)
+        .child(brand)
+        .child(navigation)
+        .child(spacer());
+    if s.busy {
         bar = bar.child(
             row()
-                .key("preview-pill")
-                .label(if empty_home {
-                    "Empty-state snapshot. No live account or server records are used."
-                } else {
-                    "Preview mode uses isolated fixture data; live server changes are disabled."
-                })
-                .h(24.0)
-                .px(9.0)
+                .h(30.0)
+                .px(10.0)
                 .center_y()
-                .radius(12.0)
-                .fill(tokens::accent_soft())
-                .child(text("Preview").font(meta_text_style()).color(Color::srgb_u8(196, 181, 253))),
+                .radius(15.0)
+                .fill(tokens::panel())
+                .child(text(s.busy_label.clone()).font(meta_text_style()).color(tokens::secondary())),
         );
     }
-    if s.busy {
-        bar = bar.child(text(s.busy_label.clone()).font(meta_text_style()).color(tokens::secondary()));
+    if show_server_actions {
+        let server_tone = if s.offline { tokens::warning() } else { tokens::secondary() };
+        bar = bar
+            .child(nav_header_pill("nav-server", "▤", "Server", Page::RemoteStore, server_tone))
+            .child(nav_header_image_pill("nav-downloads-status", s.downloads_icon.as_ref(), download_header_label(s), Page::Downloads));
     } else if s.offline && !empty_home {
         bar = bar.child(text("●").font(meta_text_style()).color(tokens::warning()));
     }
-    bar = bar
-        .child(
+    if s.page != Page::AddGame {
+        bar = bar.child(
             row()
-                .key("nav-notifications")
+                .key("nav-add-game")
                 .role("button")
-                .label("Notifications and requests")
+                .label("Add game")
                 .focusable(true)
                 .press_on_return()
                 .cursor(Cursor::Pointer)
-                .size(34.0, 34.0)
-                .center()
-                .radius(6.0)
+                .h(38.0)
+                .px(13.0)
+                .center_y()
+                .gap(7.0)
+                .radius(19.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border())
                 .hover_fill(tokens::panel_hover())
-                .on_press(|s: &mut SapieApp| {
+                .on_press(|s: &mut SapieApp, tx: &mut Tx| {
+                    tx.instant();
                     s.nav_menu_open = None;
-                    s.navigate(Page::Requests);
+                    s.detection = None;
+                    s.add_path.clear();
+                    s.add_appid.clear();
+                    s.navigate(Page::AddGame);
                 })
-                .child(if let Some(icon) = &s.nav_bell {
-                    el().size(15.0, 15.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
+                .child(text("+").font(TextStyle::new(18.0, 400.0)).color(tokens::text_color()))
+                .child(text("Add game").font(button_text_style()).color(tokens::text_color())),
+        );
+    }
+    bar = bar.child(
+        row()
+            .key("nav-notifications")
+            .role("button")
+            .label("Notifications and requests")
+            .focusable(true)
+            .press_on_return()
+            .cursor(Cursor::Pointer)
+            .size(38.0, 38.0)
+            .center()
+            .radius(19.0)
+            .fill(tokens::panel())
+            .border(1.0, tokens::border())
+            .hover_fill(tokens::panel_hover())
+            .on_press(|s: &mut SapieApp, tx: &mut Tx| {
+                tx.instant();
+                s.nav_menu_open = None;
+                s.navigate(Page::Requests);
+            })
+            .child(if let Some(icon) = &s.nav_bell {
+                el().size(15.0, 15.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
+            } else {
+                text("•").font(body_text_style()).color(tokens::secondary())
+            }),
+    );
+    let account_initial = account_name.chars().next().unwrap_or('A').to_ascii_uppercase().to_string();
+    let account_open = s.nav_menu_open.as_deref() == Some("account");
+    bar = bar.child(
+        row()
+            .key("nav-account-menu")
+            .role("button")
+            .label(format!("{account_label} account menu"))
+            .focusable(true)
+            .press_on_return()
+            .cursor(Cursor::Pointer)
+            .h(38.0)
+            .px(8.0)
+            .center_y()
+            .gap(8.0)
+            .radius(19.0)
+            .fill(tokens::panel())
+            .border(1.0, if account_open { tokens::text_color() } else { tokens::border() })
+            .hover_fill(tokens::panel_hover())
+            .on_press(|s: &mut SapieApp| {
+                s.nav_menu_open = if s.nav_menu_open.as_deref() == Some("account") {
+                    None
                 } else {
-                    text("•").font(body_text_style()).color(tokens::secondary())
-                }),
-        )
-        .child(nav_menu_trigger("nav-account-menu", account_label, "account", false, s.nav_menu_open.as_deref(), s.nav_caret.as_ref()));
-
+                    Some("account".to_owned())
+                };
+            })
+            .child(
+                row()
+                    .size(24.0, 24.0)
+                    .center()
+                    .radius(12.0)
+                    .fill(tokens::text_color())
+                    .child(text(account_initial).font(TextStyle::new(11.0, 700.0)).color(tokens::bg())),
+            )
+            .child(text(account_label).font(body_text_style()).color(tokens::text_color()))
+            .child(if let Some(icon) = &s.nav_caret {
+                el().size(10.0, 10.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
+            } else {
+                text("⌄").font(meta_text_style()).color(tokens::secondary())
+            }),
+    );
     let mut items = vec![bar];
     match s.nav_menu_open.as_deref() {
         Some("sapie") => {
@@ -2003,51 +2078,128 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
         }
         _ => {}
     }
-
     col().key("launcher-shell-header").w_full().gap(0.0).children(items)
+}
+
+fn nav_header_pill(key: &'static str, glyph: &'static str, label: impl Into<String>, page: Page, glyph_color: Color) -> El {
+    let label = label.into();
+    row()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(38.0)
+        .px(12.0)
+        .center_y()
+        .gap(7.0)
+        .radius(19.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .hover_fill(tokens::panel_hover())
+        .on_press(move |s: &mut SapieApp, tx: &mut Tx| {
+            tx.instant();
+            s.nav_menu_open = None;
+            s.navigate(page);
+        })
+        .child(text(glyph).font(body_text_style()).color(glyph_color))
+        .child(text(label).font(button_text_style()).color(tokens::text_color()))
+}
+
+fn nav_header_image_pill(
+    key: &'static str,
+    image: Option<&Image>,
+    label: impl Into<String>,
+    page: Page,
+) -> El {
+    let label = label.into();
+    let mut pill = row()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(38.0)
+        .px(10.0)
+        .center_y()
+        .gap(7.0)
+        .radius(19.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .hover_fill(tokens::panel_hover())
+        .on_press(move |s: &mut SapieApp, tx: &mut Tx| {
+            tx.instant();
+            s.nav_menu_open = None;
+            s.navigate(page);
+        });
+    if let Some(image) = image {
+        pill = pill.child(
+            el()
+                .size(18.0, 18.0)
+                .pixels_fit(image.pixels(), SurfaceFit::Fit),
+        );
+    } else {
+        pill = pill.child(text("↓").font(body_text_style()).color(tokens::secondary()));
+    }
+    pill.child(text(label).font(button_text_style()).color(tokens::text_color()))
+}
+
+fn download_header_label(s: &SapieApp) -> String {
+    match download_header_percentage(s) {
+        Some(percent) => format!("Downloads {percent}%"),
+        None => "Downloads".to_owned(),
+    }
+}
+
+fn download_header_percentage(s: &SapieApp) -> Option<u64> {
+    let downloads = s.remote_download_overview.as_ref()?.as_array()?;
+    let mut active = false;
+    let mut downloaded = 0u64;
+    let mut total = 0u64;
+    for game in downloads {
+        let Some(artifacts) = game["artifacts"].as_array() else { continue; };
+        for artifact in artifacts {
+            if matches!(artifact["download_state"].as_str(), Some("downloading" | "verifying")) {
+                active = true;
+                downloaded = downloaded.saturating_add(artifact["downloaded_bytes"].as_u64().unwrap_or_default());
+                total = total.saturating_add(artifact["total_size_bytes"].as_u64().unwrap_or_default());
+            }
+        }
+    }
+    if !active || total == 0 { None } else {
+        Some(downloaded.saturating_mul(100).checked_div(total)?.min(100))
+    }
 }
 
 fn nav_social_tab(s: &SapieApp, selected: bool) -> El {
     let is_open = s.nav_menu_open.as_deref() == Some("social");
-    col()
+    row()
         .key("nav-social-tab")
-        .w(86.0)
-        .gap(0.0)
-        .child(
-            row()
-                .w_full()
-                .h(52.0)
-                .center()
-                .gap(5.0)
-                .role("button")
-                .label("Social menu")
-                .focusable(true)
-                .press_on_return()
-                .cursor(Cursor::Pointer)
-                .hover_fill(tokens::panel_hover())
-                .on_press(|s: &mut SapieApp| {
-                    s.nav_menu_open = if s.nav_menu_open.as_deref() == Some("social") {
-                        None
-                    } else {
-                        Some("social".to_owned())
-                    };
-                })
-                .child(text("Social").font(body_text_style()).color(if selected || is_open {
-                    tokens::text_color()
-                } else {
-                    tokens::secondary()
-                }))
-                .child(if let Some(icon) = &s.nav_caret {
-                    el().size(10.0, 10.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
-                } else {
-                    text("⌄").font(meta_text_style()).color(tokens::secondary())
-                }),
-        )
-        .child(el().w_full().h(2.0).fill(if selected {
-            tokens::accent()
+        .role("button")
+        .label("Social menu")
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(30.0)
+        .px(13.0)
+        .center_y()
+        .gap(5.0)
+        .radius(15.0)
+        .fill(if selected { tokens::accent() } else { Color::TRANSPARENT })
+        .hover_fill(if selected { tokens::accent() } else { tokens::panel_hover() })
+        .on_press(|s: &mut SapieApp| {
+            s.nav_menu_open = if s.nav_menu_open.as_deref() == Some("social") { None } else { Some("social".to_owned()) };
+        })
+        .child(text("Social").font(body_text_style()).color(if selected {
+            tokens::on_accent()
+        } else if is_open { tokens::text_color() } else { tokens::secondary() }))
+        .child(if let Some(icon) = &s.nav_caret {
+            el().size(10.0, 10.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
         } else {
-            Color::TRANSPARENT
-        }))
+            text("⌄").font(meta_text_style()).color(if selected { tokens::bg() } else { tokens::secondary() })
+        })
 }
 
 fn nav_menu_row(key: &'static str, children: Vec<El>) -> El {
@@ -2064,37 +2216,25 @@ fn nav_menu_row(key: &'static str, children: Vec<El>) -> El {
 
 fn nav_tab(s: &SapieApp, page: Page, label: &'static str) -> El {
     let selected = s.page == page || (page == Page::Library && s.page == Page::AddGame);
-    col()
+    row()
         .key(format!("nav-tab-{}", page.key()))
-        .w(76.0)
-        .gap(0.0)
-        .child(
-            row()
-                .w_full()
-                .h(52.0)
-                .center()
-                .role("button")
-                .label(label)
-                .focusable(true)
-                .press_on_return()
-                .cursor(Cursor::Pointer)
-                .hover_fill(tokens::panel_hover())
-                .on_press(move |s: &mut SapieApp, tx: &mut Tx| {
-                    tx.instant();
-                    s.nav_menu_open = None;
-                    s.navigate(page);
-                })
-                .child(text(label).font(body_text_style()).color(if selected {
-                    tokens::text_color()
-                } else {
-                    tokens::secondary()
-                })),
-        )
-        .child(el().w_full().h(2.0).fill(if selected {
-            tokens::accent()
-        } else {
-            Color::TRANSPARENT
-        }))
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .h(30.0)
+        .px(13.0)
+        .center_y()
+        .radius(15.0)
+        .fill(if selected { tokens::accent() } else { Color::TRANSPARENT })
+        .hover_fill(if selected { tokens::accent() } else { tokens::panel_hover() })
+        .on_press(move |s: &mut SapieApp, tx: &mut Tx| {
+            tx.instant();
+            s.nav_menu_open = None;
+            s.navigate(page);
+        })
+        .child(text(label).font(body_text_style()).color(if selected { tokens::on_accent() } else { tokens::secondary() }))
 }
 
 fn nav_menu_trigger(
@@ -2114,29 +2254,21 @@ fn nav_menu_trigger(
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .h(38.0)
-        .px(11.0)
+        .h(30.0)
+        .px(7.0)
         .center_y()
         .gap(5.0)
-        .radius(6.0)
-        .fill(if is_open || selected { tokens::accent_soft() } else { Color::TRANSPARENT })
+        .radius(15.0)
+        .fill(if is_open || selected { tokens::panel_hover() } else { Color::TRANSPARENT })
         .hover_fill(tokens::panel_hover())
         .on_press(move |s: &mut SapieApp| {
-            s.nav_menu_open = if s.nav_menu_open.as_deref() == Some(menu) {
-                None
-            } else {
-                Some(menu.to_owned())
-            };
+            s.nav_menu_open = if s.nav_menu_open.as_deref() == Some(menu) { None } else { Some(menu.to_owned()) };
         })
-        .child(text(label).font(body_text_style()).color(if is_open || selected {
-            tokens::text_color()
-        } else {
-            tokens::secondary()
-        }))
+        .child(text(label).font(body_text_style()).color(if is_open || selected { tokens::text_color() } else { tokens::secondary() }))
         .child(if let Some(icon) = caret {
             el().size(10.0, 10.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
         } else {
-            el().size(10.0, 10.0)
+            text("⌄").font(meta_text_style()).color(tokens::secondary())
         })
 }
 
@@ -2230,9 +2362,9 @@ fn auth_view(s: &SapieApp, create_account: bool) -> El {
         .w(430.0)
         .gap(11.0)
         .padding(22.0)
-        .radius(10.0)
-        .fill(Color::srgb_u8(11, 12, 16).alpha(0.91))
-        .border(1.0, Color::WHITE.alpha(0.14))
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
         .child(
             row()
                 .center_y()
@@ -2245,7 +2377,7 @@ fn auth_view(s: &SapieApp, create_account: bool) -> El {
                         .child(body_muted("Your games. Your server.")),
                 ),
         )
-        .child(el().w_full().h(1.0).fill(Color::WHITE.alpha(0.08)))
+        .child(el().w_full().h(1.0).fill(tokens::border()))
         .child(
             text(if create_account { "Create your account" } else { "Sign in to SAPIE" })
                 .font(section_heading_style())
@@ -2392,18 +2524,18 @@ fn home_empty_primary_button() -> El {
         .h(46.0)
         .px(23.0)
         .center()
-        .radius(10.0)
-        .fill(Color::srgb_u8(124, 77, 255))
-        .border(1.0, Color::WHITE.alpha(0.12))
-        .hover_fill(Color::srgb_u8(143, 101, 255))
-        .press_fill(Color::srgb_u8(109, 62, 245))
+        .radius(6.0)
+        .fill(tokens::accent())
+        .border(1.0, tokens::border())
+        .hover_fill(tokens::accent())
+        .press_fill(tokens::accent())
         .on_press(|s: &mut SapieApp, _tx: &mut Tx| {
             s.detection = None;
             s.add_path.clear();
             s.add_appid.clear();
             s.navigate(Page::AddGame);
         })
-        .child(text("Add a game from this PC").font(button_text_style()).color(Color::WHITE))
+        .child(text("Add a game from this PC").font(button_text_style()).color(tokens::on_accent()))
 }
 
 fn home_empty_server_link() -> El {
@@ -2417,12 +2549,12 @@ fn home_empty_server_link() -> El {
         .h(46.0)
         .px(8.0)
         .center()
-        .hover_fill(Color::WHITE.alpha(0.035))
+        .hover_fill(tokens::panel_hover())
         .on_press(|s: &mut SapieApp, _tx: &mut Tx| s.navigate(Page::RemoteStore))
         .child(
             text("Browse server library  ›")
                 .font(TextStyle::new(14.5, 500.0))
-                .color(Color::srgb_u8(156, 149, 173)),
+                .color(tokens::secondary()),
         )
 }
 
@@ -2449,14 +2581,13 @@ fn home_empty_feature(
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(3.0)
-                .child(text(title).font(TextStyle::new(14.0, 550.0)).color(Color::srgb_u8(245, 243, 250)))
-                .child(text(description).font(TextStyle::new(13.0, 400.0)).color(Color::srgb_u8(120, 114, 135)).wrap()),
+                .child(text(title).font(TextStyle::new(14.0, 550.0)).color(tokens::text_color()))
+                .child(text(description).font(TextStyle::new(13.0, 400.0)).color(tokens::secondary()).wrap()),
         )
 }
 
 fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
     let compact = content_width < 720.0;
-    let glow_width = content_width.clamp(320.0, 1120.0);
     let mut main = col()
         .key("home-empty-main")
         .w_full()
@@ -2464,23 +2595,13 @@ fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
         .min_h(if compact { 420.0 } else { 480.0 })
         .center();
 
-    if let Some(glow) = &s.home_empty_glow {
-        main = main.child(
-            el()
-                .key("home-empty-ambient-glow")
-                .absolute(((content_width - glow_width) * 0.5).max(0.0), -5.0)
-                .size(glow_width, 520.0)
-                .pixels_fit(glow.pixels(), SurfaceFit::Fit),
-        );
-    }
-
     let emblem = col()
         .key("home-empty-emblem-frame")
         .size(96.0, 96.0)
         .center()
-        .radius(24.0)
-        .fill(Color::WHITE.alpha(0.045))
-        .border(1.0, Color::WHITE.alpha(0.12))
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
         .child(brand_mark(s, 58.0));
 
     let hero = col()
@@ -2499,7 +2620,7 @@ fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
                     text("Your library starts here")
                         .key("home-empty-title")
                         .font(TextStyle::new(if compact { 32.0 } else { 40.0 }, 600.0))
-                        .color(Color::srgb_u8(245, 243, 250)),
+                        .color(tokens::text_color()),
                 ),
         )
         .child(
@@ -2511,7 +2632,7 @@ fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
                     text("Add a game already on this PC, or browse games published by your SAPIE server.")
                         .key("home-empty-subtitle")
                         .font(TextStyle::new(16.0, 400.0))
-                        .color(Color::srgb_u8(156, 149, 173))
+                        .color(tokens::secondary())
                         .wrap(),
                 ),
         )
@@ -2565,7 +2686,7 @@ fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
         .key("home-empty-footer")
         .w_full()
         .gap(0.0)
-        .child(el().key("home-empty-footer-rule").w_full().h(1.0).fill(Color::WHITE.alpha(0.07)))
+        .child(el().key("home-empty-footer-rule").w_full().h(1.0).fill(tokens::border()))
         .child(
             col()
                 .w_full()
@@ -2580,7 +2701,7 @@ fn home_empty_view(s: &SapieApp, content_width: f32) -> El {
         .key("home-empty-page")
         .w_full()
         .h_full()
-        .fill(Color::srgb_u8(14, 12, 19))
+        .fill(tokens::bg())
         .child(main)
         .child(footer)
 }
@@ -3011,6 +3132,14 @@ fn game_is_ready(record: &GameRecord) -> bool {
 }
 
 
+fn button_label_color(primary: bool) -> Color {
+    if primary {
+        tokens::on_accent()
+    } else {
+        tokens::text_color()
+    }
+}
+
 fn library_empty_action_button(
     key: &'static str,
     label: &'static str,
@@ -3028,10 +3157,10 @@ fn library_empty_action_button(
         .px(18.0)
         .center()
         .radius(8.0)
-        .fill(if primary { tokens::accent() } else { Color::WHITE.alpha(0.025) })
+        .fill(if primary { tokens::accent() } else { tokens::panel_hover() })
         .border(
             1.0,
-            if primary { Color::WHITE.alpha(0.12) } else { tokens::border() },
+            tokens::border(),
         )
         .hover_fill(if primary {
             tokens::accent().brightness(1.08)
@@ -3047,7 +3176,7 @@ fn library_empty_action_button(
         .child(
             text(label)
                 .font(TextStyle::new(14.0, 600.0))
-                .color(Color::WHITE),
+                .color(button_label_color(primary)),
         )
 }
 
@@ -3120,7 +3249,7 @@ fn library_empty_state(s: &SapieApp, content_width: f32) -> El {
                     text("Your library is waiting")
                         .key("library-empty-title")
                         .font(TextStyle::new(24.0, 700.0))
-                        .color(Color::srgb_u8(243, 244, 246)),
+                        .color(tokens::text_color()),
                 ),
         )
         .child(
@@ -3145,10 +3274,10 @@ fn library_empty_state(s: &SapieApp, content_width: f32) -> El {
         .center()
         .radius(14.0)
         .clip_rounded(14.0)
-        .fill(Color::srgb_u8(19, 21, 29))
-        .border(1.0, Color::srgb_u8(35, 38, 52));
+        .fill(tokens::bg())
+        .border(1.0, tokens::border());
 
-    if let Some(glow) = &s.home_empty_glow {
+    if let Some(glow) = &s.cream_glow {
         card = card.child(
             el()
                 .key("library-empty-ambient-glow")
@@ -3169,7 +3298,7 @@ fn library_preview_footer() -> El {
         .center_y()
         .gap(8.0)
         .radius(17.0)
-        .fill(Color::srgb_u8(19, 21, 29))
+        .fill(tokens::bg())
         .border(1.0, tokens::border())
         .child(
             el()
@@ -3200,7 +3329,6 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
             || record.appid.is_some_and(|id| id.to_string().contains(&query));
         matches_filter && matches_query
     }).collect();
-
     games.sort_by(|a, b| match s.library_sort {
         LibrarySort::Name => display_game_name(s, &a.exe_path).to_lowercase()
             .cmp(&display_game_name(s, &b.exe_path).to_lowercase()),
@@ -3217,14 +3345,14 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
     };
     let search = row()
         .key("library-search-field")
-        .w(280.0)
-        .h(38.0)
-        .px(11.0)
+        .w(288.0)
+        .h(34.0)
+        .px(12.0)
         .center_y()
         .gap(8.0)
-        .radius(9.0)
-        .fill(Color::WHITE.alpha(0.04))
-        .border(1.0, Color::WHITE.alpha(0.07))
+        .radius(17.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
         .child(if let Some(icon) = &s.library_search_icon {
             el().size(15.0, 15.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
         } else {
@@ -3241,35 +3369,28 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
                 .grow(1.0),
         );
 
-    let mut header = row()
+    let header = row()
         .key("library-header")
         .w_full()
         .center_y()
         .gap(20.0)
-        .pb(22.0)
+        .pb(18.0)
         .child(
             col()
                 .grow(1.0)
-                .gap(1.0)
-                .child(text(collection_title).font(TextStyle::new(24.0, 600.0)).color(Color::srgb_u8(245, 243, 250)))
-                .child(text(format!("{} games", games.len())).font(TextStyle::new(13.0, 400.0)).color(tokens::muted())),
+                .gap(2.0)
+                .child(text(collection_title).font(TextStyle::new(30.0, 700.0)).color(tokens::text_color()))
+                .child(text(format!("{all_count} games · {installed_count} installed locally"))
+                    .font(TextStyle::new(12.0, 400.0)).color(tokens::secondary())),
         )
         .child(search);
-    if !s.state.games.is_empty() {
-        header = header.child(action_button("library-add-game", "Add game", true, |s, _| {
-            s.detection = None;
-            s.add_path.clear();
-            s.add_appid.clear();
-            s.navigate(Page::AddGame);
-        }));
-    }
 
     let filters = row()
         .key("library-filters")
         .w_full()
         .center_y()
-        .gap(6.0)
-        .pb(24.0)
+        .gap(8.0)
+        .pb(28.0)
         .child(library_filter_tab(s, LibraryFilter::All, "All", all_count))
         .child(library_filter_tab(s, LibraryFilter::RecentlyPlayed, "Recently played", recent_count))
         .child(library_filter_tab(s, LibraryFilter::Favorites, "Favorites", favorite_count))
@@ -3279,27 +3400,19 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
             row()
                 .key("library-view-controls")
                 .center_y()
-                .gap(5.0)
+                .gap(6.0)
                 .child(library_toolbar_button(
                     "library-sort",
                     if s.library_sort == LibrarySort::LastPlayed { "Sort: Recently played" } else { "Sort: Name" },
                     |s, _| {
-                        s.library_sort = if s.library_sort == LibrarySort::LastPlayed {
-                            LibrarySort::Name
-                        } else {
-                            LibrarySort::LastPlayed
-                        };
+                        s.library_sort = if s.library_sort == LibrarySort::LastPlayed { LibrarySort::Name } else { LibrarySort::LastPlayed };
                     },
                 ))
                 .child(library_toolbar_button(
                     "library-view",
                     if s.library_layout == LibraryLayout::Grid { "List" } else { "Grid" },
                     |s, _| {
-                        s.library_layout = if s.library_layout == LibraryLayout::Grid {
-                            LibraryLayout::List
-                        } else {
-                            LibraryLayout::Grid
-                        };
+                        s.library_layout = if s.library_layout == LibraryLayout::Grid { LibraryLayout::List } else { LibraryLayout::Grid };
                     },
                 )),
         );
@@ -3318,7 +3431,7 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
                 .w_full()
                 .padding(22.0)
                 .gap(8.0)
-                .radius(6.0)
+                .radius(12.0)
                 .fill(tokens::panel())
                 .border(1.0, tokens::border())
                 .child(text(heading).font(card_heading_style()).color(tokens::text_color()))
@@ -3335,9 +3448,7 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
         }
     };
 
-    let selected_is_visible = games.iter().any(|game| {
-        s.selected_game.as_deref() == Some(game.exe_path.as_str())
-    });
+    let selected_is_visible = games.iter().any(|game| s.selected_game.as_deref() == Some(game.exe_path.as_str()));
     let library_content = if selected_is_visible {
         let inspector_width = (content_width * 0.29).clamp(340.0, 380.0);
         let grid_width = (content_width - inspector_width - 14.0).max(320.0);
@@ -3346,10 +3457,7 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
             .w_full()
             .gap(14.0)
             .child(
-                col()
-                    .key("library-collection-pane")
-                    .grow(1.0)
-                    .min_w(0.0)
+                col().key("library-collection-pane").grow(1.0).min_w(0.0)
                     .child(match s.library_layout {
                         LibraryLayout::Grid => library_grid(s, &games, grid_width),
                         LibraryLayout::List => library_list(s, &games),
@@ -3360,21 +3468,12 @@ fn library_view(s: &SapieApp, content_width: f32) -> El {
         collection
     };
 
-    let mut page = col()
-        .key("library-page")
-        .w_full()
-        .gap(0.0)
+    let mut page = col().key("library-page").w_full().gap(0.0)
         .child(header)
         .child(filters)
         .child(library_content);
     if s.preview_mode && s.state.games.is_empty() {
-        page = page.child(
-            col()
-                .w_full()
-                .pt(22.0)
-                .center()
-                .child(library_preview_footer()),
-        );
+        page = page.child(col().w_full().pt(22.0).center().child(library_preview_footer()));
     }
     page
 }
@@ -3494,12 +3593,7 @@ fn inspector_pill(label: &str) -> El {
         .child(text(label.to_owned()).font(meta_text_style()).color(tokens::secondary()))
 }
 
-fn library_filter_tab(
-    s: &SapieApp,
-    filter: LibraryFilter,
-    label: &'static str,
-    count: usize,
-) -> El {
+fn library_filter_tab(s: &SapieApp, filter: LibraryFilter, label: &'static str, count: usize) -> El {
     let selected = s.library_filter == filter;
     row()
         .key(format!("library-filter-{}", stable_key(label)))
@@ -3508,22 +3602,17 @@ fn library_filter_tab(
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .h(34.0)
-        .px(12.0)
+        .h(30.0)
+        .px(14.0)
         .gap(6.0)
         .center_y()
-        .radius(8.0)
-        .fill(if selected { tokens::accent_soft() } else { Color::TRANSPARENT })
-        .border(
-            1.0,
-            if selected { tokens::accent().alpha(0.35) } else { Color::WHITE.alpha(0.07) },
-        )
-        .hover_fill(tokens::panel_hover())
+        .radius(15.0)
+        .fill(if selected { tokens::accent() } else { tokens::panel() })
+        .border(1.0, if selected { tokens::accent() } else { tokens::border() })
+        .hover_fill(if selected { tokens::accent() } else { tokens::panel_hover() })
         .on_press(move |s: &mut SapieApp| s.library_filter = filter)
-        .child(text(label).font(meta_text_style()).color(if selected { tokens::text_color() } else { tokens::secondary() }))
-        .child(text(count.to_string()).font(meta_text_style()).color(if selected { tokens::accent() } else { tokens::muted() }))
+        .child(text(format!("{label} {count}")).font(meta_text_style()).color(if selected { tokens::on_accent() } else { tokens::secondary() }))
 }
-
 
 fn library_toolbar_button(
     key: &'static str,
@@ -3531,6 +3620,7 @@ fn library_toolbar_button(
     on_press: impl Fn(&mut SapieApp, &mut Tx) + 'static,
 ) -> El {
     let label = label.into();
+    let glyph = if key == "library-sort" { "≡" } else { "▤" };
     row()
         .key(key)
         .role("button")
@@ -3538,69 +3628,61 @@ fn library_toolbar_button(
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .h(34.0)
-        .px(12.0)
+        .h(30.0)
+        .px(13.0)
         .center()
-        .radius(8.0)
-        .fill(Color::WHITE.alpha(0.035))
-        .border(1.0, Color::WHITE.alpha(0.07))
-        .hover_fill(tokens::elevated())
+        .gap(7.0)
+        .radius(15.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
+        .hover_fill(tokens::panel_hover())
         .press_fill(tokens::border())
         .on_press(on_press)
+        .child(text(glyph).font(meta_text_style()).color(tokens::secondary()))
         .child(text(label).font(meta_text_style()).color(tokens::text_color()))
 }
 
 fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
     let compact = content_width <= 640.0;
     let columns = library_columns(content_width);
-    let horizontal_gap = if compact { 14.0 } else { 22.0 };
+    let horizontal_gap = if compact { 14.0 } else { 20.0 };
     let poster_width = library_tile_width(content_width);
-    let poster_height = poster_width * 1.5;
-    let mut grid = col()
-        .key("library-cover-grid")
-        .w_full()
-        .gap(if compact { 22.0 } else { 30.0 });
+    let poster_height = library_poster_height(poster_width);
+    let mut grid = col().key("library-cover-grid").w_full().gap(if compact { 22.0 } else { 30.0 });
     let mut current_row = Vec::with_capacity(columns);
-
     for record in games {
         let path = record.exe_path.clone();
         let title = display_game_name(s, &path);
         let selected = s.selected_game.as_deref() == Some(path.as_str());
         let installed = record.is_installed();
         let ready = game_is_ready(record);
-        let status = if ready {
-            "Ready"
-        } else if !installed {
-            "Not installed"
-        } else if record.configured {
-            "Needs repair"
-        } else {
-            "Imported"
-        };
-        let status_color = if ready {
-            Color::srgb_u8(52, 211, 153)
-        } else {
-            Color::srgb_u8(111, 105, 125)
-        };
-
+        let status = if ready { "Ready" } else if !installed { "Not installed" }
+            else if record.configured { "Needs repair" } else { "Imported" };
+        let status_color = if ready { tokens::success() } else { tokens::warning() };
         let mut poster_layers = vec![
-            cover_element_with_radius(
-                s,
-                record,
-                poster_width,
-                poster_height,
-                12.0,
-            )
-            .border(1.0, if selected { tokens::accent() } else { Color::WHITE.alpha(0.09) }),
+            cover_element_with_radius(s, record, poster_width, poster_height, 14.0)
+                .border(1.0, if selected { tokens::accent() } else { tokens::border() }),
         ];
-        if record.favorite {
-            poster_layers.push(library_favorite_button(record).absolute(poster_width - 40.0, 10.0));
-        }
-        let poster = el()
-            .key(format!("library-poster-{}", stable_key(&path)))
-            .size(poster_width, poster_height)
-            .children(poster_layers);
-
+        poster_layers.push(library_favorite_button(record).absolute(poster_width - 38.0, 10.0));
+        poster_layers.push(
+            library_overflow_menu(s, &path, record.appid.is_some_and(|id| id > 0))
+                .absolute(poster_width - 42.0, (poster_height - 42.0).max(0.0)),
+        );
+        poster_layers.push(
+            row()
+                .key(format!("library-card-status-{}", stable_key(&path)))
+                .h(24.0)
+                .px(8.0)
+                .center_y()
+                .gap(6.0)
+                .radius(12.0)
+                .fill(tokens::bg().alpha(0.88))
+                .absolute(10.0, (poster_height - 34.0).max(0.0))
+                .child(text("●").font(meta_text_style()).color(status_color))
+                .child(text(status).font(TextStyle::new(11.0, 500.0)).color(tokens::text_color())),
+        );
+        let poster = el().key(format!("library-poster-{}", stable_key(&path)))
+            .size(poster_width, poster_height).children(poster_layers);
         let selection = col()
             .key(format!("library-tile-select-{}", stable_key(&path)))
             .w_full()
@@ -3619,61 +3701,24 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
             })
             .child(poster)
             .child(
-                col()
-                    .w_full()
-                    .pt(12.0)
-                    .gap(5.0)
-                    .child(
-                        text(title)
-                            .font(TextStyle::new(14.0, 500.0))
-                            .color(Color::srgb_u8(245, 243, 250))
-                            .max_lines(1),
-                    )
-                    .child(
-                        row()
-                            .w_full()
-                            .h(26.0)
-                            .center_y()
-                            .gap(6.0)
-                            .child(text("●").font(meta_text_style()).color(status_color))
-                            .child(text(status).font(TextStyle::new(12.0, 400.0)).color(Color::srgb_u8(111, 105, 125)))
-                            .child(spacer())
-                            .child(library_overflow_menu(
-                                s,
-                                &path,
-                                record.appid.is_some_and(|id| id > 0),
-                            )),
-                    ),
+                row().w_full().pt(10.0).center_y().gap(6.0)
+                    .child(text(title).font(TextStyle::new(13.0, 500.0)).color(tokens::text_color()).max_lines(1).grow(1.0).min_w(0.0)),
             );
-        let tile = col()
-            .key(format!("library-tile-{}", stable_key(&path)))
-            .w(poster_width)
-            .gap(0.0)
-            .child(selection);
-        current_row.push(tile);
-
+        current_row.push(col().key(format!("library-tile-{}", stable_key(&path)))
+            .w(poster_width).gap(0.0).child(selection));
         if current_row.len() == columns {
-            grid = grid.child(
-                row()
-                    .w_full()
-                    .gap(horizontal_gap)
-                    .children(std::mem::take(&mut current_row)),
-            );
+            grid = grid.child(row().w_full().gap(horizontal_gap).children(std::mem::take(&mut current_row)));
         }
     }
-
     if !current_row.is_empty() {
         let remaining = columns - current_row.len();
-        grid = grid.child(
-            row()
-                .w_full()
-                .gap(horizontal_gap)
-                .children(current_row)
-                .children((0..remaining).map(|_| spacer())),
-        );
+        grid = grid.child(row().w_full().gap(horizontal_gap)
+            .children(current_row).children((0..remaining).map(|_| spacer())));
     }
     grid
 }
+
+
 
 fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
     let mut list = col()
@@ -3696,9 +3741,9 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
             "Imported"
         };
         let status_color = if ready {
-            Color::srgb_u8(52, 211, 153)
+            tokens::success()
         } else {
-            Color::srgb_u8(111, 105, 125)
+            tokens::muted()
         };
 
         let row_path = path.clone();
@@ -3716,9 +3761,9 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
             .gap(16.0)
             .center_y()
             .radius(12.0)
-            .fill(Color::WHITE.alpha(0.025))
-            .border(1.0, Color::WHITE.alpha(0.07))
-            .hover_fill(Color::WHITE.alpha(0.05))
+            .fill(tokens::panel())
+            .border(1.0, tokens::border())
+            .hover_fill(tokens::panel_hover())
             .on_press(move |s: &mut SapieApp| {
                 s.selected_game = Some(row_path.clone());
                 s.load_selected_game_options();
@@ -3735,7 +3780,7 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
                     .child(
                         text(title)
                             .font(TextStyle::new(14.0, 500.0))
-                            .color(Color::srgb_u8(245, 243, 250))
+                            .color(tokens::text_color())
                             .grow(1.0)
                             .min_w(0.0)
                             .max_lines(1),
@@ -3746,7 +3791,7 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
                             .center_y()
                             .gap(7.0)
                             .child(text("●").font(meta_text_style()).color(status_color))
-                            .child(text(status).font(TextStyle::new(12.0, 400.0)).color(Color::srgb_u8(156, 149, 173))),
+                            .child(text(status).font(TextStyle::new(12.0, 400.0)).color(tokens::secondary())),
                     )
                     .child(library_overflow_menu(
                         s,
@@ -3871,20 +3916,22 @@ fn library_filter_matches(record: &GameRecord, filter: LibraryFilter, is_install
 }
 
 fn library_columns(content_width: f32) -> usize {
-    if content_width <= 640.0 {
-        2
-    } else {
-        ((content_width.max(0.0) + 22.0) / 234.0)
-            .floor()
-            .clamp(2.0, 5.0) as usize
-    }
+    if content_width <= 640.0 { 2 }
+    else if content_width < 860.0 { 3 }
+    else if content_width < 1160.0 { 4 }
+    else if content_width < 1360.0 { 5 }
+    else { 6 }
 }
 
 fn library_tile_width(content_width: f32) -> f32 {
     let columns = library_columns(content_width);
-    let gap = if content_width <= 640.0 { 14.0 } else { 22.0 };
+    let gap = if content_width <= 640.0 { 14.0 } else { 20.0 };
     let gaps = gap * columns.saturating_sub(1) as f32;
     ((content_width.max(0.0) - gaps) / columns as f32).max(120.0)
+}
+
+fn library_poster_height(width: f32) -> f32 {
+    width * 4.0 / 3.0
 }
 
 fn library_favorite_button(record: &GameRecord) -> El {
@@ -3892,27 +3939,22 @@ fn library_favorite_button(record: &GameRecord) -> El {
     let next = !record.favorite;
     row()
         .key(format!("library-favorite-{}", stable_key(&path)))
-        .size(30.0, 30.0)
+        .size(28.0, 28.0)
         .center()
-        .radius(15.0)
-        .fill(Color::srgb_u8(14, 12, 20).alpha(0.72))
-        .border(1.0, Color::WHITE.alpha(0.16))
+        .radius(14.0)
+        .fill(tokens::bg().alpha(0.76))
+        .border(1.0, tokens::border())
         .role("button")
         .label(if record.favorite { "Remove favorite" } else { "Add favorite" })
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut SapieApp| {
-            s.game_action(
-                path.clone(),
-                GameCommand::Favorite(next),
-                "Updating favorite",
-                Page::Library,
-            );
+            s.game_action(path.clone(), GameCommand::Favorite(next), "Updating favorite", Page::Library);
         })
-        .child(text("★")
+        .child(text(if record.favorite { "★" } else { "☆" })
             .font(TextStyle::new(15.0, 650.0))
-            .color(Color::srgb_u8(196, 181, 253)))
+            .color(if record.favorite { tokens::text_color() } else { tokens::secondary() }))
 }
 
 fn state_has_server(state: &LauncherState) -> bool {
@@ -3953,15 +3995,21 @@ fn cover_element_with_radius(
         el()
             .size(width, height)
             .radius(radius)
-            .border(1.0, Color::WHITE.alpha(0.09))
+            .border(1.0, tokens::border())
+            .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    } else if let Some(image) = &s.game_cover_fallback {
+        el()
+            .size(width, height)
+            .radius(radius)
+            .border(1.0, tokens::border())
             .pixels_fit(image.pixels(), SurfaceFit::Fill)
     } else {
         el()
             .size(width, height)
             .radius(radius)
             .center()
-            .fill(Color::srgb_u8(26, 22, 36))
-            .border(1.0, Color::WHITE.alpha(0.09))
+            .fill(tokens::panel())
+            .border(1.0, tokens::border())
             .child(
                 col()
                     .center()
@@ -3978,6 +4026,11 @@ fn hero_element(s: &SapieApp, record: &GameRecord, width: f32, height: f32) -> E
     if let Some(image) = s.detail_hero_images.get(&record.exe_path)
         .or_else(|| s.hero_images.get(&record.exe_path))
     {
+        el()
+            .size(width, height)
+            .radius(4.0)
+            .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    } else if let Some(image) = &s.game_banner_fallback {
         el()
             .size(width, height)
             .radius(4.0)
@@ -4539,26 +4592,34 @@ fn remote_store_view(s: &SapieApp) -> El {
                 ))),
         );
         if games.is_empty() {
-            content = content.child(
-                col()
-                    .key("remote-store-empty")
-                    .w_full()
-                    .padding(14.0)
-                    .gap(8.0)
-                    .radius(6.0)
-                    .fill(tokens::panel())
-                    .border(1.0, tokens::border())
-                    .child(
-                        text("No games published yet")
-                            .key("remote-store-empty-title")
-                            .font(card_heading_style())
-                            .color(tokens::text_color()),
-                    )
-                    .child(body_text("This SAPIE server has not published any games yet."))
-                    .child(body_muted(
-                        "Games will appear here after the server administrator publishes them.",
-                    )),
-            );
+            let mut empty = col()
+                .key("remote-store-empty")
+                .w_full()
+                .padding(18.0)
+                .gap(10.0)
+                .center()
+                .radius(6.0)
+                .fill(tokens::panel())
+                .border(1.0, tokens::border());
+            if let Some(image) = &s.server_catalog_empty {
+                empty = empty.child(
+                    el()
+                        .size(420.0, 205.0)
+                        .pixels_fit(image.pixels(), SurfaceFit::Fit),
+                );
+            }
+            empty = empty
+                .child(
+                    text("No games published yet")
+                        .key("remote-store-empty-title")
+                        .font(card_heading_style())
+                        .color(tokens::text_color()),
+                )
+                .child(body_text("This SAPIE server has not published any games yet."))
+                .child(body_muted(
+                    "Games will appear here after the server administrator publishes them.",
+                ));
+            content = content.child(empty);
         } else {
             let mut cards = Vec::new();
             for game in games {
@@ -4579,17 +4640,22 @@ fn remote_store_view(s: &SapieApp) -> El {
                         .center_y()
                         .gap(12.0)
                         .padding(12.0)
-                        .radius(8.0)
+                        .radius(6.0)
                         .fill(if selected { tokens::panel_hover() } else { tokens::panel() })
                         .border(1.0, if selected { tokens::accent() } else { tokens::border() })
-                        .child(
+                        .child(if let Some(image) = &s.game_cover_fallback {
+                            el()
+                                .size(54.0, 72.0)
+                                .radius(5.0)
+                                .pixels_fit(image.pixels(), SurfaceFit::Fill)
+                        } else {
                             el()
                                 .size(54.0, 72.0)
                                 .center()
                                 .radius(5.0)
                                 .fill(tokens::accent_soft())
-                                .child(text(initial).font(section_heading_style()).color(tokens::accent())),
-                        )
+                                .child(text(initial).font(section_heading_style()).color(tokens::accent()))
+                        })
                         .child(
                             col()
                                 .grow(1.0)
@@ -5039,7 +5105,13 @@ fn downloads_view(s: &SapieApp) -> El {
             el()
                 .key(format!("downloads-cover-{}", stable_key(&game_id)))
                 .size(120.0, 68.0)
-                .radius(8.0)
+                .radius(6.0)
+                .pixels_fit(image.pixels(), SurfaceFit::Fill)
+        } else if let Some(image) = &s.game_banner_fallback {
+            el()
+                .key(format!("downloads-cover-{}", stable_key(&game_id)))
+                .size(120.0, 68.0)
+                .radius(6.0)
                 .pixels_fit(image.pixels(), SurfaceFit::Fill)
         } else {
             let initial = name.chars().next().unwrap_or('G').to_ascii_uppercase().to_string();
@@ -5047,7 +5119,7 @@ fn downloads_view(s: &SapieApp) -> El {
                 .key(format!("downloads-cover-{}", stable_key(&game_id)))
                 .size(120.0, 68.0)
                 .center()
-                .radius(8.0)
+                .radius(6.0)
                 .fill(tokens::accent_soft())
                 .border(1.0, tokens::border())
                 .child(
@@ -5142,7 +5214,7 @@ fn downloads_view(s: &SapieApp) -> El {
                     .h(38.0)
                     .px(14.0)
                     .center()
-                    .radius(7.0)
+                    .radius(6.0)
                     .fill(tokens::panel())
                     .border(1.0, tokens::accent())
                     .hover_fill(tokens::accent_soft())
@@ -5162,7 +5234,7 @@ fn downloads_view(s: &SapieApp) -> El {
             .w_full()
             .padding(18.0)
             .gap(14.0)
-            .radius(9.0)
+            .radius(6.0)
             .fill(tokens::panel())
             .border(1.0, tokens::border())
             .child(header_row);
@@ -5279,8 +5351,8 @@ fn downloads_view(s: &SapieApp) -> El {
                         .gap(14.0)
                         .padding(10.0)
                         .center_y()
-                        .radius(8.0)
-                        .fill(Color::srgb_u8(11, 12, 17).alpha(0.55))
+                        .radius(6.0)
+                        .fill(tokens::bg().alpha(0.55))
                         .border(1.0, tokens::border())
                         .child(
                             col()
@@ -5488,7 +5560,7 @@ fn add_game_view(s: &SapieApp) -> El {
         .min_w(0.0)
         .padding(18.0)
         .gap(13.0)
-        .radius(8.0)
+        .radius(6.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
         .child(
@@ -5579,20 +5651,26 @@ fn add_game_view(s: &SapieApp) -> El {
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(6.0)
-                    .child(
+                    .child(if let Some(image) = &s.game_banner_fallback {
+                        el()
+                            .w_full()
+                            .h(68.0)
+                            .radius(4.0)
+                            .pixels_fit(image.pixels(), SurfaceFit::Fill)
+                    } else {
                         el()
                             .w_full()
                             .h(68.0)
                             .center()
-                            .radius(5.0)
+                            .radius(4.0)
                             .fill(tokens::panel_hover())
                             .border(1.0, tokens::border())
                             .child(
                                 text("GAME")
                                     .font(overline_text_style())
                                     .color(tokens::secondary()),
-                            ),
-                    )
+                            )
+                    })
                     .child(
                         text(name)
                             .font(secondary_text_style())
@@ -5605,10 +5683,21 @@ fn add_game_view(s: &SapieApp) -> El {
 
     let featured_content = if let Some(games) = catalog_games {
         if games.is_empty() {
-            empty_state(
-                "No games published yet",
-                "Games published to this SAPIE server will appear here.",
-            )
+            let mut empty = col()
+                .key("add-game-featured-empty")
+                .w_full()
+                .gap(7.0)
+                .center();
+            if let Some(image) = &s.server_catalog_empty {
+                empty = empty.child(
+                    el()
+                        .size(340.0, 164.0)
+                        .pixels_fit(image.pixels(), SurfaceFit::Fit),
+                );
+            }
+            empty
+                .child(text("No games published yet").font(body_text_style()).color(tokens::text_color()))
+                .child(body_muted("Games published to this SAPIE server will appear here."))
         } else {
             col()
                 .key("add-game-featured-games")
@@ -5646,7 +5735,7 @@ fn add_game_view(s: &SapieApp) -> El {
         .min_w(0.0)
         .padding(18.0)
         .gap(13.0)
-        .radius(8.0)
+        .radius(6.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
         .child(
@@ -5830,6 +5919,10 @@ fn add_game_view(s: &SapieApp) -> El {
 
     content
 }
+fn centered_social_page(key: &'static str, content: El) -> El {
+    row().key(key).w_full().center().child(content.w(760.0))
+}
+
 fn social_navigation(s: &SapieApp, active: Page) -> El {
     let friend_count = if s.preview_mode {
         s.preview_social["friends"].as_array().map(Vec::len)
@@ -5852,51 +5945,18 @@ fn social_navigation(s: &SapieApp, active: Page) -> El {
         .radius(20.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
-        .child(social_nav_tab(Page::Friends, friends_label.clone(), active))
+        .child(social_nav_tab(Page::Friends, friends_label, active))
         .child(social_nav_tab(Page::Requests, "Requests".to_owned(), active))
         .child(social_nav_tab(Page::Blocked, "Blocked".to_owned(), active))
         .child(social_nav_tab(Page::Lobbies, "Lobbies".to_owned(), active))
         .child(social_nav_tab(Page::Activity, "Activity".to_owned(), active));
 
-    if active == Page::Friends {
-        col()
-            .key("social-navigation")
-            .w_full()
-            .gap(12.0)
-            .child(text("Social").font(page_heading_style()).color(tokens::text_color()))
-            .child(tabs)
-    } else {
-        col()
-            .key("social-navigation")
-            .w_full()
-            .padding(12.0)
-            .gap(0.0)
-            .radius(8.0)
-            .fill(tokens::panel())
-            .border(1.0, tokens::border())
-            .child(
-                row()
-                    .key("social-heading")
-                    .w_full()
-                    .h(36.0)
-                    .center_y()
-                    .child(text("Social").font(section_heading_style()).color(tokens::text_color())),
-            )
-            .child(el().w_full().h(1.0).fill(tokens::border()))
-            .child(
-                row()
-                    .key("social-tabs")
-                    .w_full()
-                    .h(46.0)
-                    .pt(6.0)
-                    .gap(5.0)
-                    .child(social_nav_tab(Page::Friends, friends_label, active))
-                    .child(social_nav_tab(Page::Requests, "Requests".to_owned(), active))
-                    .child(social_nav_tab(Page::Blocked, "Blocked".to_owned(), active))
-                    .child(social_nav_tab(Page::Lobbies, "Lobbies".to_owned(), active))
-                    .child(social_nav_tab(Page::Activity, "Activity".to_owned(), active)),
-            )
-    }
+    col()
+        .key("social-navigation")
+        .w_full()
+        .gap(10.0)
+        .child(text("Social").font(page_heading_style()).color(tokens::text_color()))
+        .child(tabs)
 }
 
 fn social_nav_tab(page: Page, label: String, active: Page) -> El {
@@ -5916,7 +5976,7 @@ fn social_nav_tab(page: Page, label: String, active: Page) -> El {
         .hover_fill(if selected { tokens::accent().brightness(1.06) } else { tokens::panel_hover() })
         .on_press(move |s: &mut SapieApp| s.navigate(page))
         .child(text(label).font(navigation_text_style()).color(if selected {
-            Color::WHITE
+            tokens::on_accent()
         } else {
             tokens::secondary()
         }))
@@ -5994,8 +6054,8 @@ fn friend_row(s: &SapieApp, friend: &Value) -> El {
 
     let avatar_label = name.chars().next().unwrap_or('•').to_uppercase().collect::<String>();
     let avatar = el()
-        .size(40.0, 40.0)
-        .radius(20.0)
+        .size(32.0, 32.0)
+        .radius(16.0)
         .center()
         .fill(tokens::accent_soft())
         .child(text(avatar_label).font(body_text_style()).color(tokens::accent()));
@@ -6024,13 +6084,13 @@ fn friend_row(s: &SapieApp, friend: &Value) -> El {
     row()
         .key(format!("friend-{}", stable_key(&id)))
         .w_full()
-        .h(72.0)
-        .px(14.0)
-        .gap(11.0)
+        .h(56.0)
+        .px(10.0)
+        .gap(9.0)
         .center_y()
-        .radius(7.0)
+        .radius(6.0)
         .fill(tokens::panel())
-        .border(1.0, Color::WHITE.alpha(0.055))
+        .border(1.0, tokens::border())
         .hover_fill(tokens::panel_hover())
         .child(avatar)
         .child(
@@ -6038,7 +6098,7 @@ fn friend_row(s: &SapieApp, friend: &Value) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(3.0)
-                .child(text(name).font(TextStyle::new(16.0, 600.0)).color(tokens::text_color()).max_lines(1))
+                .child(text(name).font(body_text_style()).color(tokens::text_color()).max_lines(1))
                 .child(
                     row()
                         .gap(6.0)
@@ -6061,7 +6121,7 @@ fn friends_view(s: &SapieApp) -> El {
         .gap(9.0)
         .center_y()
         .padding(8.0)
-        .radius(7.0)
+        .radius(6.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
         .child(text("♙").font(section_heading_style()).color(tokens::secondary()))
@@ -6097,13 +6157,7 @@ fn friends_view(s: &SapieApp) -> El {
 
     let navigation = social_navigation(s, Page::Friends);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Friends)) else {
-        return col()
-            .key("friends-page")
-            .w_full()
-            .gap(14.0)
-            .child(navigation)
-            .child(add_friend)
-            .child(remote_empty(s, "Loading friends", "The server has not returned a friend list."));
+        return centered_social_page("friends-page-shell", col().key("friends-page").w_full().gap(14.0).child(navigation).child(add_friend).child(remote_empty(s, "Loading friends", "The server has not returned a friend list.")));
     };
 
     let friends = value["friends"].as_array().cloned().unwrap_or_default();
@@ -6154,31 +6208,19 @@ fn friends_view(s: &SapieApp) -> El {
         }
     }
 
-    col()
-        .key("friends-page")
-        .w_full()
-        .gap(15.0)
-        .child(navigation)
-        .child(add_friend)
-        .child(groups)
+    centered_social_page("friends-page-shell", col().key("friends-page").w_full().gap(15.0).child(navigation).child(add_friend).child(groups))
 }
 
 
 fn requests_view(s: &SapieApp) -> El {
+    let navigation = social_navigation(s, Page::Requests);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Requests)) else {
-        return col().key("requests-page").w_full().child(remote_empty(
-            s,
-            "Loading requests",
-            "The server has not returned friend requests.",
-        ));
+        return centered_social_page("requests-page-shell", col().key("requests-page").w_full().gap(14.0).child(navigation).child(remote_empty(s, "Loading requests", "The server has not returned friend requests.")));
     };
     let incoming = value["incoming"].as_array().cloned().unwrap_or_default();
     let outgoing = value["outgoing"].as_array().cloned().unwrap_or_default();
     if incoming.is_empty() && outgoing.is_empty() {
-        return col().key("requests-page").w_full().child(empty_state(
-            "No pending requests",
-            "Incoming and outgoing friend requests will appear here.",
-        ));
+        return centered_social_page("requests-page-shell", col().key("requests-page").w_full().gap(14.0).child(navigation).child(empty_state("No pending requests", "Incoming and outgoing friend requests will appear here.")));
     }
 
     let mut rows = col().key("requests-list").w_full().gap(8.0);
@@ -6200,7 +6242,7 @@ fn requests_view(s: &SapieApp) -> El {
             rows = rows.child(request_card(&id, &name, &message, false));
         }
     }
-    col().key("requests-page").w_full().child(rows)
+    centered_social_page("requests-page-shell", col().key("requests-page").w_full().gap(14.0).child(navigation).child(rows))
 }
 
 fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
@@ -6250,13 +6292,13 @@ fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
     row()
         .key(format!("request-{}", stable_key(&id)))
         .w_full()
-        .h(62.0)
+        .h(56.0)
         .px(10.0)
-        .gap(10.0)
+        .gap(9.0)
         .center_y()
         .radius(6.0)
         .fill(tokens::panel())
-        .border(1.0, Color::WHITE.alpha(0.045))
+        .border(1.0, tokens::border())
         .hover_fill(tokens::panel_hover())
         .child(
             el()
@@ -6280,19 +6322,13 @@ fn request_card(id: &str, name: &str, message: &str, incoming: bool) -> El {
 }
 
 fn blocked_view(s: &SapieApp) -> El {
+    let navigation = social_navigation(s, Page::Blocked);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Blocked)) else {
-        return col().key("blocked-page").w_full().child(remote_empty(
-            s,
-            "Loading blocked accounts",
-            "The server has not returned the blocked list.",
-        ));
+        return centered_social_page("blocked-page-shell", col().key("blocked-page").w_full().gap(14.0).child(navigation).child(remote_empty(s, "Loading blocked accounts", "The server has not returned the blocked list.")));
     };
     let blocked = value["blocked"].as_array().cloned().unwrap_or_default();
     if blocked.is_empty() {
-        return col().key("blocked-page").w_full().child(empty_state(
-            "No blocked accounts",
-            "Accounts you block on this server will appear here.",
-        ));
+        return centered_social_page("blocked-page-shell", col().key("blocked-page").w_full().gap(14.0).child(navigation).child(empty_state("No blocked accounts", "Accounts you block on this server will appear here.")));
     }
     let mut rows = col().key("blocked-list").w_full().gap(6.0);
     for account in blocked {
@@ -6304,13 +6340,13 @@ fn blocked_view(s: &SapieApp) -> El {
             row()
                 .key(format!("blocked-{}", stable_key(&id)))
                 .w_full()
-                .h(56.0)
+                .h(52.0)
                 .px(10.0)
-                .gap(10.0)
+                .gap(9.0)
                 .center_y()
                 .radius(6.0)
                 .fill(tokens::panel())
-                .border(1.0, Color::WHITE.alpha(0.045))
+                .border(1.0, tokens::border())
                 .hover_fill(tokens::panel_hover())
                 .child(
                     el()
@@ -6343,23 +6379,17 @@ fn blocked_view(s: &SapieApp) -> El {
                 )),
         );
     }
-    col().key("blocked-page").w_full().child(rows)
+    centered_social_page("blocked-page-shell", col().key("blocked-page").w_full().gap(14.0).child(navigation).child(rows))
 }
 
 fn lobbies_view(s: &SapieApp) -> El {
+    let navigation = social_navigation(s, Page::Lobbies);
     let Some(value) = s.social.as_ref().filter(|_| s.social_page == Some(Page::Lobbies)) else {
-        return col().key("lobbies-page").w_full().child(remote_empty(
-            s,
-            "Loading lobbies",
-            "The server has not returned lobby data.",
-        ));
+        return centered_social_page("lobbies-page-shell", col().key("lobbies-page").w_full().gap(14.0).child(navigation).child(remote_empty(s, "Loading lobbies", "The server has not returned lobby data.")));
     };
     let lobbies = value["lobbies"].as_array().cloned().unwrap_or_default();
     if lobbies.is_empty() {
-        return col().key("lobbies-page").w_full().child(empty_state(
-            "No lobbies available",
-            "The server did not return any lobbies. Only existing server lobbies appear here.",
-        ));
+        return centered_social_page("lobbies-page-shell", col().key("lobbies-page").w_full().gap(14.0).child(navigation).child(empty_state("No lobbies available", "The server did not return any lobbies. Only existing server lobbies appear here.")));
     }
 
     let mut rows = col().key("lobbies-list").w_full().gap(6.0);
@@ -6402,13 +6432,13 @@ fn lobbies_view(s: &SapieApp) -> El {
             row()
                 .key(format!("lobby-{}", stable_key(&id)))
                 .w_full()
-                .h(62.0)
-                .px(12.0)
-                .gap(12.0)
+                .h(58.0)
+                .px(10.0)
+                .gap(10.0)
                 .center_y()
                 .radius(6.0)
                 .fill(tokens::panel())
-                .border(1.0, Color::WHITE.alpha(0.045))
+                .border(1.0, tokens::border())
                 .hover_fill(tokens::panel_hover())
                 .child(
                     col()
@@ -6421,7 +6451,7 @@ fn lobbies_view(s: &SapieApp) -> El {
                 .child(action),
         );
     }
-    col().key("lobbies-page").w_full().child(rows)
+    centered_social_page("lobbies-page-shell", col().key("lobbies-page").w_full().gap(14.0).child(navigation).child(rows))
 }
 
 fn activity_metric(icon: &str, label: &str, value: &str, tone: Color) -> El {
@@ -6429,21 +6459,21 @@ fn activity_metric(icon: &str, label: &str, value: &str, tone: Color) -> El {
         .key(format!("activity-metric-{}", stable_key(label)))
         .w_full()
         .grow(1.0)
-        .min_h(136.0)
-        .padding(16.0)
-        .gap(8.0)
-        .radius(8.0)
+        .min_h(104.0)
+        .padding(12.0)
+        .gap(6.0)
+        .radius(6.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
         .child(
             row()
-                .size(36.0, 36.0)
+                .size(28.0, 28.0)
                 .center()
-                .radius(8.0)
+                .radius(7.0)
                 .fill(tone.alpha(0.12))
                 .child(text(icon).font(TextStyle::new(18.0, 650.0)).color(tone)),
         )
-        .child(text(value.to_owned()).font(TextStyle::new(29.0, 700.0)).color(tokens::text_color()))
+        .child(text(value.to_owned()).font(TextStyle::new(24.0, 650.0)).color(tokens::text_color()))
         .child(text(label.to_owned()).font(secondary_text_style()).color(tokens::secondary()))
 }
 
@@ -6460,15 +6490,15 @@ fn activity_empty_panel(
         .key(key)
         .w_full()
         .grow(1.0)
-        .h(232.0)
-        .min_h(232.0)
-        .padding(22.0)
-        .gap(10.0)
+        .h(164.0)
+        .min_h(164.0)
+        .padding(14.0)
+        .gap(7.0)
         .center()
-        .radius(8.0)
+        .radius(6.0)
         .fill(tokens::panel())
         .border(1.0, tokens::border())
-        .child(text(icon).font(TextStyle::new(34.0, 600.0)).color(tokens::accent()))
+        .child(text(icon).font(TextStyle::new(24.0, 600.0)).color(tokens::accent()))
         .child(text(title).font(card_heading_style()).color(tokens::text_color()))
         .child(body_muted(description.to_owned()).max_lines(3))
         .child(spacer())
@@ -6488,7 +6518,7 @@ fn activity_stats_panel(stats: &[Value]) -> El {
                 .px(10.0)
                 .gap(12.0)
                 .center_y()
-                .border(1.0, Color::WHITE.alpha(0.045))
+                .border(1.0, tokens::border())
                 .child(text(if name.is_empty() { "Unnamed stat".to_owned() } else { name })
                     .font(body_text_style())
                     .color(tokens::text_color())
@@ -6541,7 +6571,7 @@ fn activity_achievements_panel(achievements: &[Value]) -> El {
                 .center_y()
                 .radius(6.0)
                 .fill(tokens::panel())
-                .border(1.0, Color::WHITE.alpha(0.045))
+                .border(1.0, tokens::border())
                 .child(
                     col()
                         .grow(1.0)
@@ -6556,6 +6586,13 @@ fn activity_achievements_panel(achievements: &[Value]) -> El {
     card("activity-achievements-panel", "Achievements", vec![rows])
         .w_full()
         .grow(1.0)
+}
+
+fn activity_collections_are_empty(value: &Value) -> bool {
+    value["stats"].as_array().is_some_and(|stats| stats.is_empty())
+        && value["achievements"]
+            .as_array()
+            .is_some_and(|achievements| achievements.is_empty())
 }
 
 fn activity_view(s: &SapieApp) -> El {
@@ -6639,7 +6676,9 @@ fn activity_view(s: &SapieApp) -> El {
     };
 
     stats_panel = stats_panel.grow(1.0);
-    col()
+    centered_social_page(
+        "activity-page-shell",
+        col()
         .key("activity-page")
         .w_full()
         .gap(15.0)
@@ -6668,21 +6707,62 @@ fn activity_view(s: &SapieApp) -> El {
                 .child(activity_metric("🏆", "Achievements", &achievement_value, tokens::warning()))
                 .child(activity_metric("✓", "Unlocked", &unlocked_value, tokens::success())),
         )
-        .child(
+        .child(if activity_collections_are_empty(&value) {
+            activity_empty_panel(
+                "activity-empty-all",
+                "▂▅▇",
+                "No activity synced yet",
+                "Launch a game from your library to start recording playtime, stats, and achievements.",
+                "activity-go-library",
+                "Go to Library",
+                |s, _| s.navigate(Page::Library),
+            )
+        } else {
             row()
                 .key("activity-empty-states")
                 .w_full()
                 .gap(12.0)
                 .child(stats_panel)
-                .child(achievements_panel),
-        )
+                .child(achievements_panel)
+        })
         .child(if loaded.is_none() && s.busy {
             body_muted("Loading account activity from the SAPIE server.")
         } else {
             text("").font(meta_text_style()).color(tokens::muted())
-        })
+        }),
+    )
 }
 
+
+fn settings_value_row(key: &str, value: &str, mono: bool) -> El {
+    col()
+        .key(format!("settings-value-{}", stable_key(key)))
+        .w_full()
+        .gap(0.0)
+        .child(
+            row()
+                .w_full()
+                .min_h(40.0)
+                .py(7.0)
+                .gap(16.0)
+                .center_y()
+                .child(
+                    text(key.to_owned())
+                        .font(meta_text_style())
+                        .color(tokens::secondary())
+                        .w(120.0),
+                )
+                .child(
+                    text(value.to_owned())
+                        .font(if mono { meta_text_style() } else { body_text_style() })
+                        .color(tokens::text_color())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .wrap(),
+                ),
+        )
+        .child(el().w_full().h(1.0).fill(tokens::border()))
+}
 
 fn settings_view(s: &SapieApp) -> El {
     let update_channel = row().gap(8.0)
@@ -6731,20 +6811,21 @@ fn settings_view(s: &SapieApp) -> El {
     }
 
     let page = col()
-        .key("settings-page")
-        .w_full()
+        .key("settings-content")
+        .w(760.0)
         .gap(12.0)
+        .child(text("Settings").font(page_heading_style()).color(tokens::text_color()))
         .child(card(
             "settings-account",
             "Account",
             vec![
-                key_value("Server", s.state.server.as_deref().unwrap_or("Not configured"), true),
-                key_value(
+                settings_value_row("Server", s.state.server.as_deref().unwrap_or("Not configured"), true),
+                settings_value_row(
                     "Account",
                     s.state.persona_name.as_deref().or(s.state.username.as_deref()).unwrap_or("Not signed in"),
                     false,
                 ),
-                key_value(
+                settings_value_row(
                     "Steam ID",
                     &s.state.steam_id.map(|id| id.to_string()).unwrap_or_else(|| "Not available".into()),
                     true,
@@ -6802,7 +6883,7 @@ fn settings_view(s: &SapieApp) -> El {
             ],
         ));
 
-    page
+    row().key("settings-page").w_full().center().child(page)
 }
 
 fn screenshot_lightbox(s: &SapieApp, path: &str, index: usize) -> El {
@@ -6901,15 +6982,6 @@ fn about_view(s: &SapieApp) -> El {
     );
 
     let mut hero_layers = Vec::new();
-    if let Some(glow) = &s.about_glow {
-        hero_layers.push(
-            el()
-                .key("about-ambient-glow")
-                .absolute(0.0, 0.0)
-                .size(420.0, 148.0)
-                .pixels_fit(glow.pixels(), SurfaceFit::Fit),
-        );
-    }
     if let Some(icon) = &s.about_icon {
         hero_layers.push(
             el()
@@ -6931,13 +7003,13 @@ fn about_view(s: &SapieApp) -> El {
         .w_full()
         .padding(12.0)
         .gap(0.0)
-        .radius(12.0)
-        .fill(Color::WHITE.alpha(0.03))
-        .border(1.0, Color::WHITE.alpha(0.06))
+        .radius(6.0)
+        .fill(tokens::panel())
+        .border(1.0, tokens::border())
         .child(about_spec_row("about-platform-row", "Platform", platform))
-        .child(el().key("about-platform-divider").w_full().h(1.0).fill(Color::WHITE.alpha(0.06)))
+        .child(el().key("about-platform-divider").w_full().h(1.0).fill(tokens::border()))
         .child(about_spec_row("about-interface-row", "Interface", "Rust / Rune"))
-        .child(el().key("about-interface-divider").w_full().h(1.0).fill(Color::WHITE.alpha(0.06)))
+        .child(el().key("about-interface-divider").w_full().h(1.0).fill(tokens::border()))
         .child(about_spec_row("about-core-row", "Core", "SAPIE Rust core"));
 
     let update_button = row()
@@ -7070,8 +7142,8 @@ fn about_text_action(
         .px(4.0)
         .center_y()
         .radius(4.0)
-        .hover_fill(Color::WHITE.alpha(0.035))
-        .press_fill(Color::WHITE.alpha(0.06))
+        .hover_fill(tokens::panel_hover())
+        .press_fill(tokens::elevated())
         .on_press(on_press)
         .child(
             text(label)
@@ -7092,7 +7164,7 @@ fn about_licenses_dialog() -> El {
                 .w(420.0)
                 .padding(20.0)
                 .gap(12.0)
-                .radius(8.0)
+                .radius(6.0)
                 .fill(tokens::elevated())
                 .border(1.0, tokens::border())
                 .role("dialog")
@@ -7125,25 +7197,38 @@ fn about_licenses_dialog() -> El {
 }
 
 fn logs_view(s: &SapieApp) -> El {
-    col()
-        .key("logs-page")
+    let copy_payload = s.log_cache.clone();
+    let mut header = row()
         .w_full()
-        .gap(10.0)
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .child(text("Launcher log").font(section_heading_style()).color(tokens::text_color()))
-                .child(spacer())
-                .child(action_button("logs-refresh", "Refresh", false, |s, _| {
+        .center_y()
+        .child(text("Launcher log").font(section_heading_style()).color(tokens::text_color()))
+        .child(spacer());
+    if !copy_payload.trim().is_empty() {
+        let payload = copy_payload.clone();
+        header = header.child(action_button("logs-copy", "Copy", false, move |_s, tx| {
+            tx.copy_then(payload.clone(), |s: &mut SapieApp, result, _| {
+                s.notice = Some(if result.is_ok() {
+                    "Launcher log copied.".to_owned()
+                } else {
+                    "Could not copy the launcher log.".to_owned()
+                });
+            });
+        }));
+    }
+    header = header.child(action_button("logs-refresh", "Refresh", false, |s, _| {
                     if s.preview_mode {
                         s.log_cache.clear();
                         s.notice = Some("The real launcher log is not read in preview mode.".to_owned());
                     } else {
                         s.log_cache = service::read_log();
                     }
-                })),
-        )
+                }));
+    let page = col()
+        .key("logs-panel")
+        .w(760.0)
+        .gap(10.0)
+        .child(text("Logs").font(page_heading_style()).color(tokens::text_color()))
+        .child(header)
         .child(if s.log_cache.trim().is_empty() {
             empty_state(
                 "No log entries",
@@ -7155,7 +7240,8 @@ fn logs_view(s: &SapieApp) -> El {
                 "Recent operations",
                 vec![text(s.log_cache.clone()).font(meta_text_style()).color(tokens::secondary())],
             )
-        })
+        });
+    row().key("logs-page").w_full().center().child(page)
 }
 
 fn input_container(key: &'static str, input: El) -> El {
@@ -7209,26 +7295,39 @@ fn button_text_style() -> TextStyle {
 
 fn game_rating_card(rating: Option<&GameRating>) -> El {
     let rating = rating.filter(|rating| rating.out_of > 0 && rating.score <= rating.out_of);
-    let filled_stars = rating.map_or(0, |rating| {
-        ((u16::from(rating.score) * 5 + u16::from(rating.out_of) / 2)
-            / u16::from(rating.out_of))
-            .min(5) as usize
-    });
-    let mut stars = row().key("game-rating-stars").center_y().gap(4.0);
-    for index in 0..5 {
-        let filled = index < filled_stars;
-        stars = stars.child(
-            text(if filled { "★" } else { "☆" })
-                .key(format!("game-rating-star-{index}"))
-                .font(TextStyle::new(21.0, 650.0))
-                .color(if filled { tokens::warning() } else { tokens::secondary() }),
+    let mut content = col().w_full().gap(7.0);
+    if let Some(rating) = rating {
+        let percent = (u16::from(rating.score) * 100 / u16::from(rating.out_of)).min(100) as u64;
+        let source = if rating.source_label.trim().is_empty() {
+            "Verified source"
+        } else {
+            rating.source_label.as_str()
+        };
+        content = content
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .child(
+                        text(source.to_owned())
+                            .font(meta_text_style())
+                            .color(tokens::secondary())
+                            .grow(1.0),
+                    )
+                    .child(
+                        text(format!("{} / {}", rating.score, rating.out_of))
+                            .font(TextStyle::new(20.0, 700.0))
+                            .color(tokens::text_color()),
+                    ),
+            )
+            .child(download_progress_track("game-rating-meter".to_owned(), percent, tokens::accent()));
+    } else {
+        content = content.child(
+            body_muted("No verified critic score is available for this game.")
+                .key("game-rating-unavailable"),
         );
     }
-    let value = if let Some(rating) = rating {
-        format!("{}/{}  ·  {}", rating.score, rating.out_of, rating.source_label)
-    } else {
-        "Rating unavailable".to_owned()
-    };
+
     col()
         .key("game-rating-card")
         .w_full()
@@ -7237,9 +7336,8 @@ fn game_rating_card(rating: Option<&GameRating>) -> El {
         .radius(6.0)
         .fill(tokens::panel_hover())
         .border(1.0, tokens::border())
-        .child(text("GAME RATING").font(overline_text_style()).color(tokens::secondary()))
-        .child(stars)
-        .child(text(value).font(secondary_text_style()).color(tokens::text_color()))
+        .child(text("CRITIC SCORE").font(overline_text_style()).color(tokens::secondary()))
+        .child(content)
 }
 
 fn field_label(label: &'static str) -> El {
@@ -7283,7 +7381,7 @@ fn action_button(
         .child(
             text(label)
                 .font(if compact { TextStyle::new(18.0, 650.0) } else { button_text_style() })
-                .color(if primary { Color::WHITE } else { tokens::text_color() }),
+                .color(button_label_color(primary)),
         )
 }
 
@@ -7539,7 +7637,7 @@ fn key_value(key: &str, value: &str, mono: bool) -> El {
                 .wrap()
                 .min_w(0.0),
         )
-        .child(el().w_full().h(1.0).fill(Color::WHITE.alpha(0.055)))
+        .child(el().w_full().h(1.0).fill(tokens::border()))
 }
 
 fn remote_empty(s: &SapieApp, loading: &str, empty: &str) -> El {
@@ -7674,12 +7772,12 @@ fn monogram_spec(appid: Option<u32>) -> Option<MonogramSpec> {
     })
 }
 
-fn monogram_colour(index: u8) -> &'static str {
+fn monogram_colour(index: u8) -> String {
     match index {
-        0 => "#17191D",
-        1 => "#1D2025",
-        2 => "#292D34",
-        _ => "#342A46",
+        0 => tokens::panel().hex(),
+        1 => tokens::panel_hover().hex(),
+        2 => tokens::elevated().hex(),
+        _ => tokens::accent_soft().hex(),
     }
 }
 
@@ -7687,7 +7785,8 @@ fn monogram_svg(appid: Option<u32>) -> Option<String> {
     let spec = monogram_spec(appid)?;
     let bg = monogram_colour(spec.background);
     let shade = monogram_colour(spec.shade);
-    let accent = "#B18AF0";
+    let accent = tokens::accent().hex();
+    let border = tokens::border().hex();
     let motif = match spec.motif {
         0 => format!(
             r#"<circle cx="32" cy="30" r="16" fill="{accent}"/><rect x="42" y="42" width="12" height="12" rx="2" fill="{shade}"/>"#
@@ -7703,7 +7802,7 @@ fn monogram_svg(appid: Option<u32>) -> Option<String> {
         ),
     };
     Some(format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="96" viewBox="0 0 64 96"><rect width="64" height="96" fill="{bg}"/><g transform="translate(32 48) rotate({}) translate(-32 -32)">{}</g><rect x="0.5" y="0.5" width="63" height="95" rx="4" fill="none" stroke="#2A2E35"/></svg>"##,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="96" viewBox="0 0 64 96"><rect width="64" height="96" fill="{bg}"/><g transform="translate(32 48) rotate({}) translate(-32 -32)">{}</g><rect x="0.5" y="0.5" width="63" height="95" rx="4" fill="none" stroke="{border}"/></svg>"##,
         spec.rotation_degrees, motif
     ))
 }
@@ -7791,8 +7890,11 @@ mod tests {
             login_background: None,
             brand_mark: None,
             about_icon: None,
-            about_glow: None,
-            home_empty_glow: None,
+            cream_glow: None,
+            downloads_icon: None,
+            game_cover_fallback: None,
+            game_banner_fallback: None,
+            server_catalog_empty: None,
             home_library_icon: None,
             home_server_icon: None,
             home_friends_icon: None,
@@ -8370,12 +8472,12 @@ mod tests {
             "library-empty-add-game",
             "library-empty-browse-server",
             "library-preview-snapshot",
-            "preview-pill",
             "nav-account-menu",
         ] {
             assert!(runtime.find(key).is_some(), "empty Library missing {key}");
         }
         assert!(runtime.find("library-add-game").is_none());
+        assert!(runtime.find("preview-pill").is_none());
 
         click_preview_control(&mut runtime, "library-empty-add-game");
         runtime.update(|state, _| assert_eq!(state.page, Page::AddGame));
@@ -8548,17 +8650,60 @@ mod tests {
     }
 
     #[test]
-    fn library_grid_breakpoints_and_tile_widths_match_html_reference() {
+    fn library_grid_breakpoints_and_tile_widths_match_figma_reference() {
         assert_eq!(library_columns(343.0), 2);
-        assert_eq!(library_columns(643.0), 2);
+        assert_eq!(library_columns(643.0), 3);
         assert_eq!(library_columns(918.0), 4);
         assert_eq!(library_columns(1023.0), 4);
         assert_eq!(library_columns(1223.0), 5);
         assert_eq!(library_tile_width(343.0), 164.5);
-        assert_eq!(library_tile_width(643.0), 310.5);
-        assert_eq!(library_tile_width(918.0), 213.0);
-        assert_eq!(library_tile_width(1023.0), 239.25);
-        assert_eq!(library_tile_width(1223.0), 227.0);
+        assert_eq!(library_tile_width(643.0), 201.0);
+        assert_eq!(library_tile_width(918.0), 214.5);
+        assert_eq!(library_tile_width(1023.0), 240.75);
+        assert_eq!(library_tile_width(1223.0), 228.6);
+        assert_eq!(library_columns(1384.0), 6);
+        assert_eq!(library_tile_width(1384.0), 214.0);
+        assert!((library_poster_height(228.8) - 305.06668).abs() < 0.01);
+    }
+
+    #[test]
+    fn activity_empty_state_requires_both_collections_to_be_empty() {
+        assert!(activity_collections_are_empty(&serde_json::json!({
+            "stats": [],
+            "achievements": []
+        })));
+        assert!(!activity_collections_are_empty(&serde_json::json!({
+            "stats": [{"name": "Playtime", "value": "1h"}],
+            "achievements": []
+        })));
+        assert!(!activity_collections_are_empty(&serde_json::json!({
+            "stats": [],
+            "achievements": [{"id": "first-win"}]
+        })));
+        assert!(!activity_collections_are_empty(&serde_json::json!({
+            "stats": null,
+            "achievements": []
+        })));
+    }
+
+    #[test]
+    fn downloads_header_percentage_uses_only_active_saved_artifacts() {
+        let mut state = test_state();
+        state.remote_download_overview = Some(json!([
+            {
+                "artifacts": [
+                    {"download_state":"downloading","downloaded_bytes":46,"total_size_bytes":100},
+                    {"download_state":"queued","downloaded_bytes":80,"total_size_bytes":100},
+                    {"download_state":"verified","downloaded_bytes":100,"total_size_bytes":100}
+                ]
+            }
+        ]));
+        assert_eq!(download_header_percentage(&state), Some(46));
+
+        state.remote_download_overview = Some(json!([
+            {"artifacts":[{"download_state":"queued","downloaded_bytes":80,"total_size_bytes":100}]}
+        ]));
+        assert_eq!(download_header_percentage(&state), None);
     }
 
     #[test]
@@ -8854,7 +8999,6 @@ mod tests {
             "about-copy-system-info",
             "about-check-updates",
             "about-licenses-open",
-            "preview-pill",
         ] {
             assert!(runtime.find(key).is_some(), "About control {key:?} is rendered");
         }
@@ -8944,7 +9088,7 @@ mod tests {
         }
         assert!(runtime.find("home-heading").is_none());
         assert!(runtime.find("home-add-game").is_none());
-        assert!(runtime.find("preview-pill").is_some());
+        assert!(runtime.find("preview-pill").is_none());
         assert!(runtime.find("nav-account-menu").is_some());
     }
 
@@ -9049,6 +9193,26 @@ mod tests {
     }
 
     #[test]
+    fn button_ink_matches_ivory_and_neutral_button_surfaces() {
+        assert_eq!(button_label_color(true).hex(), tokens::on_accent().hex());
+        assert_eq!(button_label_color(false).hex(), tokens::text_color().hex());
+        assert_eq!(tokens::on_accent().hex(), "#0d0a0bff");
+        assert_eq!(tokens::accent().hex(), "#f7f3f0ff");
+    }
+
+    #[test]
+    fn app_id_monograms_use_the_figma_palette() {
+        assert_eq!(monogram_colour(0), tokens::panel().hex());
+        assert_eq!(monogram_colour(1), tokens::panel_hover().hex());
+        assert_eq!(monogram_colour(2), tokens::elevated().hex());
+        assert_eq!(monogram_colour(3), tokens::accent_soft().hex());
+
+        let svg = monogram_svg(Some(1930)).expect("real App ID creates a monogram");
+        assert!(svg.contains(&tokens::accent().hex()));
+        assert!(svg.contains(&tokens::border().hex()));
+    }
+
+    #[test]
     fn activity_summary_distinguishes_missing_data_from_real_zero_counts() {
         assert_eq!(activity_summary(&Value::Null), (None, None, None));
         assert_eq!(
@@ -9091,11 +9255,34 @@ mod tests {
             Env { system_dark: true, scale: 1.0 },
         );
         runtime.frame(0.0);
-        for key in ["activity-page", "social-navigation", "social-tab-activity", "activity-kpis", "activity-empty-states"] {
+        for key in ["activity-page", "social-navigation", "social-tab-activity", "activity-kpis", "activity-empty-all"] {
             assert!(runtime.find(key).is_some(), "activity screen missing {key}");
         }
-        assert!(runtime.find("activity-stats-empty").is_some());
-        assert!(runtime.find("activity-achievements-empty").is_some());
+        assert!(runtime.find("activity-empty-states").is_none());
+        assert!(runtime.find("activity-stats-empty").is_none());
+        assert!(runtime.find("activity-achievements-empty").is_none());
+    }
+
+    #[test]
+    fn every_social_route_uses_the_same_navigation_shell() {
+        for (scene, active_tab) in [
+            (scene_requests as fn(&mut SapieApp), "social-tab-requests"),
+            (scene_blocked as fn(&mut SapieApp), "social-tab-blocked"),
+            (scene_lobbies as fn(&mut SapieApp), "social-tab-lobbies"),
+        ] {
+            let mut state = test_state();
+            scene(&mut state);
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (1240.0, 780.0),
+                Env { system_dark: true, scale: 1.0 },
+            );
+            runtime.frame(0.0);
+            assert!(runtime.find("social-navigation").is_some());
+            assert!(runtime.find("social-tabs").is_some());
+            assert!(runtime.find(active_tab).is_some(), "missing active tab {active_tab}");
+        }
     }
 
     #[test]
@@ -9128,7 +9315,7 @@ mod tests {
     }
 
     #[test]
-    fn game_details_always_render_five_rating_stars_when_provider_data_is_missing() {
+    fn game_details_use_critic_score_meter_and_never_render_star_ratings() {
         let mut state = test_state();
         scene_game_details_stardew_valley(&mut state);
         let mut runtime = Runtime::new(
@@ -9139,11 +9326,10 @@ mod tests {
         );
         runtime.frame(0.0);
         assert!(runtime.find("game-rating-card").is_some());
+        assert!(runtime.find("game-rating-unavailable").is_some());
+        assert!(runtime.find("game-rating-stars").is_none());
         for index in 0..5 {
-            assert!(
-                runtime.find(&format!("game-rating-star-{index}")).is_some(),
-                "rating widget missing star {index}"
-            );
+            assert!(runtime.find(&format!("game-rating-star-{index}")).is_none());
         }
     }
 

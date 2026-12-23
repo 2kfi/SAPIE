@@ -15,7 +15,8 @@ path = "src/main.rs"
 [dependencies]
 sapie-core = { path = "../core" }
 gilrs = "0.11.2"
-rune = { git = "https://github.com/anomalyco/rune", rev = "2210fdf574ee5f4e71e437c795dcda77dce5b8fa", default-features = false, features = ["accessibility", "tooling", "full-runtime", "metal-backend", "png", "jpeg", "webp", "gif", "bmp", "svg", "text-edit", "text-full", "x11"] }
+# Rune has no release tags yet; pin the exact reviewed upstream dev revision.
+rune = { git = "https://github.com/anomalyco/rune", rev = "6e57ad774e94b3409cd24ba138678b43e7e9ff5a", default-features = false, features = ["accessibility", "tooling", "full-runtime", "metal-backend", "png", "jpeg", "webp", "gif", "bmp", "svg", "text-edit", "text-full", "x11"] }
 rfd = { version = "0.15.4", default-features = false, features = ["xdg-portal", "async-std"] }
 fs2 = "0.4"
 serde_json = "1"

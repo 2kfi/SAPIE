@@ -23,6 +23,7 @@ TOKENS = {
     "secondary": "--text-secondary",
     "muted": "--text-muted",
     "accent": "--accent",
+    "on_accent": "--on-accent",
     "accent_soft": "--accent-soft",
     "success": "--success",
     "warning": "--warning",
