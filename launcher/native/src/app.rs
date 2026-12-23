@@ -3873,7 +3873,6 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     };
     let path = record.exe_path.clone();
     let exists = Path::new(&path).is_file();
-    let installed = record.is_installed();
     let backup_exists = record.original_library.as_deref().is_some_and(|value| {
         let path = Path::new(value);
         path.is_file()
