@@ -1913,24 +1913,6 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
         .child(brand)
         .child(navigation)
         .child(spacer());
-    if s.preview_mode {
-        bar = bar.child(
-            row()
-                .key("preview-pill")
-                .label(if empty_home {
-                    "Empty-state snapshot. No live account or server records are used."
-                } else {
-                    "Preview mode uses isolated fixture data; live server changes are disabled."
-                })
-                .h(30.0)
-                .px(11.0)
-                .center_y()
-                .radius(15.0)
-                .fill(tokens::panel())
-                .border(1.0, tokens::border())
-                .child(text("Preview").font(meta_text_style()).color(tokens::secondary())),
-        );
-    }
     if s.busy {
         bar = bar.child(
             row()
@@ -8383,12 +8365,12 @@ mod tests {
             "library-empty-add-game",
             "library-empty-browse-server",
             "library-preview-snapshot",
-            "preview-pill",
             "nav-account-menu",
         ] {
             assert!(runtime.find(key).is_some(), "empty Library missing {key}");
         }
         assert!(runtime.find("library-add-game").is_none());
+        assert!(runtime.find("preview-pill").is_none());
 
         click_preview_control(&mut runtime, "library-empty-add-game");
         runtime.update(|state, _| assert_eq!(state.page, Page::AddGame));
