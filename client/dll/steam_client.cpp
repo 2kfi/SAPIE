@@ -567,7 +567,7 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         } else if (strcmp(pchVersion, "SteamNetworkingSocketsSerialized004") == 0) {
             return (void *)(ISteamNetworkingSocketsSerialized004 *)steam_networking_sockets_serialized_temp;
         } else if (strcmp(pchVersion, "SteamNetworkingSocketsSerialized005") == 0) {
-            return NULL;
+            return (void *)(ISteamNetworkingSocketsSerialized005 *)steam_networking_sockets_serialized_temp;
         } else {
             return NULL;
         }
@@ -624,7 +624,7 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             } else if (strcmp(pchVersion, "SteamNetworkingUtils003") == 0) {
                 return (void *)(ISteamNetworkingUtils003 *)steam_networking_utils;
             } else if (strcmp(pchVersion, STEAMNETWORKINGUTILS_INTERFACE_VERSION) == 0) {
-                return NULL;
+                return (void *)(ISteamNetworkingUtils *)steam_networking_utils;
             } else {
                 return NULL;
             }
@@ -814,7 +814,7 @@ ISteamNetworking *Steam_Client::GetISteamNetworking( HSteamUser hSteamUser, HSte
 ISteamRemoteStorage *Steam_Client::GetISteamRemoteStorage( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )
 {
     PRINT_DEBUG("GetISteamRemoteStorage %s\n", pchVersion ? pchVersion : "(null)");
-    if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
+    if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
 
     if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION001") == 0) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage001 *)steam_remote_storage;
@@ -922,7 +922,7 @@ bool Steam_Client::BShutdownIfAllPipesClosed()
 ISteamHTTP *Steam_Client::GetISteamHTTP( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )
 {
     PRINT_DEBUG("GetISteamHTTP %s\n", pchVersion ? pchVersion : "(null)");
-    if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
+    if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
     Steam_HTTP *steam_http_temp;
 
     if (steam_pipes[hSteamPipe] == Steam_Pipe::SERVER) {
@@ -1078,7 +1078,7 @@ ISteamMusicRemote *Steam_Client::GetISteamMusicRemote(HSteamUser hSteamuser, HSt
 ISteamHTMLSurface *Steam_Client::GetISteamHTMLSurface(HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion)
 {
     PRINT_DEBUG("GetISteamHTMLSurface %s\n", pchVersion ? pchVersion : "(null)");
-    if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
+    if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
 
     if (strcmp(pchVersion, "STEAMHTMLSURFACE_INTERFACE_VERSION_001") == 0) {
         return (ISteamHTMLSurface *)(void *)(ISteamHTMLSurface001 *)steam_HTMLsurface;
@@ -1128,7 +1128,7 @@ void Steam_Client::Remove_SteamAPI_CPostAPIResultInProcess( SteamAPI_PostAPIResu
 ISteamInventory *Steam_Client::GetISteamInventory( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )
 {
     PRINT_DEBUG("GetISteamInventory %s\n", pchVersion ? pchVersion : "(null)");
-    if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
+    if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
     Steam_Inventory *steam_inventory_temp;
     Settings *settings_temp;
     SteamCallBacks *callbacks_temp;
