@@ -3853,8 +3853,13 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     let path = record.exe_path.clone();
     let exists = Path::new(&path).is_file();
     let installed = record.is_installed();
-    let backup_exists = record.original_library.as_deref()
-        .is_some_and(|value| Path::new(value).is_file());
+    let backup_exists = record.original_library.as_deref().is_some_and(|value| {
+        let path = Path::new(value);
+        path.is_file()
+            && path.file_name().is_some_and(|name| {
+                name.to_string_lossy().ends_with(".sapie-original.bak")
+            })
+    });
     let can_play = exists && installed && (record.is_remote() || record.configured);
     let hero_height = (content_width * 0.35).clamp(390.0, 510.0);
 
@@ -4260,7 +4265,13 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             "game-remove-confirmation",
             "Confirm removal",
             vec![
-                body_text(if record.is_remote() { "Remove this game from the launcher collection. Its installed files will remain on disk." } else { "Remove the SAPIE library and restore the backup when available?" }),
+                body_text(if record.is_remote() {
+                    "Remove this game from the launcher collection. Its installed files will remain on disk."
+                } else if record.configured || record.library.is_some() {
+                    "Remove the SAPIE library and restore the original Steam API when possible?"
+                } else {
+                    "Remove this executable from the launcher collection? The game files will remain on disk."
+                }),
                 row()
                     .gap(8.0)
                     .child(action_button("game-remove-confirm", "Confirm remove", true, {
