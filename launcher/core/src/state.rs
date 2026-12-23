@@ -56,9 +56,9 @@ impl GameRecord {
                 .ok()
                 .is_some_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
         } else {
-            self.library
-                .as_deref()
-                .is_some_and(|value| Path::new(value).is_file())
+            // A local game is installed when its executable exists. SAPIE's own
+            // wrapper is an optional integration layer, not the game installation.
+            Path::new(&self.exe_path).is_file()
         }
     }
 
@@ -238,6 +238,22 @@ mod tests {
 
     fn temp_state(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("sapie-state-{}-{name}.json", std::process::id()))
+    }
+
+    #[test]
+    fn imported_local_executable_counts_as_installed_before_sapie_setup() {
+        let executable = std::env::temp_dir().join(format!(
+            "sapie-import-{}-game.exe",
+            std::process::id()
+        ));
+        std::fs::write(&executable, b"placeholder executable").unwrap();
+        let record = GameRecord::new(executable.to_str().unwrap());
+
+        assert!(record.is_installed());
+        assert!(!record.configured);
+        assert!(record.library.is_none());
+
+        std::fs::remove_file(executable).unwrap();
     }
 
     #[test]
