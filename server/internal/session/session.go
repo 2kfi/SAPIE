@@ -4,7 +4,6 @@ package session
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"crypto/rand"
 	"database/sql"
 	"encoding/binary"
@@ -653,56 +652,6 @@ func stampSourceHint(remote net.Addr, msg *protocol.Common_Message) {
 	}
 }
 
-
-func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameserver) {
-	if advertised == nil {
-		return
-	}
-	if advertised.GetOffline() {
-		if err := s.store.RemoveGameServer(session.steamID); err != nil && err != sql.ErrNoRows {
-			log.Printf("session %d: remove game server: %v", session.steamID, err)
-		}
-		return
-	}
-
-	remote, ok := session.conn.RemoteAddr().(*net.TCPAddr)
-	if !ok || remote.IP.To4() == nil {
-		return // this directory currently stores IPv4 endpoints only
-	}
-	appid := advertised.GetAppid()
-	if appid == 0 {
-		appid = session.appid
-	}
-	queryPort := advertised.GetQueryPort()
-	if queryPort == 0 {
-		queryPort = advertised.GetPort()
-	}
-	record := state.GameServer{
-		SteamID: session.steamID,
-		AppID: appid,
-		IP: binary.BigEndian.Uint32(remote.IP.To4()),
-		Port: advertised.GetPort(),
-		QueryPort: queryPort,
-		Name: string(advertised.GetServerName()),
-		Map: string(advertised.GetMapName()),
-		Description: string(advertised.GetGameDescription()),
-		Product: string(advertised.GetProduct()),
-		ModDir: string(advertised.GetModDir()),
-		Region: string(advertised.GetRegion()),
-		Tags: string(advertised.GetTags()),
-		GameData: string(advertised.GetGamedata()),
-		Dedicated: advertised.GetDedicatedServer(),
-		PasswordProtected: advertised.GetPasswordProtected(),
-		Secure: advertised.GetSecure(),
-		MaxPlayers: advertised.GetMaxPlayerCount(),
-		Players: advertised.GetNumPlayers(),
-		BotPlayers: advertised.GetBotPlayerCount(),
-		Version: advertised.GetVersion(),
-	}
-	if err := s.store.UpsertGameServer(record); err != nil {
-		log.Printf("session %d: reject game server registration: %v", session.steamID, err)
-	}
-}
 
 func (s *Server) handleStatsGet(session *Session, req *protocol.StatsGet) {
 	if req == nil {
