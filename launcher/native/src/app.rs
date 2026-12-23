@@ -74,6 +74,10 @@ enum Page {
     Logs,
 }
 
+fn initial_page(authenticated: bool) -> Page {
+    if authenticated { Page::Library } else { Page::SignIn }
+}
+
 impl Page {
     fn key(self) -> &'static str {
         match self {
@@ -114,6 +118,7 @@ enum WorkResult {
         message: String,
         page: Option<Page>,
     },
+    AuthFailure { title: String, message: String },
     Remote {
         page: Page,
         value: Value,
@@ -142,6 +147,7 @@ pub struct SapieApp {
     server: TextEdit,
     username: TextEdit,
     password: SecretInput,
+    password_confirmation: SecretInput,
     add_path: TextEdit,
     add_appid: TextEdit,
     auto_detect_metadata: bool,
@@ -161,6 +167,7 @@ pub struct SapieApp {
     offline: bool,
     preview_mode: bool,
     error: Option<String>,
+    error_title: Option<String>,
     notice: Option<String>,
     log_cache: String,
     worker: Latest<Result<WorkResult, String>>,
@@ -243,7 +250,7 @@ impl SapieApp {
             server: TextEdit::new(state.server.clone().unwrap_or_default()),
             username: TextEdit::new(state.username.clone().unwrap_or_default()),
             state,
-            page: if authenticated { Page::Home } else { Page::SignIn },
+            page: initial_page(authenticated),
             selected_game: None,
             pending_remove: None,
             pending_remote_uninstall: None,
@@ -252,6 +259,7 @@ impl SapieApp {
             library_sort: LibrarySort::LastPlayed,
             library_layout: LibraryLayout::Grid,
             password: SecretInput::default(),
+            password_confirmation: SecretInput::default(),
             add_path: TextEdit::default(),
             add_appid: TextEdit::default(),
             auto_detect_metadata: true,
@@ -270,6 +278,7 @@ impl SapieApp {
             busy_label: String::new(),
             offline: false,
             preview_mode,
+            error_title: initial_error.as_ref().map(|_| "Local profile problem".to_owned()),
             error: initial_error,
             notice: None,
             log_cache: if preview_mode {
@@ -327,6 +336,7 @@ impl SapieApp {
         self.busy = true;
         self.busy_label = label.to_owned();
         self.error = None;
+        self.error_title = None;
         self.notice = None;
         if !self.preview_mode {
             service::append_log(&format!("Started: {label}"));
@@ -336,7 +346,12 @@ impl SapieApp {
 
     fn navigate(&mut self, page: Page) {
         self.error = None;
+        self.error_title = None;
         self.notice = None;
+        if page == Page::CreateAccount || page == Page::SignIn {
+            self.password.clear();
+            self.password_confirmation.clear();
+        }
         self.about_feedback = None;
         self.licenses_open = false;
         self.page = page;
@@ -1022,6 +1037,7 @@ fn controller_back(s: &mut SapieApp) -> bool {
     }
     let page = match s.page {
         Page::SignIn | Page::Home => return false,
+        Page::CreateAccount => Page::SignIn,
         Page::Game => Page::Library,
         Page::Library
         | Page::RemoteStore
@@ -1640,7 +1656,7 @@ fn scene_logs(s: &mut SapieApp) {
 fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     cx.reduced_motion(s.reduced_motion);
 
-    if s.page == Page::SignIn {
+    if matches!(s.page, Page::SignIn | Page::CreateAccount) {
         let mut root = col()
             .key("sapie-root")
             .role("window")
@@ -2092,6 +2108,7 @@ fn perform_sign_out(s: &mut SapieApp) {
 fn page_view(s: &SapieApp, content_width: f32) -> El {
     match s.page {
         Page::SignIn => sign_in_view(s),
+        Page::CreateAccount => create_account_view(s),
         Page::Home => home_view(s, content_width),
         Page::Library => library_view(s, content_width),
         Page::RemoteStore => remote_store_view(s),
@@ -7508,6 +7525,7 @@ mod tests {
             server: TextEdit::default(),
             username: TextEdit::default(),
             password: SecretInput::default(),
+            password_confirmation: SecretInput::default(),
             add_path: TextEdit::default(),
             add_appid: TextEdit::default(),
             auto_detect_metadata: true,
@@ -7527,6 +7545,7 @@ mod tests {
             offline: false,
             preview_mode: false,
             error: None,
+            error_title: None,
             notice: None,
             log_cache: String::new(),
             worker: Latest::default(),
