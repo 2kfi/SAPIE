@@ -348,6 +348,7 @@ impl SapieApp {
         self.error = None;
         self.error_title = None;
         self.notice = None;
+        self.nav_menu_open = None;
         if page == Page::CreateAccount || page == Page::SignIn {
             self.password.clear();
             self.password_confirmation.clear();
@@ -1771,8 +1772,11 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         content.push(page);
     }
 
+    // Route changes get a fresh scroll viewport identity. The shared header remains
+    // mounted outside this subtree, while an outgoing route's retained scroll surface
+    // cannot be reused underneath the next page.
     let body = col()
-        .key("workspace-content")
+        .key(format!("workspace-content-{}", s.page.key()))
         .w_full()
         .grow(1.0)
         .min_h(0.0)
@@ -3020,14 +3024,20 @@ fn library_empty_state(s: &SapieApp, content_width: f32) -> El {
     let card_height = if compact { 350.0 } else { 386.0 };
     let glow_width = content_width.clamp(300.0, 960.0);
 
-    let icon = if let Some(icon) = &s.library_empty_icon {
+    let icon_art = if let Some(icon) = &s.library_empty_icon {
         el()
             .key("library-empty-icon")
-            .size(96.0, 96.0)
+            .size(72.0, 72.0)
             .pixels_fit(icon.pixels(), SurfaceFit::Fit)
     } else {
-        el().key("library-empty-icon").size(96.0, 96.0)
+        el().key("library-empty-icon").size(72.0, 72.0)
     };
+    let icon = col()
+        .key("library-empty-icon-frame")
+        .size(84.0, 84.0)
+        .center()
+        .clip_rounded(14.0)
+        .child(icon_art);
 
     let add_action = library_empty_action_button(
         "library-empty-add-game",
@@ -3102,6 +3112,7 @@ fn library_empty_state(s: &SapieApp, content_width: f32) -> El {
         .h(card_height)
         .center()
         .radius(14.0)
+        .clip_rounded(14.0)
         .fill(Color::srgb_u8(19, 21, 29))
         .border(1.0, Color::srgb_u8(35, 38, 52));
 
@@ -7706,6 +7717,120 @@ mod tests {
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);
         runtime.frame(1.0 / 60.0);
+    }
+
+    fn assert_single_route_surface(runtime: &Runtime<SapieApp>, route: &str) {
+        let elements = runtime.elements();
+        let count_key = |key: &str| {
+            elements
+                .iter()
+                .filter(|element| element.key.as_deref() == Some(key))
+                .count()
+        };
+        assert_eq!(
+            count_key("top-navigation"),
+            1,
+            "the shared application navigation must be rendered exactly once",
+        );
+        assert_eq!(
+            count_key(&format!("workspace-content-{route}")),
+            1,
+            "the {route} route owns exactly one scroll viewport",
+        );
+        let workspace_count = elements
+            .iter()
+            .filter(|element| {
+                element.key.as_deref().is_some_and(|key| key.starts_with("workspace-content-"))
+            })
+            .count();
+        assert_eq!(
+            workspace_count, 1,
+            "only the active route's scroll viewport may remain mounted",
+        );
+    }
+
+    #[test]
+    fn rapid_home_library_social_navigation_replaces_the_route_surface() {
+        for (width, height) in [(860.0, 560.0), (1240.0, 780.0), (1440.0, 900.0)] {
+            let mut state = test_state();
+            scene_home(&mut state);
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (width, height),
+                Env { system_dark: true, scale: 1.0 },
+            );
+            runtime.frame(0.0);
+
+            assert_single_route_surface(&runtime, "home");
+            assert!(runtime.find("home-page").is_some());
+
+            // Home -> Library.
+            click_preview_control(&mut runtime, "nav-tab-library");
+            assert_single_route_surface(&runtime, "library");
+            assert!(runtime.find("library-page").is_some());
+            assert!(runtime.find("home-page").is_none());
+
+            // Library -> Social/Friends through the real shared navigation menu.
+            click_preview_control(&mut runtime, "nav-social-tab");
+            assert!(runtime.find("social-menu-row").is_some());
+            click_preview_control(&mut runtime, "nav-friends");
+            assert_single_route_surface(&runtime, "friends");
+            assert!(runtime.find("friends-page").is_some());
+            assert!(runtime.find("library-page").is_none());
+            assert!(runtime.find("social-menu-row").is_none());
+
+            // Rapidly switch back and forth. Each committed frame must contain one current
+            // page surface and the one shared header at every tested window size.
+            click_preview_control(&mut runtime, "nav-tab-home");
+            assert_single_route_surface(&runtime, "home");
+            assert!(runtime.find("home-page").is_some());
+            assert!(runtime.find("friends-page").is_none());
+
+            click_preview_control(&mut runtime, "nav-tab-library");
+            assert_single_route_surface(&runtime, "library");
+            assert!(runtime.find("library-page").is_some());
+            assert!(runtime.find("home-page").is_none());
+
+            click_preview_control(&mut runtime, "nav-tab-home");
+            assert_single_route_surface(&runtime, "home");
+            assert!(runtime.find("home-page").is_some());
+            assert!(runtime.find("library-page").is_none());
+        }
+    }
+
+    #[test]
+    fn library_empty_controller_art_stays_inside_its_clipped_frame_and_card() {
+        let mut state = test_state();
+        scene_library_empty(&mut state);
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+
+        let elements = runtime.elements();
+        let rect_for = |key: &str| {
+            elements
+                .iter()
+                .find(|element| element.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("missing Library empty-state element {key:?}"))
+                .rect
+        };
+        let frame = rect_for("library-empty-icon-frame");
+        let art = rect_for("library-empty-icon");
+        let card = rect_for("library-empty");
+        let filters = rect_for("library-filters");
+
+        assert!(frame[2] <= 84.0 && frame[3] <= 84.0, "controller frame exceeds its bound: {frame:?}");
+        assert!(art[2] <= 72.0 && art[3] <= 72.0, "controller art exceeds its bound: {art:?}");
+        assert!(art[0] >= frame[0] && art[1] >= frame[1]);
+        assert!(art[0] + art[2] <= frame[0] + frame[2]);
+        assert!(art[1] + art[3] <= frame[1] + frame[3]);
+        assert!(card[1] >= filters[1] + filters[3], "Library decoration/card overlaps the filter row");
+        assert!(card[1] + card[3] <= 780.0, "Library empty-state card extends beyond the window");
     }
 
     #[test]
