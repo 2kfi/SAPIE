@@ -2150,6 +2150,14 @@ fn page_view(s: &SapieApp, content_width: f32) -> El {
 }
 
 fn sign_in_view(s: &SapieApp) -> El {
+    auth_view(s, false)
+}
+
+fn create_account_view(s: &SapieApp) -> El {
+    auth_view(s, true)
+}
+
+fn auth_view(s: &SapieApp, create_account: bool) -> El {
     let server = input_container(
         "server-field",
         text_input(&s.server, body_text_style())
@@ -2179,8 +2187,9 @@ fn sign_in_view(s: &SapieApp) -> El {
             .placeholder("Password", tokens::muted())
             .on_secret_edit(|s: &mut SapieApp| &mut s.password),
     );
+
     let mut form = col()
-        .key("sign-in-form")
+        .key(if create_account { "create-account-form" } else { "sign-in-form" })
         .w(430.0)
         .gap(11.0)
         .padding(22.0)
@@ -2200,33 +2209,74 @@ fn sign_in_view(s: &SapieApp) -> El {
                 ),
         )
         .child(el().w_full().h(1.0).fill(Color::WHITE.alpha(0.08)))
-        .child(text("Connect your server").font(section_heading_style()).color(tokens::text_color()))
-        .child(body_text("Sign in to manage your library and use SAPIE's social features."))
+        .child(
+            text(if create_account { "Create your account" } else { "Sign in to SAPIE" })
+                .font(section_heading_style())
+                .color(tokens::text_color()),
+        )
+        .child(body_text(if create_account {
+            "Create an account on this SAPIE server to use your Library and server features."
+        } else {
+            "Sign in to your SAPIE server to open your local game Library."
+        }))
         .child(field_label("Server address"))
         .child(server)
-        .child(body_muted("Enter a full URL or hostname. Bare hosts try HTTPS first, then HTTP; the port defaults to 8081."))
-        .child(body_muted("Keyboard: Tab / Shift+Tab, arrows and Enter. Controller: D-pad or left stick, A to select, B to go back."))
+        .child(body_muted(
+            "Enter a full URL or hostname. Bare hosts try HTTPS first, then HTTP; the default port is 8081.",
+        ))
         .child(field_label("Username"))
         .child(username)
         .child(field_label("Password"))
-        .child(password)
-        .child(action_button("sign-in-submit", "Sign in", true, |s, _| s.sign_in()))
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .child(body_muted("New to this server?"))
-                .child(action_button("register-submit", "Create account", false, |s, _| s.register())),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(2.0)
-                .child(body_muted("Password is used for login only."))
-                .child(body_muted("Session token stays in your OS credential store."))
-                .child(body_muted("Registration must be enabled by the server owner.")),
+        .child(password);
+
+    if create_account {
+        let confirmation = input_container(
+            "password-confirmation-field",
+            secret_input(&s.password_confirmation, body_text_style())
+                .key("password-confirmation")
+                .label("Confirm password")
+                .color(tokens::text_color())
+                .placeholder("Confirm password", tokens::muted())
+                .on_secret_edit(|s: &mut SapieApp| &mut s.password_confirmation),
         );
+        form = form
+            .child(field_label("Confirm password"))
+            .child(confirmation)
+            .child(action_button(
+                "create-account-submit",
+                "Create Account",
+                true,
+                |s, _| s.register(),
+            ))
+            .child(action_button(
+                "create-account-back",
+                "Back to Sign In",
+                false,
+                |s, _| s.navigate(Page::SignIn),
+            ))
+            .child(body_muted(
+                "Registration may be disabled by this server. SAPIE will explain how to ask the server administrator to enable it.",
+            ));
+    } else {
+        form = form
+            .child(action_button("sign-in-submit", "Sign In", true, |s, _| s.sign_in()))
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(8.0)
+                    .child(body_muted("New to this server?"))
+                    .child(action_button(
+                        "register-submit",
+                        "Create Account",
+                        false,
+                        |s, _| s.navigate(Page::CreateAccount),
+                    )),
+            )
+            .child(body_muted(
+                "Your password is only used to sign in. Session tokens stay in your operating system credential store.",
+            ));
+    }
 
     if s.busy {
         form = form.child(banner(
@@ -2237,9 +2287,14 @@ fn sign_in_view(s: &SapieApp) -> El {
         ));
     }
     if let Some(error) = &s.error {
+        let fallback_title = if create_account {
+            "Account creation problem"
+        } else {
+            "Sign-in problem"
+        };
         form = form.child(banner(
             "auth-error",
-            "Authentication failed",
+            s.error_title.as_deref().unwrap_or(fallback_title),
             error,
             tokens::danger(),
         ));
@@ -2253,23 +2308,24 @@ fn sign_in_view(s: &SapieApp) -> El {
         ));
     }
 
+    let page_key = if create_account { "create-account-page" } else { "sign-in-page" };
     let artwork = if let Some(image) = &s.login_background {
         el()
-            .key("sign-in-artwork")
+            .key("auth-artwork")
             .w_full()
             .h_full()
             .pixels_fit(image.pixels(), SurfaceFit::Fill)
     } else {
-        el().key("sign-in-artwork-fallback").w_full().h_full().fill(tokens::bg())
+        el().key("auth-artwork-fallback").w_full().h_full().fill(tokens::bg())
     };
     el()
-        .key("sign-in-page")
+        .key(page_key)
         .w_full()
         .h_full()
         .child(artwork.absolute(0.0, 0.0))
         .child(
             el()
-                .key("sign-in-scrim")
+                .key("auth-scrim")
                 .w_full()
                 .h_full()
                 .fill(Color::BLACK.alpha(0.42))
@@ -2277,10 +2333,13 @@ fn sign_in_view(s: &SapieApp) -> El {
         )
         .child(
             col()
-                .key("sign-in-content")
+                .key(if create_account { "create-account-content" } else { "sign-in-content" })
                 .w_full()
                 .h_full()
                 .center()
+                .scroll(ScrollSpec::default())
+                .px(16.0)
+                .py(16.0)
                 .child(form),
         )
 }
