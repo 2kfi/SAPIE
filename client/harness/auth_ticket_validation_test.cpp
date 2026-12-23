@@ -39,5 +39,9 @@ int main()
     std::memcpy(malformed.data() + 12, &no_id, sizeof(no_id));
     if (parse_steam_auth_ticket(malformed.data(), malformed.size(), &fields)) return 9;
 
-    if (!steam_auth_ticket_identity_matches(steam_id, 0)) return 10;\n    if (!steam_auth_ticket_identity_matches(steam_id, steam_id)) return 11;\n    if (steam_auth_ticket_identity_matches(steam_id, steam_id + 1)) return 12;\n\n    return 0;
+    if (!steam_auth_ticket_identity_matches(steam_id, 0)) return 10;
+    if (!steam_auth_ticket_identity_matches(steam_id, steam_id)) return 11;
+    if (steam_auth_ticket_identity_matches(steam_id, steam_id + 1)) return 12;
+
+    return 0;
 }
