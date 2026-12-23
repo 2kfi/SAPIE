@@ -1473,6 +1473,9 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 		ServerName:[]byte("Dedicated test"), MapName:[]byte("map_a"),
 		DedicatedServer:true, MaxPlayerCount:16, NumPlayers:3,
 	})
+	if !session.gameServerRegistered {
+		t.Fatal("successful registration was not tracked by its session")
+	}
 	var gotID uint64
 	var ip, port, queryPort, players int
 	var name string
@@ -1484,7 +1487,18 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 			gotID,ip,port,queryPort,players,name)
 	}
 	srv.handleGameServer(session, &protocol.Gameserver{Offline:true})
+	if session.gameServerRegistered {
+		t.Fatal("offline heartbeat left the session marked as registered")
+	}
 	if err := store.db.QueryRow(`SELECT COUNT(*) FROM game_servers`).Scan(&players); err != nil { t.Fatal(err) }
 	if players != 0 { t.Fatalf("offline heartbeat left %d directory rows",players) }
+
+	otherID, err := store.CreateAccount("ordinary", "hash", "Ordinary")
+	if err != nil { t.Fatal(err) }
+	if err := store.UpsertGameServer(state.GameServer{SteamID:otherID, AppID:480, IP:0xcb00710b,
+		Port:27015, QueryPort:27016}); err != nil { t.Fatal(err) }
+	srv.disconnect(&Session{steamID:otherID})
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM game_servers WHERE steam_id = ?`, otherID).Scan(&players); err != nil { t.Fatal(err) }
+	if players != 1 { t.Fatal("ordinary session disconnect removed an unrelated server registration") }
 }
 
