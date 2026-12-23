@@ -469,9 +469,6 @@ func (s *Server) handleSteam(session *Session, msg *protocol.Common_Message) {
 		return // directory advertisements are server-owned state, not peer-relayed messages
 	case *protocol.Common_Message_NetworkingSockets:
 		stampSourceHint(session.conn.RemoteAddr(), msg)
-	case *protocol.Common_Message_Gameserver:
-		s.handleGameServer(session, payload.Gameserver)
-		return // server-directory advertisements are never client-relayed
 	}
 	s.router.Route(session.steamID, msg)
 }
