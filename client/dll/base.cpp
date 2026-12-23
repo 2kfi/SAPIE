@@ -431,7 +431,7 @@ bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, con
     if (!parse_steam_auth_ticket(pvAuthBlob, cubAuthBlobSize, &fields)) return false;
 
     CSteamID ticket_id(fields.steam_id);
-    if (!ticket_id.IsValid() || (expectedSteamID.IsValid() && ticket_id != expectedSteamID)) return false;
+    if (!ticket_id.IsValid() || !steam_auth_ticket_identity_matches(fields.steam_id, expectedSteamID.ConvertToUint64())) return false;
 
     Auth_Ticket_Data data = {};
     data.id = ticket_id;
