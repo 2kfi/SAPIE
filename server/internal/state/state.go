@@ -990,6 +990,48 @@ type Stat struct {
 	Appid uint32 `json:"-"`
 }
 
+ // SetStats atomically upserts a batch of per-app statistics for one account.
+ // Empty names and duplicate names are rejected so a malformed batch cannot
+ // partially overwrite previously persisted values.
+func (s *Store) SetStats(steamID uint64, appid uint32, stats []Stat) error {
+	if steamID == 0 || appid == 0 || len(stats) == 0 {
+		return errors.New("steam ID, app ID, and at least one stat are required")
+	}
+	seen := make(map[string]struct{}, len(stats))
+	for _, stat := range stats {
+		if stat.Name == "" {
+			return errors.New("stat name must not be empty")
+		}
+		if _, exists := seen[stat.Name]; exists {
+			return errors.New("duplicate stat name in batch")
+		}
+		seen[stat.Name] = struct{}{}
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	stmt, err := tx.Prepare(`INSERT INTO stats (steam_id, appid, name, value, updated_at)
+		VALUES (?, ?, ?, ?, CAST(strftime('%s', 'now') AS INTEGER))
+		ON CONFLICT(steam_id, appid, name) DO UPDATE SET
+		value = excluded.value, updated_at = excluded.updated_at`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	for _, stat := range stats {
+		if _, err := stmt.Exec(steamID, appid, stat.Name, stat.Value); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+
 type UserStats struct {
 	SteamID      uint64        `json:"steam_id"`
 	Stats        []Stat        `json:"stats"`

@@ -311,6 +311,94 @@ func TestLegacyAchievementSchemaUpgrade(t *testing.T) {
 	}
 }
 
+func TestSetStatsPersistsAndScopesByAppID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stats.db")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := store.CreateAccount("alice", "h", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Stat{
+		{Name: "kills", Value: []byte{0, 1, 2, 255}},
+		{Name: "deaths", Value: []byte{0, 1, 2, 255}},
+	}
+	if err := store.SetStats(id, 480, want); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetStats(id, 900, []Stat{{Name: "wins", Value: []byte("3")}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetStats(id, 480, []Stat{{Name: "kills", Value: []byte("9")}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	got, err := store.StatsOf(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]string{}
+	apps := map[string]uint32{}
+	for _, stat := range got.Stats {
+		values[stat.Name] = string(stat.Value)
+		apps[stat.Name] = stat.Appid
+	}
+	if values["kills"] != "9" || values["deaths"] != string([]byte{0, 1, 2, 255}) || values["wins"] != "3" {
+		t.Fatalf("persisted stat values = %#v", values)
+	}
+	if apps["kills"] != 480 || apps["wins"] != 900 {
+		t.Fatalf("stat app IDs = %#v", apps)
+	}
+}
+
+func TestSetStatsRejectsInvalidBatchAtomically(t *testing.T) {
+	store, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	id, err := store.CreateAccount("alice", "h", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetStats(id, 480, []Stat{{Name: "kills", Value: []byte("1")}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		appid uint32
+		stats []Stat
+	}{
+		{"zero app", 0, []Stat{{Name: "kills", Value: []byte("2")}}},
+		{"empty batch", 480, nil},
+		{"empty name", 480, []Stat{{Name: "", Value: []byte("2")}}},
+		{"duplicate name", 480, []Stat{{Name: "kills"}, {Name: "kills"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := store.SetStats(id, tc.appid, tc.stats); err == nil {
+				t.Fatal("SetStats accepted invalid batch")
+			}
+		})
+	}
+	got, err := store.StatsOf(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Stats) != 1 || string(got.Stats[0].Value) != "1" {
+		t.Fatalf("invalid batch partially changed stored stats: %+v", got.Stats)
+	}
+}
+
 func TestStatsOfIncludesAppid(t *testing.T) {
 	store, err := Open(":memory:")
 	if err != nil {

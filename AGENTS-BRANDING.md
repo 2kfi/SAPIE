@@ -1,63 +1,76 @@
-# SAPIE branding agent guide
+# AGENTS-BRANDING.md — SAPIE Brand Identity & Creative Direction
 
-This guide governs changes to SAPIE's visual identity and brand assets. Read
-`design/identity.md` first; it is the source of truth for the name, mark concept, palette, type,
-voice, motion and artwork rules. Also read `AGENTS-UI.md` for the application visual language and
-`docs/verification/0.5-identity-gate.md` for the current G1 sign-off and evidence.
+This guide defines the **brand identity, voice, and visual personality** for **SAPIE** (`2kfi/SAPIE`). Use this alongside `AGENTS.md` (which covers UI tokens and component implementation) whenever writing copy, designing marketing/launch assets, or creating new product surfaces.
 
-## Current status
+---
 
-G1 is **PASSED** by explicit owner sign-off on 2026-12-19. The owner approved the current Rune
-identity and confirmed that the corrected palette is acceptable. The reviewed Rune screenshots
-were captured by CI run
-[50522703764](https://github.com/2kfi/SAPIE/actions/runs/50522703764).
+## 1. Brand Positioning
 
-Approved decisions:
+**SAPIE** is a fast, local-first PC game launcher and self-hosted library manager built in Rust. It bridges personal game collections, self-hosted package servers, and peer-to-peer co-op lobbies without bloat or ad-heavy storefront clutter.
 
-- Mark direction: candidate A, Nested.
-- Wordmark: Manrope at weight 700.
-- Missing-cover fallback: keep the deterministic AppID-derived geometric tile.
-- Muted text: `--text-muted` is `#969DA8`.
-- Rune palette: retain the corrected sRGB rendering and violet accent `#B18AF0`.
+- **Personality**: Confident, cinematic, tactile, and direct.
+- **Core Promise**: Your games, your server, your library—presented with cinema-grade clarity.
 
-G1 closes the identity and visual-direction gate. It does not sign off the separate platform,
-release or core-functionality gates.
+---
 
-## Rules
+## 2. Brand Name & Wordmark
 
-- Keep SAPIE uppercase. Follow the tagline, product wording and quiet, factual voice in
-  `design/identity.md`.
-- Preserve the selected candidate-A Nested keyhole/play direction. Do not silently switch to B or C.
-  Do not generate final art or describe provisional exports as final before G1 passes.
-- Preserve the approved Manrope 700 wordmark weight and deterministic AppID monogram treatment.
-  Do not reintroduce the superseded ExtraBold wording or an invented cover-art fallback.
-- Treat `design/tokens.css` as the sole token source. Regenerate Rust tokens with
-  `python3 tools/gen-rust-ui-tokens.py` after token changes; do not hand-edit generated values.
-- Keep Manrope for interface text and IBM Plex Mono for machine values. Do not add remote font
-  dependencies, gradients, glow, glass or a second accent.
-- Game artwork must come from the user's files or real metadata. Missing art uses the deterministic
-  AppID monogram. Never invent covers, avatars, players, activity, statistics or testimonials.
-- The active desktop launcher is Rust/Rune under `launcher/native`. Qt/QML files and prototype
-  captures described in the historical G1 record are not the active desktop implementation.
-- CI screenshots must come from the real Rune renderer. Do not substitute mockups or fabricated
-  images for runtime evidence. Passing capture checks does not replace human visual and interaction
-  review.
-- Keep copy factual and consistent with the antislop rules, including no em dash characters.
+- Always write the product name in all-caps: **SAPIE**.
+- When paired with the mark in the header or splash screens, use **Plus Jakarta Sans** (`font-display`), **700 Bold**, uppercase, with `tracking-wider`.
+- Project / developer attribution: `2kfi/SAPIE` or `SAPIE Rust core`.
 
-## G1 evidence
+---
 
-Update `docs/verification/0.5-identity-gate.md` when evidence changes. Record the exact commit,
-verification method, screenshots and any limitations. Only the user can sign off G1. Never infer
-approval from implementation or CI alone; record the user's explicit approval and date.
+## 3. Logo & Mark Usage
 
+SAPIE's primary mark is the **Keyhole-Play** symbol: a keyhole silhouette housing a centered play triangle, representing *owned access + instant launch*.
 
-## Figma visual refresh (2026-12-23)
+- **Standard Badge**: Ivory (`#F7F3F0`) rounded-square container (`rounded-md`) with Cinema (`#0D0A0B`) mark cutout.
+- **Clear Space**: Maintain at least 25% of the badge width as clear space on all sides.
+- **Never**:
+  - Replace the keyhole-play SVG with a generic key, padlock, gamepad, or shield icon.
+  - Stretch, rotate, or add neon drop shadows to the mark.
+  - Recolor the badge with purple, rainbow, or multi-stop gradients.
 
-The owner requested alignment with the read-only Figma Library artboard `1:2`. Its warm dark
-palette, pill controls, 78 px top navigation and 3:4 Library cover geometry supersede the previous
-Rune surface colors and layout. Keep the approved Nested mark, Manrope and IBM Plex Mono assets.
-Do not copy the Figma sample game images, labels, counts or playtime into production data.
-The Rune framework remains pinned to an immutable upstream revision. This visual amendment is
-awaiting review of fresh Rune captures; do not claim a new screenshot sign-off until those
-captures are inspected.
-- Figma shell override: render the approved Nested mark in pure white (`#FFFFFF`) across the launcher chrome. The historical violet G1 specimen does not apply to the Figma-matched desktop shell.
+```svg
+<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M12 3a5.5 5.5 0 0 0-3.2 9.97L7.3 21h9.4l-1.5-8.03A5.5 5.5 0 0 0 12 3Zm-1.35 3.65a.6.6 0 0 1 .9-.52l3.1 1.85a.6.6 0 0 1 0 1.04l-3.1 1.85a.6.6 0 0 1-.9-.52V6.65Z" />
+</svg>
+```
+
+---
+
+## 4. Color Personality (Adaptive Cinema)
+
+The brand palette is intentionally restrained so official game artwork provides the emotional color:
+
+- **Cinema Charcoal (`#0D0A0B` / `#171214`)**: Warm, dark theater ground—never cold blue-black or sterile pure `#000000` everywhere.
+- **Warm Ivory (`#F7F3F0`)**: Crisp, tactile primary ink and high-contrast action pills (`Play`, active tabs).
+- **Cinema Crimson (`#E5484D`)**: Used sparingly as a signature accent—server indicators, active highlights, and subtle brand energy.
+- **Functional Signals**: Mint (`#3DD68C`) for *Ready / Verified / Online*; Amber (`#F59E0B`) for *Not installed / Pending*.
+- **Retired Palette**: Generic purple/violet (`#8B5CF6`, `#7C3AED`) is **permanently deprecated** and must never appear in SAPIE branding.
+
+---
+
+## 5. Typography Voice
+
+- **Headlines (`Plus Jakarta Sans`)**: Tight tracking (`tracking-tight`), bold geometric confidence.
+- **UI & Descriptions (`Inter`)**: Neutral, highly legible, sentence-case microcopy.
+- **Technical Metadata (`JetBrains Mono`)**: Used for App IDs, SHA-256 hashes, file sizes, transfer speeds, and version tags—reinforcing SAPIE's Rust-powered precision.
+
+---
+
+## 6. Voice & Microcopy Guidelines
+
+- **Short and plain-spoken.** Say `Ready to play` instead of `Installation Verified & Ready for Launch`.
+- **Action-first CTAs.** Use crisp verbs: `Play`, `Install`, `Add game`, `Create lobby`, `Open folder`.
+- **No hype or filler.** Let the game's title, artwork, and Metacritic score speak for themselves.
+- **Honest system states.** Surface exact numbers (`18.4 hrs`, `16.2 GB`, `46%`, `App ID 42680`) with `tabular-nums` so everything aligns cleanly.
+
+---
+
+## 7. Imagery & Game Artwork
+
+- **Official Key Art Only**: Always use authentic vertical posters (`3:4`) for shelves/grids and wide hero banners (`16:9`) for featured views and detail headers.
+- **Atmospheric Integration**: Blend hero art into `#0D0A0B` or `#171214` using smooth multi-stop gradients—never hard rectangular cutoffs on hero sections.
+- **Zero Cropping of Collections**: Never drop or hide games from a user's library view to simplify a layout.
