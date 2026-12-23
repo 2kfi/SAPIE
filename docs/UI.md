@@ -87,8 +87,8 @@ and its views; `service.rs` is the task boundary to the existing `sapie-core` cr
 | Sign in | Real server login; token is stored by the core in the OS credential store |
 | Home | Featured game selected from saved activity, Jump Back In, Favorites and Your Games shelves; empty state with Add Game and Library actions |
 | Library | Responsive 2:3 cover grid, All/Recently Played/Favorites/Installed filters, search, sorting, Grid/List views, right-side selected-game inspector, local user-selected covers and real installation state |
-| Add game | Native executable picker, executable inspection and explicit Steam App ID entry |
-| Game details | Wide artwork-led hero, real install facts, Play, local cover selection/removal, repair, restore original library, remove, launch arguments and Linux preload |
+| Add game | Native executable picker and inspection; local executable import works without a server login, App ID or neighbouring Steam API library |
+| Game details | Wide artwork-led hero, Steam App ID editor, deferred Install SAPIE action, Play after configuration, repair, restore original library, remove, launch arguments and Linux preload |
 | Friends | Server-backed list, send request, remove friend and block |
 | Requests | Server-backed incoming/outgoing requests, accept, decline and cancel |
 | Blocked | Server-backed list and unblock |

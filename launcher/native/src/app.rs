@@ -648,6 +648,12 @@ impl SapieApp {
                     }
                     self.notice = Some("Preview launch options saved locally.".to_owned());
                 }
+                GameCommand::SaveAppId(appid) => {
+                    if let Some(record) = self.state.games.get_mut(&path) {
+                        record.appid = Some(appid);
+                    }
+                    self.notice = Some("Preview Steam App ID saved locally.".to_owned());
+                }
                 _ => {
                     self.notice = Some(
                         "Install, repair, restore and remove are disabled for preview records."
@@ -756,20 +762,27 @@ impl SapieApp {
             return;
         }
         let path = self.add_path.text.trim().to_owned();
-        let appid = self.add_appid.text.trim().parse::<u32>().ok().filter(|id| *id > 0);
-        let Some(appid) = appid else {
-            self.error = Some("Enter the game's real numeric Steam App ID.".into());
-            return;
+        let appid_text = self.add_appid.text.trim();
+        let appid = if appid_text.is_empty() {
+            None
+        } else {
+            match appid_text.parse::<u32>().ok().filter(|id| *id > 0) {
+                Some(value) => Some(value),
+                None => {
+                    self.error = Some("Steam App ID must be a positive number, or leave it empty.".into());
+                    return;
+                }
+            }
         };
         if self.detection.is_none() {
             self.error = Some("Inspect the executable before adding it.".into());
             return;
         }
-        self.begin_work("Installing SAPIE library and configuring the game", move || {
+        self.begin_work("Adding executable to your library", move || {
             let state = service::add_game(&path, appid)?;
             Ok(WorkResult::State {
                 state,
-                message: "Game added and configured.".into(),
+                message: "Executable added. SAPIE can be installed later from game management.".into(),
                 page: Some(Page::Library),
             })
         });
@@ -785,6 +798,8 @@ impl SapieApp {
         self.game_arguments.replace_text(record.launch_args.join("\n"));
         self.game_preload
             .replace_text(record.ld_preload.clone().unwrap_or_default());
+        self.add_appid
+            .replace_text(record.appid.map(|value| value.to_string()).unwrap_or_default());
     }
 
     fn selected_record(&self) -> Option<GameRecord> {
@@ -2859,9 +2874,17 @@ fn home_game_rail(
 }
 
 fn game_is_ready(record: &GameRecord) -> bool {
-    Path::new(&record.exe_path).is_file()
-        && record.is_installed()
-        && (record.is_remote() || record.configured)
+    if !Path::new(&record.exe_path).is_file() || !record.is_installed() {
+        return false;
+    }
+    if record.is_remote() {
+        return true;
+    }
+    record.configured
+        && record
+            .library
+            .as_deref()
+            .is_some_and(|library| Path::new(library).is_file())
 }
 
 
@@ -3233,7 +3256,7 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
     let path = record.exe_path.clone();
     let exists = Path::new(&path).is_file();
     let installed = record.is_installed();
-    let ready = exists && installed && (record.is_remote() || record.configured);
+    let ready = game_is_ready(&record);
     let cover_width = (width - 24.0).clamp(170.0, 320.0);
     let cover_height = (cover_width * 0.56).clamp(100.0, 180.0);
 
@@ -3279,7 +3302,7 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
                     "Remote game files are missing"
                 } else if !exists {
                     "Executable missing"
-                } else if record.configured && !installed {
+                } else if record.configured && !ready {
                     "Needs repair"
                 } else {
                     "Not configured"
@@ -3414,8 +3437,21 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
         let title = display_game_name(s, &path);
         let selected = s.selected_game.as_deref() == Some(path.as_str());
         let installed = record.is_installed();
-        let status = if installed { "Installed" } else if record.configured { "Needs repair" } else { "Not installed" };
-        let status_color = if installed { Color::srgb_u8(52, 211, 153) } else { Color::srgb_u8(111, 105, 125) };
+        let ready = game_is_ready(record);
+        let status = if ready {
+            "Ready"
+        } else if !installed {
+            "Not installed"
+        } else if record.configured {
+            "Needs repair"
+        } else {
+            "Imported"
+        };
+        let status_color = if ready {
+            Color::srgb_u8(52, 211, 153)
+        } else {
+            Color::srgb_u8(111, 105, 125)
+        };
 
         let mut poster_layers = vec![
             cover_element_with_radius(
@@ -3521,15 +3557,15 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
         let installed = record.is_installed();
         let ready = game_is_ready(record);
         let status = if ready {
-            "Installed"
-        } else if record.configured && installed {
-            "Needs repair"
-        } else if installed {
-            "Installed"
-        } else {
+            "Ready"
+        } else if !installed {
             "Not installed"
+        } else if record.configured {
+            "Needs repair"
+        } else {
+            "Imported"
         };
-        let status_color = if installed {
+        let status_color = if ready {
             Color::srgb_u8(52, 211, 153)
         } else {
             Color::srgb_u8(111, 105, 125)
@@ -3837,10 +3873,14 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     };
     let path = record.exe_path.clone();
     let exists = Path::new(&path).is_file();
-    let installed = record.is_installed();
-    let backup_exists = record.original_library.as_deref()
-        .is_some_and(|value| Path::new(value).is_file());
-    let can_play = exists && installed && (record.is_remote() || record.configured);
+    let backup_exists = record.original_library.as_deref().is_some_and(|value| {
+        let path = Path::new(value);
+        path.is_file()
+            && path.file_name().is_some_and(|name| {
+                name.to_string_lossy().ends_with(".sapie-original.bak")
+            })
+    });
+    let can_play = game_is_ready(&record);
     let hero_height = (content_width * 0.35).clamp(390.0, 510.0);
 
     let meta_line = s.metadata.get(&path).map(|metadata| {
@@ -3947,7 +3987,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                     "Ready to play"
                 } else if !exists {
                     "Executable missing"
-                } else if record.configured && !installed {
+                } else if record.configured && !can_play {
                     "SAPIE library needs repair"
                 } else {
                     "Not configured with SAPIE"
@@ -4174,6 +4214,37 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
         ],
     ));
 
+    let appid_path = path.clone();
+    main = main.child(card(
+        "game-app-id",
+        "Steam App ID",
+        vec![
+            field_label("NUMERIC APP ID"),
+            input_container(
+                "game-app-id-field",
+                text_input(&s.add_appid, body_text_style())
+                    .key("game-app-id-input")
+                    .label("Steam App ID")
+                    .single_line()
+                    .color(tokens::text_color())
+                    .placeholder("Enter the real Steam App ID", tokens::muted())
+                    .on_edit(|s: &mut SapieApp| &mut s.add_appid),
+            ),
+            body_muted("Set this only when you know the game's actual Steam App ID. It is required before installing SAPIE."),
+            action_button("game-save-app-id", "Save App ID", false, move |s, _| {
+                match s.add_appid.text.trim().parse::<u32>().ok().filter(|value| *value > 0) {
+                    Some(appid) => s.game_action(
+                        appid_path.clone(),
+                        GameCommand::SaveAppId(appid),
+                        "Saving Steam App ID",
+                        Page::Game,
+                    ),
+                    None => s.error = Some("Enter a positive numeric Steam App ID.".to_owned()),
+                }
+            }),
+        ],
+    ));
+
     let detail_inset = ((content_width - 948.0) * 0.5).max(20.0);
     let columns = row()
         .key("game-details-columns")
@@ -4185,6 +4256,12 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     page = page.child(columns);
 
     let mut actions = row().key("game-management-actions").gap(8.0);
+    if !record.is_remote() && !record.configured {
+        let install_path = path.clone();
+        actions = actions.child(action_button("game-install-sapie", "Install SAPIE", true, move |s, _| {
+            s.game_action(install_path.clone(), GameCommand::Install, "Installing SAPIE for this game", Page::Game)
+        }));
+    }
     if !record.is_remote() && record.configured && state_has_server(&s.state) {
         let repair_path = path.clone();
         actions = actions.child(action_button("game-repair", "Repair SAPIE library", false, move |s, _| {
@@ -4208,7 +4285,13 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             "game-remove-confirmation",
             "Confirm removal",
             vec![
-                body_text(if record.is_remote() { "Remove this game from the launcher collection. Its installed files will remain on disk." } else { "Remove the SAPIE library and restore the backup when available?" }),
+                body_text(if record.is_remote() {
+                    "Remove this game from the launcher collection. Its installed files will remain on disk."
+                } else if record.configured || record.library.is_some() {
+                    "Remove the SAPIE library and restore the original Steam API when possible?"
+                } else {
+                    "Remove this executable from the launcher collection? The game files will remain on disk."
+                }),
                 row()
                     .gap(8.0)
                     .child(action_button("game-remove-confirm", "Confirm remove", true, {
@@ -5579,6 +5662,11 @@ fn add_game_view(s: &SapieApp) -> El {
                 key_value("Interface era", detected["era"].as_str().unwrap_or("unknown"), false),
                 key_value("Original library", detected["original_library"].as_str().unwrap_or("Not detected"), true),
                 key_value("Interfaces found", &interfaces, false),
+                if let Some(warning) = detected["warning"].as_str() {
+                    body_muted(warning)
+                } else {
+                    body_muted("The executable passed inspection.")
+                },
                 field_label("STEAM APP ID"),
                 input_container(
                     "add-game-appid-field",
@@ -5587,11 +5675,11 @@ fn add_game_view(s: &SapieApp) -> El {
                         .label("Steam App ID")
                         .single_line()
                         .color(tokens::text_color())
-                        .placeholder("Required numeric ID", tokens::muted())
+                        .placeholder("Optional; required for SAPIE install", tokens::muted())
                         .on_edit(|s: &mut SapieApp| &mut s.add_appid),
                 ),
-                body_muted("Use the game's actual Steam App ID. SAPIE will not guess an ID for an unknown executable."),
-                action_button("add-game-submit", "Add to library", true, |s, _| {
+                body_muted("The App ID is optional when importing. SAPIE installation requires a valid ID, a signed-in server connection, and a compatible original Steam API library."),
+                action_button("add-game-submit", "Add executable", true, |s, _| {
                     s.add_selected_game();
                 }),
             ],
@@ -7491,6 +7579,25 @@ fn open_path(path: &Path) {
 mod tests {
     use super::*;
     use rune::{Env, Runtime};
+
+    #[test]
+    fn local_game_is_not_ready_until_its_sapie_library_exists() {
+        let root = std::env::temp_dir().join(format!("sapie-ready-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let executable = root.join("game.exe");
+        let library = root.join("steam_api64.dll");
+        std::fs::write(&executable, b"game").unwrap();
+
+        let mut record = GameRecord::new(executable.to_str().unwrap());
+        record.configured = true;
+        record.library = Some(library.to_string_lossy().into_owned());
+        assert!(!game_is_ready(&record));
+
+        std::fs::write(&library, b"sapie").unwrap();
+        assert!(game_is_ready(&record));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     fn test_state() -> SapieApp {
         SapieApp {

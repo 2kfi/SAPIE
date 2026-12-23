@@ -296,27 +296,47 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
 
     PRINT_DEBUG("Current Path %s save_path: %s\n", program_path.c_str(), save_path.c_str());
 
-    char array[10] = {};
-    array[0] = '0';
-    Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "steam_appid.txt", array, sizeof(array) - 1);
+    // SAPIE_APP_ID is a per-process launch contract for wrappers such as open-iw5.
+    // It deliberately outranks shared steam_appid.txt files so a wrapper that asks the
+    // user to choose a mode can pass the matching App ID without racing on disk.
     uint32 appid = 0;
-    try {
-        appid = std::stoi(array);
-    } catch (...) {}
+    const std::string sapie_appid_override = get_env_variable("SAPIE_APP_ID");
+    if (!sapie_appid_override.empty()) {
+        try {
+            std::size_t parsed = 0;
+            const unsigned long value = std::stoul(sapie_appid_override, &parsed, 10);
+            if (parsed == sapie_appid_override.size() && value > 0 && value <= 0xFFFFFFFFUL) {
+                appid = static_cast<uint32>(value);
+            } else {
+                PRINT_DEBUG("Ignoring invalid SAPIE_APP_ID override: %s\n", sapie_appid_override.c_str());
+            }
+        } catch (...) {
+            PRINT_DEBUG("Ignoring invalid SAPIE_APP_ID override: %s\n", sapie_appid_override.c_str());
+        }
+    }
+
     if (!appid) {
-        memset(array, 0, sizeof(array));
+        char array[10] = {};
         array[0] = '0';
-        Local_Storage::get_file_data("steam_appid.txt", array, sizeof(array) - 1);
+        Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "steam_appid.txt", array, sizeof(array) - 1);
         try {
             appid = std::stoi(array);
         } catch (...) {}
         if (!appid) {
             memset(array, 0, sizeof(array));
             array[0] = '0';
-            Local_Storage::get_file_data(program_path + "steam_appid.txt", array, sizeof(array) - 1);
+            Local_Storage::get_file_data("steam_appid.txt", array, sizeof(array) - 1);
             try {
                 appid = std::stoi(array);
             } catch (...) {}
+            if (!appid) {
+                memset(array, 0, sizeof(array));
+                array[0] = '0';
+                Local_Storage::get_file_data(program_path + "steam_appid.txt", array, sizeof(array) - 1);
+                try {
+                    appid = std::stoi(array);
+                } catch (...) {}
+            }
         }
     }
 

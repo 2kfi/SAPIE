@@ -19,7 +19,7 @@ game-lib/
         └── base-001.files.json
 ```
 
-The default is `./game-lib`. The Docker image and Compose service use `/data/game-lib`, inside the persistent `sapie-data` volume. The directory is created on server startup when it does not exist. An empty directory is valid; requests return `503` until a valid `library.json` is published.
+The default is `./game-lib`. The Docker image and Compose service use `/data/game-lib`, inside the persistent `sapie-data` volume. The directory is created on server startup when it does not exist. When `library.json` is absent, the server creates a valid schema-version-1 catalog with revision `1`, the current UTC timestamp, and an empty `games` array. A fresh server therefore returns `200` with an empty catalog; the launcher can display its normal “No published games” state while the administrator prepares the first package. An existing catalog is never replaced during startup, including when it is invalid.
 
 Publish content by staging a complete directory and copying the game files first, then replacing `library.json` last. Keep the index and every referenced file on the same storage volume. The server reads the index and manifests from disk, so it does not need a restart when a new revision is published. Avoid modifying a file while it is being downloaded.
 
@@ -55,7 +55,7 @@ The server accepts schema version 1 only.
 
 The server verifies that each requested referenced file is a regular file, rejects symlinks and unsafe relative paths, and checks the on-disk file size against its declared size. It does not recompute archive or artwork SHA-256 values while serving them. The launcher must verify downloaded bytes against the manifest before accepting an asset or installing an artifact.
 
-The server hides unlisted games and files not referenced by the catalog or that game's manifest. A request for a missing referenced file, malformed metadata or a size mismatch produces `503 Service Unavailable`; an unknown game or an unreferenced path produces `404 Not Found`. A missing catalog also produces `503`.
+The server hides unlisted games and files not referenced by the catalog or that game's manifest. A request for a missing referenced file, malformed metadata or a size mismatch produces `503 Service Unavailable`; an unknown game or an unreferenced path produces `404 Not Found`. A missing catalog is initialized when the library handler starts; an existing malformed or incomplete catalog continues to produce `503`.
 
 This is a serving boundary, not an installer or scheduler. The server does not evaluate download or installation dependency conditions, inspect archive contents, compare write manifests for path conflicts, or extract files. `SAPIE-package` is responsible for authoring and validating packages; the launcher is responsible for dependency scheduling, archive verification and safe installation.
 

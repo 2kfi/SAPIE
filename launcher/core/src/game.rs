@@ -184,18 +184,28 @@ pub fn detect(path: &str, progress: Progress<'_>) -> Result<DetectResult> {
         Some(path) => scan_interfaces(&fs::read(path)?),
         None => Vec::new(),
     };
-    if interfaces.is_empty() {
-        return Err(CommandError::new(
-            ErrorKind::NotFound,
-            "No Steam interface versions found next to this executable. Keep the original library beside it and try again.",
-        ));
+    // Importing an executable is independent from installing SAPIE's Steam API
+    // wrapper. Keep inspection useful for games whose original Steam API DLL is
+    // missing, but never guess the interface era or select a wrapper in that case.
+    if !interfaces.is_empty() {
+        let interfaces_file = scoped(&dir, "steam_interfaces.txt")?;
+        fs::write(&interfaces_file, format!("{}\n", interfaces.join("\n")))?;
     }
-    let interfaces_file = scoped(&dir, "steam_interfaces.txt")?;
-    fs::write(&interfaces_file, format!("{}\n", interfaces.join("\n")))?;
     let era = era_from_interfaces(&interfaces);
-    let warning = dll_name(&arch)
+    let mut warning = dll_name(&arch)
         .ok()
         .and_then(|name| check_runtime_deps(&dir, name));
+    if interfaces.is_empty() {
+        let reason = if original.is_none() {
+            "No original Steam API library was found beside this executable. It can be added to your library, but SAPIE cannot be installed until a compatible original library is available."
+        } else {
+            "The original Steam API library was found, but no supported Steam interfaces could be read. The executable can be added, but SAPIE will not guess a wrapper version."
+        };
+        warning = Some(match warning {
+            Some(existing) => format!("{reason} {existing}"),
+            None => reason.to_owned(),
+        });
+    }
     Ok(DetectResult {
         exe_path: exe.to_string_lossy().into_owned(),
         arch,
@@ -415,6 +425,20 @@ pub fn configure(
     })
 }
 
+/// Persist a Steam App ID without requiring the SAPIE server connection config.
+pub fn set_appid(path: &str, appid: u32) -> Result<()> {
+    if appid == 0 {
+        return Err(CommandError::new(
+            ErrorKind::InvalidPath,
+            "Steam App ID must be a positive number.",
+        ));
+    }
+    let (_exe, dir) = canonical_game(path)?;
+    let file = scoped(&dir, "steam_appid.txt")?;
+    fs::write(file, format!("{appid}\n"))?;
+    Ok(())
+}
+
 pub fn unpack_steamstub(path: &str, progress: Progress<'_>) -> Result<Option<String>> {
     if cfg!(not(target_os = "windows")) {
         return Err(CommandError::new(
@@ -578,6 +602,16 @@ pub fn launch(
             "Configure this game before launching it.",
         ));
     }
+    let has_installed_library = record.library.as_deref().is_some_and(|library| {
+        let library = Path::new(library);
+        library.is_file() && library.starts_with(&dir)
+    });
+    if !has_installed_library {
+        return Err(CommandError::new(
+            ErrorKind::NotFound,
+            "The SAPIE Steam API library is missing. Repair this game before launching it.",
+        ));
+    }
     if token.is_empty() {
         return Err(CommandError::new(
             ErrorKind::TokenExpired,
@@ -655,6 +689,27 @@ mod tests {
     }
 
     #[test]
+    fn launch_refuses_a_missing_sapie_library_even_when_configured() {
+        let dir = temp_dir("launch-missing-library");
+        let exe = fake_exe(&dir, "game.exe");
+        let mut record = GameRecord::new(exe.to_str().unwrap());
+        record.configured = true;
+        record.library = Some(
+            dir.join(dll_name("x64").unwrap())
+                .to_string_lossy()
+                .into_owned(),
+        );
+        let fake = FakePlatform::default();
+
+        let error = launch(exe.to_str().unwrap(), &record, "valid-token", &fake).unwrap_err();
+
+        assert_eq!(error.kind, ErrorKind::NotFound);
+        assert!(fake.spawned().is_empty());
+        assert!(!dir.join("steam_settings").join(TOKEN_FILE_NAME).exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn token_file_is_private_and_contains_only_the_token() {
         let dir = temp_dir("token-file");
         let path = dir.join("steam_settings").join(TOKEN_FILE_NAME);
@@ -689,6 +744,26 @@ mod tests {
     }
 
     #[test]
+    fn detection_allows_import_without_a_neighbouring_steam_api_library() {
+        let dir = temp_dir("detect-without-steam-api");
+        let exe = fake_exe(&dir, "game.exe");
+
+        let detected = detect(exe.to_str().unwrap(), None).unwrap();
+
+        assert_eq!(detected.arch, "x64");
+        assert_eq!(detected.era, "unknown");
+        assert!(detected.interfaces.is_empty());
+        assert!(detected.original_library.is_none());
+        assert!(detected
+            .warning
+            .as_deref()
+            .is_some_and(|warning| warning.contains("can be added")));
+        assert!(!dir.join("steam_interfaces.txt").exists());
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn install_backs_up_the_original_and_restore_puts_it_back() {
         let dir = temp_dir("install");
         let exe = fake_exe(&dir, "game.exe");
@@ -714,6 +789,39 @@ mod tests {
         assert_eq!(fs::read(dir.join(name)).unwrap(), ORIGINAL);
         assert!(!backup.exists());
         assert_eq!(fs::read(&foreign).unwrap(), b"untouched");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn missing_sapie_library_can_be_restored_and_reinstalled_from_backup() {
+        let dir = temp_dir("repair-missing-library");
+        let exe = fake_exe(&dir, "game.exe");
+        let name = dll_name("x64").unwrap();
+        fs::write(dir.join(name), ORIGINAL).unwrap();
+        let source = dir.join("source.bin");
+        fs::write(&source, b"sapie-lib").unwrap();
+
+        let first = install(exe.to_str().unwrap(), Some(&source), None, None).unwrap();
+        let original_backup = PathBuf::from(first.original_library.as_ref().unwrap());
+        let installed_library = PathBuf::from(&first.library);
+        assert_eq!(fs::read(&original_backup).unwrap(), ORIGINAL);
+        fs::remove_file(&installed_library).unwrap();
+
+        let mut record = GameRecord::new(exe.to_str().unwrap());
+        record.original_library = Some(original_backup.to_string_lossy().into_owned());
+        record.library = Some(installed_library.to_string_lossy().into_owned());
+        record.configured = true;
+
+        restore(exe.to_str().unwrap(), Some(&record), None).unwrap();
+        assert_eq!(fs::read(dir.join(name)).unwrap(), ORIGINAL);
+
+        let repaired = install(exe.to_str().unwrap(), Some(&source), Some(&record), None).unwrap();
+        assert_eq!(fs::read(&repaired.library).unwrap(), b"sapie-lib");
+        assert_eq!(
+            fs::read(repaired.original_library.as_deref().unwrap()).unwrap(),
+            ORIGINAL
+        );
+
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -780,6 +888,12 @@ mod tests {
             fs::read_to_string(dir.join("steam_appid.txt")).unwrap(),
             "10190\n"
         );
+
+        set_appid(exe.to_str().unwrap(), 42680).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join("steam_appid.txt")).unwrap(),
+            "42680\n"
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -812,6 +926,9 @@ mod tests {
         let dir = temp_dir("launch");
         let exe = fake_exe(&dir, "game.exe");
         let mut record = GameRecord::new(exe.to_str().unwrap());
+        let library = dir.join(dll_name("x64").unwrap());
+        fs::write(&library, b"sapie").unwrap();
+        record.library = Some(library.to_string_lossy().into_owned());
         record.configured = true;
         record.launch_args = vec!["-windowed".into()];
         record.ld_preload = Some("/lib/fake.so".into());

@@ -134,7 +134,49 @@ func New(root string) (*Library, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve library directory symlinks: %w", err)
 	}
-	return &Library{root: absolute}, nil
+	library := &Library{root: absolute}
+	if err := library.ensureCatalog(); err != nil {
+		return nil, err
+	}
+	return library, nil
+}
+
+// ensureCatalog creates the first valid, empty catalog for a fresh server. O_EXCL
+// prevents startup from replacing a catalog that an operator or publisher created
+// concurrently. Existing invalid catalogs are deliberately left untouched so that
+// ServeHTTP continues to report them as unavailable instead of hiding the error.
+func (l *Library) ensureCatalog() error {
+	path := filepath.Join(l.root, catalogName)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
+	if err != nil {
+		if os.IsExist(err) {
+			return nil
+		}
+		return fmt.Errorf("create initial game library catalog: %w", err)
+	}
+
+	initial := catalog{
+		SchemaVersion:   1,
+		LibraryRevision: 1,
+		UpdatedAt:       time.Now().UTC().Format(time.RFC3339),
+		Games:           []catalogGame{},
+	}
+	data, err := json.MarshalIndent(initial, "", "  ")
+	if err == nil {
+		_, err = file.Write(append(data, '\n'))
+	}
+	if err == nil {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+		return fmt.Errorf("write initial game library catalog: %w", err)
+	}
+	return nil
 }
 
 // Handler returns the read-only HTTP surface. The caller decides which listener
