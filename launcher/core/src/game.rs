@@ -821,6 +821,12 @@ mod tests {
             fs::read_to_string(dir.join("steam_appid.txt")).unwrap(),
             "10190\n"
         );
+
+        set_appid(exe.to_str().unwrap(), 42680).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join("steam_appid.txt")).unwrap(),
+            "42680\n"
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
