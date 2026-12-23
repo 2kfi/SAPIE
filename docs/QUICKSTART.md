@@ -99,11 +99,22 @@ activate the focused action, and the east face button (Xbox B / PlayStation Circ
 
 ## Game setup
 
-Use the launcher. Sign in to the server, add the game executable, confirm the detected arch, era and
-appid, then press Add to library. The launcher backs up the original library, copies the matching
-`steam_api` file, writes the connection files and starts the game. The connection state is real; the
-launcher calls `POST /api/v1/login` and stores only the session token in the OS keychain. The
-password is never written to disk or to the log.
+Adding a local executable and installing SAPIE are separate steps. In **Add Game**, choose the
+executable, inspect it, then add it to the launcher library. Importing only records the executable;
+it does not replace files, require a server login, or require a Steam App ID. An executable can be
+registered even when its original Steam API library is absent, but SAPIE will not be installable until
+a compatible original library and supported interface versions are available.
+
+To enable SAPIE features, open the imported game's details, save its real numeric Steam App ID, sign
+in to your SAPIE server, then choose **Install SAPIE**. The launcher checks the detected architecture
+and interface era, backs up the original Steam API library, installs the matching SAPIE library, and
+writes the server and App ID configuration. Games are launchable through SAPIE only after this step.
+The launcher stores only the session token in the OS keychain; the password is never written to disk
+or to the log.
+
+A game with separate executables, such as MW3's `iw5sp.exe` and `iw5mp.exe`, can be imported as
+two entries. When using the unified `open-iw5.exe` launcher instead, open-iw5 chooses the actual
+mode first and passes the matching App ID to SAPIE for that process.
 
 For a manual setup, put `host:port` in `sapie_server.txt` next to the executable (for a local server,
 `127.0.0.1:47584`) and the appid in `steam_appid.txt` on its own line. Sample files are in the
