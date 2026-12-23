@@ -7150,26 +7150,39 @@ fn button_text_style() -> TextStyle {
 
 fn game_rating_card(rating: Option<&GameRating>) -> El {
     let rating = rating.filter(|rating| rating.out_of > 0 && rating.score <= rating.out_of);
-    let filled_stars = rating.map_or(0, |rating| {
-        ((u16::from(rating.score) * 5 + u16::from(rating.out_of) / 2)
-            / u16::from(rating.out_of))
-            .min(5) as usize
-    });
-    let mut stars = row().key("game-rating-stars").center_y().gap(4.0);
-    for index in 0..5 {
-        let filled = index < filled_stars;
-        stars = stars.child(
-            text(if filled { "★" } else { "☆" })
-                .key(format!("game-rating-star-{index}"))
-                .font(TextStyle::new(21.0, 650.0))
-                .color(if filled { tokens::warning() } else { tokens::secondary() }),
+    let mut content = col().w_full().gap(7.0);
+    if let Some(rating) = rating {
+        let percent = (u16::from(rating.score) * 100 / u16::from(rating.out_of)).min(100) as u64;
+        let source = if rating.source_label.trim().is_empty() {
+            "Verified source"
+        } else {
+            rating.source_label.as_str()
+        };
+        content = content
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .child(
+                        text(source.to_owned())
+                            .font(meta_text_style())
+                            .color(tokens::secondary())
+                            .grow(1.0),
+                    )
+                    .child(
+                        text(format!("{} / {}", rating.score, rating.out_of))
+                            .font(TextStyle::new(20.0, 700.0))
+                            .color(tokens::text_color()),
+                    ),
+            )
+            .child(download_progress_track("game-rating-meter".to_owned(), percent, tokens::accent()));
+    } else {
+        content = content.child(
+            body_muted("No verified critic score is available for this game.")
+                .key("game-rating-unavailable"),
         );
     }
-    let value = if let Some(rating) = rating {
-        format!("{}/{}  ·  {}", rating.score, rating.out_of, rating.source_label)
-    } else {
-        "Rating unavailable".to_owned()
-    };
+
     col()
         .key("game-rating-card")
         .w_full()
@@ -7178,9 +7191,8 @@ fn game_rating_card(rating: Option<&GameRating>) -> El {
         .radius(6.0)
         .fill(tokens::panel_hover())
         .border(1.0, tokens::border())
-        .child(text("GAME RATING").font(overline_text_style()).color(tokens::secondary()))
-        .child(stars)
-        .child(text(value).font(secondary_text_style()).color(tokens::text_color()))
+        .child(text("CRITIC SCORE").font(overline_text_style()).color(tokens::secondary()))
+        .child(content)
 }
 
 fn field_label(label: &'static str) -> El {
@@ -9126,7 +9138,7 @@ mod tests {
     }
 
     #[test]
-    fn game_details_always_render_five_rating_stars_when_provider_data_is_missing() {
+    fn game_details_use_critic_score_meter_and_never_render_star_ratings() {
         let mut state = test_state();
         scene_game_details_stardew_valley(&mut state);
         let mut runtime = Runtime::new(
@@ -9137,11 +9149,10 @@ mod tests {
         );
         runtime.frame(0.0);
         assert!(runtime.find("game-rating-card").is_some());
+        assert!(runtime.find("game-rating-unavailable").is_some());
+        assert!(runtime.find("game-rating-stars").is_none());
         for index in 0..5 {
-            assert!(
-                runtime.find(&format!("game-rating-star-{index}")).is_some(),
-                "rating widget missing star {index}"
-            );
+            assert!(runtime.find(&format!("game-rating-star-{index}")).is_none());
         }
     }
 
