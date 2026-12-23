@@ -503,7 +503,7 @@ pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherS
             let installed_library_missing = record
                 .library
                 .as_deref()
-                .is_some_and(|path| !Path::new(path).is_file());
+                .map_or(true, |path| !Path::new(path).is_file());
             let original_backup_available = record
                 .original_library
                 .as_deref()
