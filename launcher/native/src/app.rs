@@ -6608,6 +6608,36 @@ fn activity_view(s: &SapieApp) -> El {
 }
 
 
+fn settings_value_row(key: &str, value: &str, mono: bool) -> El {
+    col()
+        .key(format!("settings-value-{}", stable_key(key)))
+        .w_full()
+        .gap(0.0)
+        .child(
+            row()
+                .w_full()
+                .min_h(40.0)
+                .py(7.0)
+                .gap(16.0)
+                .center_y()
+                .child(
+                    text(key.to_owned())
+                        .font(meta_text_style())
+                        .color(tokens::secondary())
+                        .w(120.0),
+                )
+                .child(
+                    text(value.to_owned())
+                        .font(if mono { meta_text_style() } else { body_text_style() })
+                        .color(tokens::text_color())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .wrap(),
+                ),
+        )
+        .child(el().w_full().h(1.0).fill(tokens::border()))
+}
+
 fn settings_view(s: &SapieApp) -> El {
     let update_channel = row().gap(8.0)
         .child(action_button("update-stable", "Stable", s.update_channel == "stable", |s, _| {
@@ -6663,13 +6693,13 @@ fn settings_view(s: &SapieApp) -> El {
             "settings-account",
             "Account",
             vec![
-                key_value("Server", s.state.server.as_deref().unwrap_or("Not configured"), true),
-                key_value(
+                settings_value_row("Server", s.state.server.as_deref().unwrap_or("Not configured"), true),
+                settings_value_row(
                     "Account",
                     s.state.persona_name.as_deref().or(s.state.username.as_deref()).unwrap_or("Not signed in"),
                     false,
                 ),
-                key_value(
+                settings_value_row(
                     "Steam ID",
                     &s.state.steam_id.map(|id| id.to_string()).unwrap_or_else(|| "Not available".into()),
                     true,
@@ -7049,7 +7079,7 @@ fn logs_view(s: &SapieApp) -> El {
         .child(spacer());
     if !copy_payload.trim().is_empty() {
         let payload = copy_payload.clone();
-        header = header.child(action_button("logs-copy", "Copy", false, move |s, tx| {
+        header = header.child(action_button("logs-copy", "Copy", false, move |_s, tx| {
             tx.copy_then(payload.clone(), |s: &mut SapieApp, result, _| {
                 s.notice = Some(if result.is_ok() {
                     "Launcher log copied.".to_owned()
