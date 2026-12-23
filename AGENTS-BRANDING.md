@@ -49,3 +49,14 @@ release or core-functionality gates.
 Update `docs/verification/0.5-identity-gate.md` when evidence changes. Record the exact commit,
 verification method, screenshots and any limitations. Only the user can sign off G1. Never infer
 approval from implementation or CI alone; record the user's explicit approval and date.
+
+
+## Figma visual refresh (2026-12-23)
+
+The owner requested alignment with the read-only Figma Library artboard `1:2`. Its warm dark
+palette, pill controls, 78 px top navigation and 3:4 Library cover geometry supersede the previous
+Rune surface colors and layout. Keep the approved Nested mark, Manrope and IBM Plex Mono assets.
+Do not copy the Figma sample game images, labels, counts or playtime into production data.
+The Rune framework remains pinned to an immutable upstream revision. This visual amendment is
+awaiting review of fresh Rune captures; do not claim a new screenshot sign-off until those
+captures are inspected.

@@ -5,8 +5,7 @@ This is the current desktop launcher. It is a Rust-native application built with
 window, layout, input, accessibility tree, image loading and rendering. Do not add Qt, QML,
 egui/eframe, Tauri, React or a WebView to this target.
 
-The Rune dependency is pinned to a reviewed Git revision in `Cargo.toml`. Keep that pin explicit;
-do not silently float the GUI framework to its latest revision.
+The Rune dependency is pinned to upstream revision `6e57ad774e94b3409cd24ba138678b43e7e9ff5a` in `Cargo.toml`. Rune currently has no published release tags; this exact immutable revision is the upstream-supported pre-release pin. Keep it explicit and do not replace it with a floating branch reference.
 
 ## Commands
 

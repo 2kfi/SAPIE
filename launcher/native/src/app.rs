@@ -2231,7 +2231,7 @@ fn auth_view(s: &SapieApp, create_account: bool) -> El {
         .gap(11.0)
         .padding(22.0)
         .radius(10.0)
-        .fill(Color::srgb_u8(11, 12, 16).alpha(0.91))
+        .fill(tokens::bg().alpha(0.91))
         .border(1.0, Color::WHITE.alpha(0.14))
         .child(
             row()
@@ -8559,6 +8559,26 @@ mod tests {
         assert_eq!(library_tile_width(918.0), 213.0);
         assert_eq!(library_tile_width(1023.0), 239.25);
         assert_eq!(library_tile_width(1223.0), 227.0);
+    }
+
+    #[test]
+    fn downloads_header_percentage_uses_only_active_saved_artifacts() {
+        let mut state = test_state();
+        state.remote_download_overview = Some(json!([
+            {
+                "artifacts": [
+                    {"download_state":"downloading","downloaded_bytes":46,"total_size_bytes":100},
+                    {"download_state":"queued","downloaded_bytes":80,"total_size_bytes":100},
+                    {"download_state":"verified","downloaded_bytes":100,"total_size_bytes":100}
+                ]
+            }
+        ]));
+        assert_eq!(download_header_percentage(&state), Some(46));
+
+        state.remote_download_overview = Some(json!([
+            {"artifacts":[{"download_state":"queued","downloaded_bytes":80,"total_size_bytes":100}]}
+        ]));
+        assert_eq!(download_header_percentage(&state), None);
     }
 
     #[test]

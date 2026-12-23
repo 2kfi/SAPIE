@@ -1527,6 +1527,30 @@ permission to copy Playnite branding or assets.
   column breakpoints and local-cover persistence/validation, and continue the Windows/Linux native
   CI matrix and real Rune PNG capture. No screenshot may contain fabricated production data.
 
+### 13.4.10 Figma Library visual refresh (2026-12-23)
+
+The read-only Figma artboard `SAPIE — Library` (file `LMjZzbroujtuLCQOXdf7Sv`, node `1:2`)
+is now the desktop visual reference. This is a Rune presentation change, not a framework
+migration. Its warm dark palette, compact floating navigation, pill controls, 3:4 cover geometry,
+status overlay and 5-column 1280 px Library grid are recorded in `AGENTS-UI.md` section 20.
+
+- Preserve all existing Rune view state, native commands, page routes, keyboard focus, controller
+  navigation, accessibility roles and loading, empty, error and offline states.
+- Keep search, filters, last-played/name sort, Grid/List, favorites, local cover paths and the
+  selected-game inspector backed by their existing state and actions.
+- The top navigation may expose Server Library, Downloads, Add game, notifications and Account
+  only through their existing real destinations. A displayed download percentage must be
+  calculated from active saved artifact byte counts. Never use a fixed sample percentage.
+- Use only real saved game records and user-selected or verified cached artwork. Do not reproduce
+  Figma's sample game art, example user identity, game counts or playtime as product data.
+- Update `design/tokens.css` first and regenerate `launcher/native/src/tokens.rs` through
+  `tools/gen-rust-ui-tokens.py`. No second UI framework or component library is allowed.
+- The Figma reference is read-only. No mutation to its file is part of this work.
+
+Rune is pre-release and currently publishes no release tags. The supported upstream pin is the
+immutable `dev` revision `6e57ad774e94b3409cd24ba138678b43e7e9ff5a`; it must not be replaced
+with a floating branch reference.
+
 ### 13.5 What to add in 0.5
 
 #### 13.5.1 Must ship

@@ -551,3 +551,29 @@ The following direction overrides the older left-sidebar and lavender-accent gui
 - Game detail heroes may use a full-bleed game artwork crop with a dark lower fade. Never invent metadata such as ratings, years or screenshots when a provider has not supplied it.
 - SAPIE is not a game downloader. For a game that has no executable or is not configured, offer an honest locate/configure path rather than a fabricated installer action.
 - Keep all existing Rune-native command wiring and behavior. This is a presentation refresh, not a frontend framework migration.
+
+
+## 20. Figma Library reference override (2026-12-23)
+
+The read-only Figma artboard `SAPIE — Library` (file `LMjZzbroujtuLCQOXdf7Sv`, node `1:2`)
+is the visual reference for the Rune desktop shell and Library. It overrides the older launcher
+surface palette and geometry above where they differ. Do not edit the Figma file.
+
+- App background `#0D0A0B`, panel `#171214`, primary text `#F7F3F0`, secondary text
+  `#B5ACA8`, muted text `#8E8480`, quiet borders, and green ready state `#3DD68C`.
+- Keep the floating top navigation 78 px high. The brand, Home/Library/Social navigation,
+  Server, Downloads, Add game, notifications and account controls use compact rounded pills.
+- Library content uses 28 px desktop side padding, a 30 px collection heading, a 288×34 search
+  field, 30 px filter/sort/view pills, and a content-led cover grid.
+- At 1280 px the grid has five columns with 20 px horizontal gaps. Use six columns on wider
+  desktops and three at the minimum supported launcher width. Figma cover surfaces are 3:4
+  (width:height) with 14 px corners.
+- Cards place the real install/readiness status at the lower edge of the cover and keep the
+  favorite action at the upper-right. The title sits below the artwork.
+- Figma artwork, example account labels, game counts and playtime are not production data.
+  Never bundle the mockup's game art or hardcode its example records. Use user-selected local
+  covers, saved favorite/last-played/install state, and verified provider metadata only.
+  Playtime remains absent until duration tracking exists.
+- Preserve Rune as the only native UI framework, the approved SAPIE mark, bundled Manrope and
+  IBM Plex Mono fonts, keyboard and controller navigation, accessibility, real actions, and
+  loading/empty/error/offline states. Do not add a webview or a second UI toolkit.
