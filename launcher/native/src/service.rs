@@ -532,6 +532,11 @@ pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherS
                 state::save(&platform, &current).map_err(|error| error.to_string())?;
                 return Ok((current, "Removed the game from the launcher library. Its installed files were kept on disk.".to_owned()));
             }
+            if !record.configured && record.library.is_none() {
+                current.games.remove(executable);
+                state::save(&platform, &current).map_err(|error| error.to_string())?;
+                return Ok((current, "Removed the executable from the launcher library. The game files were left untouched.".to_owned()));
+            }
             match game::restore(executable, Some(&record), None) {
                 Ok(_) => {}
                 Err(error) if error.kind == ErrorKind::NotFound => {
