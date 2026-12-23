@@ -1695,7 +1695,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
             .w_full()
             .h_full()
             .fill(tokens::bg())
-            .child(sign_in_view(s));
+            .child(if s.page == Page::CreateAccount { create_account_view(s) } else { sign_in_view(s) });
         if s.licenses_open {
             root = root.child(about_licenses_dialog());
         }
