@@ -149,4 +149,11 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/dll")
   add_test(NAME sapie_interface_version_test
     COMMAND sapie_interface_version_test)
+
+  add_executable(sapie_auth_ticket_validation_test
+    harness/auth_ticket_validation_test.cpp)
+  target_include_directories(sapie_auth_ticket_validation_test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/dll")
+  add_test(NAME sapie_auth_ticket_validation_test
+    COMMAND sapie_auth_ticket_validation_test)
 endif()
