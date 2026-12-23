@@ -57,6 +57,7 @@ enum MetadataRefreshRequest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     SignIn,
+    CreateAccount,
     Home,
     Library,
     RemoteStore,
@@ -77,6 +78,7 @@ impl Page {
     fn key(self) -> &'static str {
         match self {
             Self::SignIn => "sign-in",
+            Self::CreateAccount => "create-account",
             Self::Home => "home",
             Self::Library => "library",
             Self::RemoteStore => "remote-store",
