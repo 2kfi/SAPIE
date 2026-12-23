@@ -2133,13 +2133,13 @@ fn nav_social_tab(s: &SapieApp, selected: bool) -> El {
         .center_y()
         .gap(5.0)
         .radius(15.0)
-        .fill(if selected { tokens::text_color() } else { Color::TRANSPARENT })
-        .hover_fill(if selected { tokens::text_color() } else { tokens::panel_hover() })
+        .fill(if selected { tokens::accent() } else { Color::TRANSPARENT })
+        .hover_fill(if selected { tokens::accent() } else { tokens::panel_hover() })
         .on_press(|s: &mut SapieApp| {
             s.nav_menu_open = if s.nav_menu_open.as_deref() == Some("social") { None } else { Some("social".to_owned()) };
         })
         .child(text("Social").font(body_text_style()).color(if selected {
-            tokens::bg()
+            tokens::on_accent()
         } else if is_open { tokens::text_color() } else { tokens::secondary() }))
         .child(if let Some(icon) = &s.nav_caret {
             el().size(10.0, 10.0).pixels_fit(icon.pixels(), SurfaceFit::Fit)
@@ -2173,14 +2173,14 @@ fn nav_tab(s: &SapieApp, page: Page, label: &'static str) -> El {
         .px(13.0)
         .center_y()
         .radius(15.0)
-        .fill(if selected { tokens::text_color() } else { Color::TRANSPARENT })
-        .hover_fill(if selected { tokens::text_color() } else { tokens::panel_hover() })
+        .fill(if selected { tokens::accent() } else { Color::TRANSPARENT })
+        .hover_fill(if selected { tokens::accent() } else { tokens::panel_hover() })
         .on_press(move |s: &mut SapieApp, tx: &mut Tx| {
             tx.instant();
             s.nav_menu_open = None;
             s.navigate(page);
         })
-        .child(text(label).font(body_text_style()).color(if selected { tokens::bg() } else { tokens::secondary() }))
+        .child(text(label).font(body_text_style()).color(if selected { tokens::on_accent() } else { tokens::secondary() }))
 }
 
 fn nav_menu_trigger(
@@ -3078,6 +3078,14 @@ fn game_is_ready(record: &GameRecord) -> bool {
 }
 
 
+fn button_label_color(primary: bool) -> Color {
+    if primary {
+        tokens::on_accent()
+    } else {
+        tokens::text_color()
+    }
+}
+
 fn library_empty_action_button(
     key: &'static str,
     label: &'static str,
@@ -3114,7 +3122,7 @@ fn library_empty_action_button(
         .child(
             text(label)
                 .font(TextStyle::new(14.0, 600.0))
-                .color(tokens::on_accent()),
+                .color(button_label_color(primary)),
         )
 }
 
@@ -3545,11 +3553,11 @@ fn library_filter_tab(s: &SapieApp, filter: LibraryFilter, label: &'static str, 
         .gap(6.0)
         .center_y()
         .radius(15.0)
-        .fill(if selected { tokens::text_color() } else { tokens::panel() })
-        .border(1.0, if selected { tokens::text_color() } else { tokens::border() })
-        .hover_fill(if selected { tokens::text_color() } else { tokens::panel_hover() })
+        .fill(if selected { tokens::accent() } else { tokens::panel() })
+        .border(1.0, if selected { tokens::accent() } else { tokens::border() })
+        .hover_fill(if selected { tokens::accent() } else { tokens::panel_hover() })
         .on_press(move |s: &mut SapieApp| s.library_filter = filter)
-        .child(text(format!("{label} {count}")).font(meta_text_style()).color(if selected { tokens::bg() } else { tokens::secondary() }))
+        .child(text(format!("{label} {count}")).font(meta_text_style()).color(if selected { tokens::on_accent() } else { tokens::secondary() }))
 }
 
 fn library_toolbar_button(
@@ -7255,7 +7263,7 @@ fn action_button(
         .child(
             text(label)
                 .font(if compact { TextStyle::new(18.0, 650.0) } else { button_text_style() })
-                .color(if primary { tokens::on_accent() } else { tokens::text_color() }),
+                .color(button_label_color(primary)),
         )
 }
 
@@ -9040,6 +9048,14 @@ mod tests {
         assert!(monogram_svg(None).is_none());
         assert_eq!(monogram_svg(Some(1930)), monogram_svg(Some(1930)));
         assert_ne!(monogram_svg(Some(1930)), monogram_svg(Some(440)));
+    }
+
+    #[test]
+    fn button_ink_matches_ivory_and_neutral_button_surfaces() {
+        assert_eq!(button_label_color(true).hex(), tokens::on_accent().hex());
+        assert_eq!(button_label_color(false).hex(), tokens::text_color().hex());
+        assert_eq!(tokens::on_accent().hex(), "#0d0a0bff");
+        assert_eq!(tokens::accent().hex(), "#f7f3f0ff");
     }
 
     #[test]
