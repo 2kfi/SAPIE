@@ -2079,7 +2079,8 @@ fn nav_tab(s: &SapieApp, page: Page, label: &'static str) -> El {
                 .press_on_return()
                 .cursor(Cursor::Pointer)
                 .hover_fill(tokens::panel_hover())
-                .on_press(move |s: &mut SapieApp| {
+                .on_press(move |s: &mut SapieApp, tx: &mut Tx| {
+                    tx.instant();
                     s.nav_menu_open = None;
                     s.navigate(page);
                 })
@@ -2140,7 +2141,10 @@ fn nav_menu_trigger(
 }
 
 fn menu_page_item(key: &'static str, label: &'static str, page: Page) -> El {
-    action_button(key, label, false, move |s, _| {
+    action_button(key, label, false, move |s, tx| {
+        // Navigating from a popover must retire both the old page and the menu
+        // in this input commit; neither is a page-transition overlay.
+        tx.instant();
         s.nav_menu_open = None;
         s.navigate(page);
     })
