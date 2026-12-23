@@ -654,7 +654,13 @@ func (s *Server) handleStatsGet(session *Session, req *protocol.StatsGet) {
 }
 
 func (s *Server) handleStatsSet(session *Session, req *protocol.StatsSet) {
-	if req == nil || req.GetAppid() == 0 || len(req.GetStats()) == 0 {
+	if req == nil {
+		return
+	}
+	if len(req.GetAchievements()) > 0 {
+		log.Printf("session %d: StatsSet achievement states ignored; use AchievementUnlock frames", session.steamID)
+	}
+	if req.GetAppid() == 0 || len(req.GetStats()) == 0 {
 		return
 	}
 	stats := make([]state.Stat, 0, len(req.GetStats()))
