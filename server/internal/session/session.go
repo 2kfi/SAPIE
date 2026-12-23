@@ -45,6 +45,7 @@ type Session struct {
 	done         chan struct{}
 	closeOnce    sync.Once
 	ticketNumber uint32 // owned by the frame loop
+	gameServerRegistered bool // owned by the frame loop
 
 	endpointsMu sync.RWMutex
 	endpoints   *protocol.EndpointReport
@@ -492,6 +493,7 @@ func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameser
 		if err := s.store.RemoveGameServer(session.steamID); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
 		}
+		session.gameServerRegistered = false
 		return
 	}
 	tcp, ok := session.conn.RemoteAddr().(*net.TCPAddr)
@@ -518,7 +520,9 @@ func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameser
 	}
 	if err := s.store.UpsertGameServer(record); err != nil {
 		log.Printf("session %d: reject game server advertisement: %v", session.steamID, err)
+		return
 	}
+	session.gameServerRegistered = true
 }
 
 func (s *Server) handleLobbyList(session *Session, req *protocol.LobbyListRequest) {
@@ -810,8 +814,10 @@ func (s *Server) disconnect(session *Session) {
 	if peer, ok := s.PeerFor(session.steamID); ok && peer != session {
 		return // a newer session already pushed its own presence
 	}
-	if err := s.store.RemoveGameServer(session.steamID); err != nil {
-		log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
+	if session.gameServerRegistered {
+		if err := s.store.RemoveGameServer(session.steamID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
+		}
 	}
 	ids, err := s.store.LobbiesOf(session.steamID)
 	if err != nil {
