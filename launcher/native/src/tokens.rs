@@ -41,6 +41,10 @@ pub(crate) fn accent() -> Color {
     Color::srgb_u8(247, 243, 240)
 }
 
+pub(crate) fn on_accent() -> Color {
+    Color::srgb_u8(13, 10, 11)
+}
+
 pub(crate) fn accent_soft() -> Color {
     Color::srgb_u8(44, 36, 38)
 }
@@ -77,6 +81,7 @@ mod tests {
         assert_eq!(secondary().hex(), "#b5aca8ff");
         assert_eq!(muted().hex(), "#8e8480ff");
         assert_eq!(accent().hex(), "#f7f3f0ff");
+        assert_eq!(on_accent().hex(), "#0d0a0bff");
         assert_eq!(accent_soft().hex(), "#2c2426ff");
         assert_eq!(success().hex(), "#3dd68cff");
         assert_eq!(warning().hex(), "#e5a84cff");
