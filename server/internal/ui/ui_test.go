@@ -179,8 +179,15 @@ func TestProxyAllowsUserRoutesOnly(t *testing.T) {
 		t.Fatalf("register with flag on = %d: %s", status, body)
 	}
 	status, body = call(http.MethodGet, "/api/v1/library", "", "")
-	if status != http.StatusServiceUnavailable || strings.Contains(body, "SPA") {
-		t.Fatalf("public library route = %d: %s", status, body)
+	var publicLibrary struct {
+		SchemaVersion   int             `json:"schema_version"`
+		LibraryRevision int             `json:"library_revision"`
+		Games           []json.RawMessage `json:"games"`
+	}
+	if status != http.StatusOK || json.Unmarshal([]byte(body), &publicLibrary) != nil ||
+		publicLibrary.SchemaVersion != 1 || publicLibrary.LibraryRevision != 1 ||
+		publicLibrary.Games == nil || len(publicLibrary.Games) != 0 {
+		t.Fatalf("public empty library route = %d: %s", status, body)
 	}
 	status, _ = call(http.MethodPost, "/api/v1/library", "", "{}")
 	if status != http.StatusMethodNotAllowed {
