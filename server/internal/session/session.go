@@ -4,6 +4,7 @@ package session
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -464,6 +465,9 @@ func (s *Server) handleSteam(session *Session, msg *protocol.Common_Message) {
 				log.Printf("session %d: store connect string: %v", session.steamID, err)
 			}
 		}
+	case *protocol.Common_Message_Gameserver:
+		s.handleGameServer(session, payload.Gameserver)
+		return // directory advertisements are server-owned state, not peer-relayed messages
 	case *protocol.Common_Message_NetworkingSockets:
 		stampSourceHint(session.conn.RemoteAddr(), msg)
 	case *protocol.Common_Message_Gameserver:
@@ -648,6 +652,57 @@ func stampSourceHint(remote net.Addr, msg *protocol.Common_Message) {
 	}
 }
 
+
+func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameserver) {
+	if advertised == nil {
+		return
+	}
+	if advertised.GetOffline() {
+		if err := s.store.RemoveGameServer(session.steamID); err != nil && err != sql.ErrNoRows {
+			log.Printf("session %d: remove game server: %v", session.steamID, err)
+		}
+		return
+	}
+
+	remote, ok := session.conn.RemoteAddr().(*net.TCPAddr)
+	if !ok || remote.IP.To4() == nil {
+		return // this directory currently stores IPv4 endpoints only
+	}
+	appid := advertised.GetAppid()
+	if appid == 0 {
+		appid = session.appid
+	}
+	queryPort := advertised.GetQueryPort()
+	if queryPort == 0 {
+		queryPort = advertised.GetPort()
+	}
+	record := state.GameServer{
+		SteamID: session.steamID,
+		AppID: appid,
+		IP: binary.BigEndian.Uint32(remote.IP.To4()),
+		Port: advertised.GetPort(),
+		QueryPort: queryPort,
+		Name: string(advertised.GetServerName()),
+		Map: string(advertised.GetMapName()),
+		Description: string(advertised.GetGameDescription()),
+		Product: string(advertised.GetProduct()),
+		ModDir: string(advertised.GetModDir()),
+		Region: string(advertised.GetRegion()),
+		Tags: string(advertised.GetTags()),
+		GameData: string(advertised.GetGamedata()),
+		Dedicated: advertised.GetDedicatedServer(),
+		PasswordProtected: advertised.GetPasswordProtected(),
+		Secure: advertised.GetSecure(),
+		MaxPlayers: advertised.GetMaxPlayerCount(),
+		Players: advertised.GetNumPlayers(),
+		BotPlayers: advertised.GetBotPlayerCount(),
+		Version: advertised.GetVersion(),
+	}
+	if err := s.store.UpsertGameServer(record); err != nil {
+		log.Printf("session %d: reject game server registration: %v", session.steamID, err)
+	}
+}
+
 func (s *Server) handleStatsGet(session *Session, req *protocol.StatsGet) {
 	if req == nil {
 		return
@@ -803,6 +858,9 @@ func (s *Server) disconnect(session *Session) {
 	s.unregister(session)
 	if peer, ok := s.PeerFor(session.steamID); ok && peer != session {
 		return // a newer session already pushed its own presence
+	}
+	if err := s.store.RemoveGameServer(session.steamID); err != nil && err != sql.ErrNoRows {
+		log.Printf("session %d: remove game server: %v", session.steamID, err)
 	}
 	if err := s.store.DeleteGameServer(session.steamID); err != nil {
 		log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
