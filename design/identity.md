@@ -41,7 +41,7 @@ Values live in `design/tokens.css`. The table names the job of each choice.
 | Token | Value | Reason |
 | --- | --- | --- |
 | `--bg-app` | `#0D0A0B` | A dark gray, not black, so panels can separate without a gradient. |
-| `--bg-sidebar` | `#0D0A0B` | Slightly darker than the workspace so the persistent rail recedes. |
+| `--bg-sidebar` | `#0D0A0B` | The Figma shell uses one continuous dark canvas behind its floating controls. |
 | `--bg-panel` | `#171214` | Neutral enough for dense rows and cover captions. |
 | `--bg-panel-hover` | `#211A1D` | One step brighter reads as hover without a new hue. |
 | `--bg-elevated` | `#241D20` | The top surface for dialogs and menus only. |
@@ -50,9 +50,9 @@ Values live in `design/tokens.css`. The table names the job of each choice.
 | `--text-primary` | `#F7F3F0` | Near-white stays legible at 12px on every dark surface. |
 | `--text-secondary` | `#B5ACA8` | One dimmer step separates labels from values without a new accent. |
 | `--text-muted` | `#8E8480` | Muted metadata remains subordinate while meeting WCAG AA normal-text contrast on dark surfaces. |
-| `--accent` | `#F7F3F0` | Violet marks active navigation, focus, selection and the primary action. |
-| `--accent-soft` | `#2C2426` | A quiet violet fill marks a selected row without a wash. |
-| `--on-accent` | `#0D0A0B` | Dark ink on violet keeps primary action text readable. |
+| `--accent` | `#F7F3F0` | Warm off-white marks active navigation, focus, selection and primary actions. |
+| `--accent-soft` | `#2C2426` | A muted warm surface distinguishes selected and hovered controls. |
+| `--on-accent` | `#0D0A0B` | Dark ink keeps text readable on the light active surface. |
 | `--success` | `#3DD68C` | Green is reserved for a real online or success state. |
 | `--warning` | `#E5A84C` | Amber is reserved for away and warning states. |
 | `--danger` | `#F07070` | Red is reserved for errors and destructive actions. |

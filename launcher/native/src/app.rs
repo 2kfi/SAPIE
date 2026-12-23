@@ -3639,9 +3639,11 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
             cover_element_with_radius(s, record, poster_width, poster_height, 14.0)
                 .border(1.0, if selected { tokens::accent() } else { tokens::border() }),
         ];
-        if record.favorite {
-            poster_layers.push(library_favorite_button(record).absolute(poster_width - 38.0, 10.0));
-        }
+        poster_layers.push(library_favorite_button(record).absolute(poster_width - 38.0, 10.0));
+        poster_layers.push(
+            library_overflow_menu(s, &path, record.appid.is_some_and(|id| id > 0))
+                .absolute(poster_width - 42.0, (poster_height - 42.0).max(0.0)),
+        );
         poster_layers.push(
             row()
                 .key(format!("library-card-status-{}", stable_key(&path)))
@@ -3676,8 +3678,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
             .child(poster)
             .child(
                 row().w_full().pt(10.0).center_y().gap(6.0)
-                    .child(text(title).font(TextStyle::new(13.0, 500.0)).color(tokens::text_color()).max_lines(1).grow(1.0).min_w(0.0))
-                    .child(library_overflow_menu(s, &path, record.appid.is_some_and(|id| id > 0))),
+                    .child(text(title).font(TextStyle::new(13.0, 500.0)).color(tokens::text_color()).max_lines(1).grow(1.0).min_w(0.0)),
             );
         current_row.push(col().key(format!("library-tile-{}", stable_key(&path)))
             .w(poster_width).gap(0.0).child(selection));
@@ -3692,6 +3693,8 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
     }
     grid
 }
+
+
 
 fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
     let mut list = col()
@@ -3925,7 +3928,9 @@ fn library_favorite_button(record: &GameRecord) -> El {
         .on_press(move |s: &mut SapieApp| {
             s.game_action(path.clone(), GameCommand::Favorite(next), "Updating favorite", Page::Library);
         })
-        .child(text("★").font(TextStyle::new(15.0, 650.0)).color(tokens::text_color()))
+        .child(text(if record.favorite { "★" } else { "☆" })
+            .font(TextStyle::new(15.0, 650.0))
+            .color(if record.favorite { tokens::text_color() } else { tokens::secondary() }))
 }
 
 fn state_has_server(state: &LauncherState) -> bool {

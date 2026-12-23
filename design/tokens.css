@@ -52,7 +52,7 @@
   --sp-6: 24px;
   --sp-8: 32px;
 
-  /* Radius. 4 and 6 only, per AGENTS-UI.md section 12. */
+  /* Reference radii: 8 px compact controls, 14 px library cards and pills. */
   --r-xs: 8px;
   --r-sm: 14px;
 
