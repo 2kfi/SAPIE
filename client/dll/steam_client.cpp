@@ -594,6 +594,8 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             return (void *)(ISteamNetworkingSockets008 *) steam_networking_sockets_temp;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets009")) {
             return (void *)(ISteamNetworkingSockets009 *) steam_networking_sockets_temp;
+        } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGSOCKETS_INTERFACE_VERSION)) {
+            return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
         } else {
             return NULL;
         }
@@ -605,7 +607,10 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             steam_networking_messages_temp = steam_networking_messages;
         }
 
-        return (void *)(ISteamNetworkingMessages *)steam_networking_messages_temp;
+        if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGMESSAGES_INTERFACE_VERSION)) {
+            return (void *)(ISteamNetworkingMessages *)steam_networking_messages_temp;
+        }
+        return NULL;
     } else if (strstr(pchVersion, "SteamGameCoordinator") == pchVersion) {
         Steam_Game_Coordinator *steam_game_coordinator_temp;
         if (server) {
@@ -614,9 +619,15 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             steam_game_coordinator_temp = steam_game_coordinator;
         }
 
-        return (void *)(ISteamGameCoordinator *)steam_game_coordinator_temp;
-    } else if (strstr(pchVersion, STEAMTV_INTERFACE_VERSION) == pchVersion) {
-        return (void *)(ISteamTV *)steam_tv;
+        if (steam_interface_version_matches(pchVersion, STEAMGAMECOORDINATOR_INTERFACE_VERSION)) {
+            return (void *)(ISteamGameCoordinator *)steam_game_coordinator_temp;
+        }
+        return NULL;
+    } else if (strstr(pchVersion, "STEAMTV_INTERFACE") == pchVersion) {
+        if (steam_interface_version_matches(pchVersion, STEAMTV_INTERFACE_VERSION)) {
+            return (void *)(ISteamTV *)steam_tv;
+        }
+        return NULL;
     } else if (strstr(pchVersion, "SteamNetworkingUtils") == pchVersion) {
             if (steam_interface_version_matches(pchVersion, "SteamNetworkingUtils001")) {
                 return (void *)(ISteamNetworkingUtils001 *)steam_networking_utils;
