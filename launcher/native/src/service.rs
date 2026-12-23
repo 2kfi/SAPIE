@@ -1,5 +1,5 @@
 use sapie_core::auth;
-use sapie_core::error::ErrorKind;
+use sapie_core::error::{CommandError, ErrorKind};
 use sapie_core::game;
 use sapie_core::metadata::{self, GameMetadata};
 use sapie_core::platform::{Platform, SystemPlatform};
@@ -262,27 +262,83 @@ fn refresh_metadata_records(
     Ok(refreshed)
 }
 
-pub fn sign_in(server: &str, username: &str, password: &str) -> Result<LauncherState, String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuthFailure {
+    pub title: String,
+    pub message: String,
+}
+
+fn local_auth_failure(message: impl Into<String>) -> AuthFailure {
+    AuthFailure {
+        title: "Local profile problem".to_owned(),
+        message: message.into(),
+    }
+}
+
+fn present_auth_failure(error: CommandError, registration: bool) -> AuthFailure {
+    let details = error.message;
+    let (title, message) = match error.kind {
+        ErrorKind::InvalidServer => ("Invalid server address", details),
+        ErrorKind::Unreachable => (
+            "Connection problem",
+            format!(
+                "Cannot reach your SAPIE server. Check the server address and your internet or local network connection.\n\nTechnical details: {details}"
+            ),
+        ),
+        ErrorKind::BadCredentials => (
+            "Incorrect credentials",
+            "The username or password is incorrect.".to_owned(),
+        ),
+        ErrorKind::ServerTooOld => (
+            "Incompatible server",
+            "This server version does not support the required SAPIE login API. Ask the server administrator to update it.".to_owned(),
+        ),
+        ErrorKind::PermissionDenied if registration => (
+            "Registration disabled",
+            "Account creation is disabled on this server. Ask the server administrator to enable registration.".to_owned(),
+        ),
+        ErrorKind::ServerError if details.to_ascii_lowercase().contains("certificate") => (
+            "Certificate problem",
+            format!(
+                "The HTTPS certificate could not be verified. Use a certificate trusted by your device, or explicitly enter http:// only on a trusted network.\n\nTechnical details: {details}"
+            ),
+        ),
+        ErrorKind::InvalidArgument if registration => (
+            "Account details rejected",
+            details,
+        ),
+        _ => ("Server problem", details),
+    };
+    AuthFailure {
+        title: title.to_owned(),
+        message,
+    }
+}
+
+pub fn sign_in(server: &str, username: &str, password: &str) -> Result<LauncherState, AuthFailure> {
     let platform = SystemPlatform;
-    let mut current = state::load(&platform).map_err(|error| error.to_string())?;
+    let mut current = state::load(&platform).map_err(|error| local_auth_failure(error.to_string()))?;
     let session = auth::login(server, username, password, platform.keychain())
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| present_auth_failure(error, false))?;
     current.server = Some(session.server);
     current.username = Some(username.trim().to_owned());
     current.steam_id = Some(session.steam_id);
     current.persona_name = Some(session.persona_name);
     current.token_expires_at = Some(session.expires_at);
-    state::save(&platform, &current).map_err(|error| error.to_string())?;
+    state::save(&platform, &current).map_err(|error| local_auth_failure(error.to_string()))?;
     Ok(current)
 }
 
 /// Registers a new account and signs in through the normal secure session flow.
-pub fn register(server: &str, username: &str, password: &str) -> Result<LauncherState, String> {
-    auth::register(server, username, password).map_err(|error| error.to_string())?;
-    sign_in(server, username, password).map_err(|error| {
-        format!(
-            "Account created, but automatic sign-in failed: {error}. You can sign in with the new account."
-        )
+pub fn register(server: &str, username: &str, password: &str) -> Result<LauncherState, AuthFailure> {
+    auth::register(server, username, password)
+        .map_err(|error| present_auth_failure(error, true))?;
+    sign_in(server, username, password).map_err(|failure| AuthFailure {
+        title: "Account created; sign-in required".to_owned(),
+        message: format!(
+            "Your account was created, but automatic sign-in did not complete. {} Return to Sign In and use the new account.",
+            failure.message
+        ),
     })
 }
 
@@ -677,6 +733,50 @@ pub fn request_body_username(username: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn authentication_failures_have_distinct_user_facing_categories() {
+        let unreachable = present_auth_failure(
+            CommandError::new(ErrorKind::Unreachable, "Could not reach the SAPIE server: refused"),
+            false,
+        );
+        assert_eq!(unreachable.title, "Connection problem");
+        assert!(unreachable.message.starts_with("Cannot reach your SAPIE server."));
+
+        let credentials = present_auth_failure(
+            CommandError::new(ErrorKind::BadCredentials, "Wrong username or password."),
+            false,
+        );
+        assert_eq!(credentials.title, "Incorrect credentials");
+        assert_eq!(credentials.message, "The username or password is incorrect.");
+
+        let old_server = present_auth_failure(
+            CommandError::new(ErrorKind::ServerTooOld, "Missing login route"),
+            false,
+        );
+        assert_eq!(old_server.title, "Incompatible server");
+        assert!(old_server.message.contains("required SAPIE login API"));
+
+        let certificate = present_auth_failure(
+            CommandError::new(ErrorKind::ServerError, "The HTTPS certificate could not be verified."),
+            false,
+        );
+        assert_eq!(certificate.title, "Certificate problem");
+        assert!(certificate.message.contains("could not be verified"));
+
+        let disabled = present_auth_failure(
+            CommandError::new(ErrorKind::PermissionDenied, "Registration denied"),
+            true,
+        );
+        assert_eq!(disabled.title, "Registration disabled");
+        assert!(disabled.message.contains("Account creation is disabled"));
+
+        let forbidden_login = present_auth_failure(
+            CommandError::new(ErrorKind::PermissionDenied, "Forbidden"),
+            false,
+        );
+        assert_eq!(forbidden_login.title, "Server problem");
+    }
 
     #[test]
     fn stats_route_uses_the_authenticated_account_id() {

@@ -186,12 +186,12 @@ func TestPackageDirectoryBuildsMultiArtifactGameAndPublishes(t *testing.T) {
 	if err:=schema.Validate("library-v1",catalogBytes);err!=nil{t.Fatal(err)}
 	var catalog Catalog
 	if err:=json.Unmarshal(catalogBytes,&catalog);err!=nil{t.Fatal(err)}
-	if catalog.LibraryRevision!=1 || len(catalog.Games)!=1 || catalog.Games[0].Poster!="123456/metadata_art/poster.webp"{t.Fatalf("unexpected catalog: %#v",catalog)}
+	if catalog.LibraryRevision!=2 || len(catalog.Games)!=1 || catalog.Games[0].Poster!="123456/metadata_art/poster.webp"{t.Fatalf("unexpected catalog after first publish: %#v",catalog)}
 	if err:=PublishGame(library,built,"123456",false);err==nil{t.Fatal("duplicate ID publication unexpectedly succeeded")}
 	if err:=PublishGame(library,built,"123456",true);err!=nil{t.Fatalf("explicit update: %v",err)}
 	catalogBytes,err=os.ReadFile(filepath.Join(library,"library.json"));if err!=nil{t.Fatal(err)}
 	if err:=json.Unmarshal(catalogBytes,&catalog);err!=nil{t.Fatal(err)}
-	if catalog.LibraryRevision!=2{t.Fatalf("library revision = %d, want 2",catalog.LibraryRevision)}
+	if catalog.LibraryRevision!=3{t.Fatalf("library revision after explicit update = %d, want 3",catalog.LibraryRevision)}
 	if _,err:=os.Stat(filepath.Join(library,"123456","game-package-001.tar.gz"));err!=nil{t.Fatal(err)}
 }
 
