@@ -492,7 +492,7 @@ func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameser
 		return
 	}
 	if advertised.GetOffline() {
-		if err := s.store.DeleteGameServer(session.steamID); err != nil {
+		if err := s.store.RemoveGameServer(session.steamID); err != nil {
 			log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
 		}
 		return
@@ -506,13 +506,13 @@ func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameser
 	record := state.GameServer{
 		SteamID: session.steamID, AppID: session.appid, IP: ip,
 		Port: advertised.GetPort(), QueryPort: advertised.GetQueryPort(),
-		ServerName: string(advertised.GetServerName()), MapName: string(advertised.GetMapName()),
-		GameDescription: string(advertised.GetGameDescription()), Product: string(advertised.GetProduct()),
+		Name: string(advertised.GetServerName()), Map: string(advertised.GetMapName()),
+		Description: string(advertised.GetGameDescription()), Product: string(advertised.GetProduct()),
 		ModDir: string(advertised.GetModDir()), Region: string(advertised.GetRegion()),
 		Tags: string(advertised.GetTags()), GameData: string(advertised.GetGamedata()),
 		Dedicated: advertised.GetDedicatedServer(), PasswordProtected: advertised.GetPasswordProtected(),
 		Secure: advertised.GetSecure(), MaxPlayers: advertised.GetMaxPlayerCount(),
-		NumPlayers: advertised.GetNumPlayers(), BotPlayers: advertised.GetBotPlayerCount(),
+		Players: advertised.GetNumPlayers(), BotPlayers: advertised.GetBotPlayerCount(),
 		Version: advertised.GetVersion(),
 	}
 	if err := s.store.UpsertGameServer(record); err != nil {
@@ -862,7 +862,7 @@ func (s *Server) disconnect(session *Session) {
 	if err := s.store.RemoveGameServer(session.steamID); err != nil && err != sql.ErrNoRows {
 		log.Printf("session %d: remove game server: %v", session.steamID, err)
 	}
-	if err := s.store.DeleteGameServer(session.steamID); err != nil {
+	if err := s.store.RemoveGameServer(session.steamID); err != nil {
 		log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
 	}
 	ids, err := s.store.LobbiesOf(session.steamID)
