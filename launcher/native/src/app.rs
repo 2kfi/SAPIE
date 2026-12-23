@@ -648,6 +648,12 @@ impl SapieApp {
                     }
                     self.notice = Some("Preview launch options saved locally.".to_owned());
                 }
+                GameCommand::SaveAppId(appid) => {
+                    if let Some(record) = self.state.games.get_mut(&path) {
+                        record.appid = Some(appid);
+                    }
+                    self.notice = Some("Preview Steam App ID saved locally.".to_owned());
+                }
                 _ => {
                     self.notice = Some(
                         "Install, repair, restore and remove are disabled for preview records."
@@ -756,20 +762,27 @@ impl SapieApp {
             return;
         }
         let path = self.add_path.text.trim().to_owned();
-        let appid = self.add_appid.text.trim().parse::<u32>().ok().filter(|id| *id > 0);
-        let Some(appid) = appid else {
-            self.error = Some("Enter the game's real numeric Steam App ID.".into());
-            return;
+        let appid_text = self.add_appid.text.trim();
+        let appid = if appid_text.is_empty() {
+            None
+        } else {
+            match appid_text.parse::<u32>().ok().filter(|id| *id > 0) {
+                Some(value) => Some(value),
+                None => {
+                    self.error = Some("Steam App ID must be a positive number, or leave it empty.".into());
+                    return;
+                }
+            }
         };
         if self.detection.is_none() {
             self.error = Some("Inspect the executable before adding it.".into());
             return;
         }
-        self.begin_work("Installing SAPIE library and configuring the game", move || {
+        self.begin_work("Adding executable to your library", move || {
             let state = service::add_game(&path, appid)?;
             Ok(WorkResult::State {
                 state,
-                message: "Game added and configured.".into(),
+                message: "Executable added. SAPIE can be installed later from game management.".into(),
                 page: Some(Page::Library),
             })
         });
@@ -785,6 +798,8 @@ impl SapieApp {
         self.game_arguments.replace_text(record.launch_args.join("\n"));
         self.game_preload
             .replace_text(record.ld_preload.clone().unwrap_or_default());
+        self.add_appid
+            .replace_text(record.appid.map(|value| value.to_string()).unwrap_or_default());
     }
 
     fn selected_record(&self) -> Option<GameRecord> {
@@ -4174,6 +4189,37 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
         ],
     ));
 
+    let appid_path = path.clone();
+    main = main.child(card(
+        "game-app-id",
+        "Steam App ID",
+        vec![
+            field_label("NUMERIC APP ID"),
+            input_container(
+                "game-app-id-field",
+                text_input(&s.add_appid, body_text_style())
+                    .key("game-app-id-input")
+                    .label("Steam App ID")
+                    .single_line()
+                    .color(tokens::text_color())
+                    .placeholder("Enter the real Steam App ID", tokens::muted())
+                    .on_edit(|s: &mut SapieApp| &mut s.add_appid),
+            ),
+            body_muted("Set this only when you know the game's actual Steam App ID. It is required before installing SAPIE."),
+            action_button("game-save-app-id", "Save App ID", false, move |s, _| {
+                match s.add_appid.text.trim().parse::<u32>().ok().filter(|value| *value > 0) {
+                    Some(appid) => s.game_action(
+                        appid_path.clone(),
+                        GameCommand::SaveAppId(appid),
+                        "Saving Steam App ID",
+                        Page::Game,
+                    ),
+                    None => s.error = Some("Enter a positive numeric Steam App ID.".to_owned()),
+                }
+            }),
+        ],
+    ));
+
     let detail_inset = ((content_width - 948.0) * 0.5).max(20.0);
     let columns = row()
         .key("game-details-columns")
@@ -4185,6 +4231,12 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     page = page.child(columns);
 
     let mut actions = row().key("game-management-actions").gap(8.0);
+    if !record.is_remote() && !record.configured {
+        let install_path = path.clone();
+        actions = actions.child(action_button("game-install-sapie", "Install SAPIE", true, move |s, _| {
+            s.game_action(install_path.clone(), GameCommand::Install, "Installing SAPIE for this game", Page::Game)
+        }));
+    }
     if !record.is_remote() && record.configured && state_has_server(&s.state) {
         let repair_path = path.clone();
         actions = actions.child(action_button("game-repair", "Repair SAPIE library", false, move |s, _| {
@@ -5579,6 +5631,11 @@ fn add_game_view(s: &SapieApp) -> El {
                 key_value("Interface era", detected["era"].as_str().unwrap_or("unknown"), false),
                 key_value("Original library", detected["original_library"].as_str().unwrap_or("Not detected"), true),
                 key_value("Interfaces found", &interfaces, false),
+                if let Some(warning) = detected["warning"].as_str() {
+                    body_muted(warning)
+                } else {
+                    body_muted("The executable passed inspection.")
+                },
                 field_label("STEAM APP ID"),
                 input_container(
                     "add-game-appid-field",
@@ -5587,11 +5644,11 @@ fn add_game_view(s: &SapieApp) -> El {
                         .label("Steam App ID")
                         .single_line()
                         .color(tokens::text_color())
-                        .placeholder("Required numeric ID", tokens::muted())
+                        .placeholder("Optional; required for SAPIE install", tokens::muted())
                         .on_edit(|s: &mut SapieApp| &mut s.add_appid),
                 ),
-                body_muted("Use the game's actual Steam App ID. SAPIE will not guess an ID for an unknown executable."),
-                action_button("add-game-submit", "Add to library", true, |s, _| {
+                body_muted("The App ID is optional when importing. SAPIE installation requires a valid ID, a signed-in server connection, and a compatible original Steam API library."),
+                action_button("add-game-submit", "Add executable", true, |s, _| {
                     s.add_selected_game();
                 }),
             ],
