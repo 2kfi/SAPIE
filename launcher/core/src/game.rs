@@ -723,7 +723,10 @@ mod tests {
         assert_eq!(detected.era, "unknown");
         assert!(detected.interfaces.is_empty());
         assert!(detected.original_library.is_none());
-        assert!(detected.warning.as_deref().is_some_and(|warning| warning.contains("can be added")));
+        assert!(detected
+            .warning
+            .as_deref()
+            .is_some_and(|warning| warning.contains("can be added")));
         assert!(!dir.join("steam_interfaces.txt").exists());
 
         fs::remove_dir_all(&dir).unwrap();
