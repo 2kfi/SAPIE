@@ -306,6 +306,8 @@ func (s *Server) handle(conn net.Conn) {
 			}
 		case *protocol.Frame_StatsGet:
 			s.handleStatsGet(session, payload.StatsGet)
+		case *protocol.Frame_StatsSet:
+			s.handleStatsSet(session, payload.StatsSet)
 		case *protocol.Frame_ContentServerRequest:
 			// shortcut: neutral ack only, return real content-server data when a store exists.
 			response := &protocol.ContentServerResponse{Ok: true}
@@ -648,6 +650,28 @@ func (s *Server) handleStatsGet(session *Session, req *protocol.StatsGet) {
 	}
 	if err := session.Send(&protocol.Frame{Payload: &protocol.Frame_StatsResponse{StatsResponse: response}}); err != nil {
 		log.Printf("session %d: stats response: %v", session.steamID, err)
+	}
+}
+
+func (s *Server) handleStatsSet(session *Session, req *protocol.StatsSet) {
+	if req == nil {
+		return
+	}
+	if len(req.GetAchievements()) > 0 {
+		log.Printf("session %d: StatsSet achievement states ignored; use AchievementUnlock frames", session.steamID)
+	}
+	if req.GetAppid() == 0 || len(req.GetStats()) == 0 {
+		return
+	}
+	stats := make([]state.Stat, 0, len(req.GetStats()))
+	for _, stat := range req.GetStats() {
+		if stat == nil {
+			return
+		}
+		stats = append(stats, state.Stat{Name: stat.GetName(), Value: append([]byte(nil), stat.GetValue()...)})
+	}
+	if err := s.store.SetStats(session.steamID, req.GetAppid(), stats); err != nil {
+		log.Printf("session %d: set stats for app %d: %v", session.steamID, req.GetAppid(), err)
 	}
 }
 
