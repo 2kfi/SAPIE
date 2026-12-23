@@ -184,18 +184,28 @@ pub fn detect(path: &str, progress: Progress<'_>) -> Result<DetectResult> {
         Some(path) => scan_interfaces(&fs::read(path)?),
         None => Vec::new(),
     };
-    if interfaces.is_empty() {
-        return Err(CommandError::new(
-            ErrorKind::NotFound,
-            "No Steam interface versions found next to this executable. Keep the original library beside it and try again.",
-        ));
+    // Importing an executable is independent from installing SAPIE's Steam API
+    // wrapper. Keep inspection useful for games whose original Steam API DLL is
+    // missing, but never guess the interface era or select a wrapper in that case.
+    if !interfaces.is_empty() {
+        let interfaces_file = scoped(&dir, "steam_interfaces.txt")?;
+        fs::write(&interfaces_file, format!("{}\n", interfaces.join("\n")))?;
     }
-    let interfaces_file = scoped(&dir, "steam_interfaces.txt")?;
-    fs::write(&interfaces_file, format!("{}\n", interfaces.join("\n")))?;
     let era = era_from_interfaces(&interfaces);
-    let warning = dll_name(&arch)
+    let mut warning = dll_name(&arch)
         .ok()
         .and_then(|name| check_runtime_deps(&dir, name));
+    if interfaces.is_empty() {
+        let reason = if original.is_none() {
+            "No original Steam API library was found beside this executable. It can be added to your library, but SAPIE cannot be installed until a compatible original library is available."
+        } else {
+            "The original Steam API library was found, but no supported Steam interfaces could be read. The executable can be added, but SAPIE will not guess a wrapper version."
+        };
+        warning = Some(match warning {
+            Some(existing) => format!("{reason} {existing}"),
+            None => reason.to_owned(),
+        });
+    }
     Ok(DetectResult {
         exe_path: exe.to_string_lossy().into_owned(),
         arch,
@@ -686,6 +696,23 @@ mod tests {
         let exe = dir.join(name);
         fs::write(&exe, pe).unwrap();
         exe
+    }
+
+    #[test]
+    fn detection_allows_import_without_a_neighbouring_steam_api_library() {
+        let dir = temp_dir("detect-without-steam-api");
+        let exe = fake_exe(&dir, "game.exe");
+
+        let detected = detect(exe.to_str().unwrap(), None).unwrap();
+
+        assert_eq!(detected.arch, "x64");
+        assert_eq!(detected.era, "unknown");
+        assert!(detected.interfaces.is_empty());
+        assert!(detected.original_library.is_none());
+        assert!(detected.warning.as_deref().is_some_and(|warning| warning.contains("can be added")));
+        assert!(!dir.join("steam_interfaces.txt").exists());
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
