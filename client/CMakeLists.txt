@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(sapie_client LANGUAGES C CXX)
 
+include(CTest)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -139,3 +141,12 @@ endif()
 install(TARGETS steam_api
   RUNTIME DESTINATION .
   LIBRARY DESTINATION .)
+
+if(BUILD_TESTING)
+  add_executable(sapie_interface_version_test
+    harness/interface_version_test.cpp)
+  target_include_directories(sapie_interface_version_test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/dll")
+  add_test(NAME sapie_interface_version_test
+    COMMAND sapie_interface_version_test)
+endif()
