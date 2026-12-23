@@ -1504,6 +1504,14 @@ fn scene_signed_out(s: &mut SapieApp) {
     s.server.clear();
     s.username.clear();
     s.password.clear();
+    s.password_confirmation.clear();
+}
+
+fn scene_create_account(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::CreateAccount, false);
+    s.server.replace_text("127.0.0.1:8081");
+    s.username.replace_text("new-player");
+    s.state.username = Some("new-player".to_owned());
 }
 
 fn scene_home_empty(s: &mut SapieApp) {
@@ -7700,37 +7708,113 @@ mod tests {
     }
 
     #[test]
-    fn sign_in_text_inputs_have_visible_layout_bounds() {
-        for (width, height) in [(860.0, 560.0), (1240.0, 780.0), (1440.0, 900.0)] {
-            let mut runtime = Runtime::new(
-                test_state(),
-                view,
-                (width, height),
-                Env {
-                    system_dark: true,
-                    scale: 1.0,
-                },
-            );
-            runtime.frame(0.0);
+    fn authentication_inputs_and_actions_have_usable_layout_at_supported_sizes() {
+        for page in [Page::SignIn, Page::CreateAccount] {
+            for (width, height) in [(860.0, 560.0), (1240.0, 780.0), (1440.0, 900.0)] {
+                let mut state = test_state();
+                state.page = page;
+                let mut runtime = Runtime::new(
+                    state,
+                    view,
+                    (width, height),
+                    Env { system_dark: true, scale: 1.0 },
+                );
+                runtime.frame(0.0);
 
-            for key in ["server", "username", "password"] {
-                let element = runtime
-                    .elements()
-                    .into_iter()
-                    .find(|element| element.key.as_deref() == Some(key))
-                    .unwrap_or_else(|| panic!("sign-in input {key:?} is missing"));
-                assert!(
-                    element.rect[2] >= 300.0,
-                    "sign-in input {key:?} collapsed to {} pt at {width}x{height}",
-                    element.rect[2]
-                );
-                assert!(
-                    element.rect[3] >= 14.0,
-                    "sign-in input {key:?} has no usable height at {width}x{height}: {} pt",
-                    element.rect[3]
-                );
+                let expected_inputs: &[&str] = if page == Page::CreateAccount {
+                    &["server", "username", "password", "password-confirmation"]
+                } else {
+                    &["server", "username", "password"]
+                };
+                for key in expected_inputs {
+                    let element = runtime
+                        .elements()
+                        .into_iter()
+                        .find(|element| element.key.as_deref() == Some(*key))
+                        .unwrap_or_else(|| panic!("{page:?} input {key:?} is missing"));
+                    assert!(
+                        element.rect[2] >= 300.0,
+                        "{page:?} input {key:?} collapsed to {} pt at {width}x{height}",
+                        element.rect[2]
+                    );
+                    assert!(
+                        element.rect[3] >= 14.0,
+                        "{page:?} input {key:?} has no usable height at {width}x{height}: {} pt",
+                        element.rect[3]
+                    );
+                    assert!(
+                        element.rect[0] >= 0.0 && element.rect[0] + element.rect[2] <= width,
+                        "{page:?} input {key:?} extends beyond the window at {width}x{height}: {:?}",
+                        element.rect
+                    );
+                }
+
+                let submit_key = if page == Page::CreateAccount {
+                    "create-account-submit"
+                } else {
+                    "sign-in-submit"
+                };
+                assert!(runtime.find(submit_key).is_some(), "{submit_key} is not rendered");
             }
         }
+    }
+
+    #[test]
+    fn create_account_and_sign_in_are_separate_navigable_screens() {
+        let mut state = test_state();
+        state.server.replace_text("127.0.0.1:8081");
+        state.username.replace_text("player");
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("sign-in-form").is_some());
+        assert!(runtime.find("password-confirmation").is_none());
+
+        click_preview_control(&mut runtime, "register-submit");
+        runtime.update(|state, _| {
+            assert_eq!(state.page, Page::CreateAccount);
+            assert_eq!(state.server.text, "127.0.0.1:8081");
+        });
+        assert!(runtime.find("create-account-form").is_some());
+        assert!(runtime.find("password-confirmation").is_some());
+        assert!(runtime.find("create-account-submit").is_some());
+        assert!(runtime.find("sign-in-submit").is_none());
+
+        click_preview_control(&mut runtime, "create-account-back");
+        runtime.update(|state, _| assert_eq!(state.page, Page::SignIn));
+        assert!(runtime.find("sign-in-form").is_some());
+    }
+
+    #[test]
+    fn long_authentication_errors_wrap_inside_the_form_card() {
+        let mut state = test_state();
+        state.error_title = Some("Connection problem".to_owned());
+        state.error = Some(
+            "Cannot reach your SAPIE server. Check the server address and your internet or local network connection. Technical details: ".to_owned()
+                + &"connection timed out while contacting the configured server. ".repeat(12),
+        );
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (860.0, 560.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+
+        let error = runtime.find("auth-error").expect("auth error banner is rendered");
+        assert!(error.rect[2] <= 430.0, "auth error width exceeds its form: {:?}", error.rect);
+        assert!(error.rect[3] > 42.0, "long error text did not wrap into multiple lines: {:?}", error.rect);
+        assert!(error.rect[0] >= 0.0 && error.rect[0] + error.rect[2] <= 860.0);
+    }
+
+    #[test]
+    fn authenticated_startup_routes_to_the_local_library() {
+        assert_eq!(initial_page(true), Page::Library);
+        assert_eq!(initial_page(false), Page::SignIn);
     }
 
     #[test]
@@ -8365,6 +8449,28 @@ mod tests {
     }
 
     #[test]
+    fn server_library_shows_an_explicit_empty_published_catalogue_state() {
+        let mut state = test_state();
+        state.page = Page::RemoteStore;
+        state.remote_catalog = Some(json!({
+            "schema_version": 1,
+            "library_revision": 1,
+            "updated_at": "2026-12-23T00:00:00Z",
+            "games": []
+        }));
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("remote-store-empty").is_some());
+        assert!(runtime.find("remote-store-empty-title").is_some());
+        assert!(runtime.find("nav-tab-library").is_some());
+    }
+
+    #[test]
     fn add_game_page_matches_the_two_source_layout_and_shows_catalogue_entries() {
         let mut state = test_state();
         state.page = Page::AddGame;
@@ -8505,6 +8611,7 @@ mod tests {
     fn all_launcher_pages_render_without_server_data() {
         let pages = [
             Page::SignIn,
+            Page::CreateAccount,
             Page::Home,
             Page::Library,
             Page::RemoteStore,
@@ -8582,6 +8689,7 @@ mod tests {
     fn every_page_has_a_headless_snapshot_scene() {
         let scenes = [
             ("signed-out", scene_signed_out as fn(&mut SapieApp), Page::SignIn),
+            ("create-account", scene_create_account, Page::CreateAccount),
             ("home-empty", scene_home_empty, Page::Home),
             ("home", scene_home, Page::Home),
             ("library-empty", scene_library_empty, Page::Library),
