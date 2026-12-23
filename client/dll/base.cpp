@@ -422,13 +422,16 @@ void Auth_Ticket_Manager::cancelTicket(uint32 number)
     outbound.erase(ticket);
 }
 
-bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, const void *pvAuthBlob, uint32 cubAuthBlobSize, CSteamID *pSteamIDUser )
+bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, const void *pvAuthBlob, uint32 cubAuthBlobSize, CSteamID *pSteamIDUser, CSteamID expectedSteamID )
 {
+    if (!pSteamIDUser) return false;
+    *pSteamIDUser = k_steamIDNil;
+
     SteamAuthTicketFields fields;
     if (!parse_steam_auth_ticket(pvAuthBlob, cubAuthBlobSize, &fields)) return false;
 
     CSteamID ticket_id(fields.steam_id);
-    if (!ticket_id.IsValid()) return false;
+    if (!ticket_id.IsValid() || (expectedSteamID.IsValid() && ticket_id != expectedSteamID)) return false;
 
     Auth_Ticket_Data data = {};
     data.id = ticket_id;
