@@ -352,7 +352,7 @@ ISteamUser *Steam_Client::GetISteamUser( HSteamUser hSteamUser, HSteamPipe hStea
 ISteamGameServer *Steam_Client::GetISteamGameServer( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )
 {
     PRINT_DEBUG("GetISteamGameServer %s\n", pchVersion);
-    if (!steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
+    if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
     if (strcmp(pchVersion, "SteamGameServer004") == 0) {
         return (ISteamGameServer *)(void *)(ISteamGameServer004 *)steam_gameserver;
@@ -382,8 +382,8 @@ ISteamGameServer *Steam_Client::GetISteamGameServer( HSteamUser hSteamUser, HSte
         gameserver_has_ipv6_functions = true;
         return (ISteamGameServer *)(void *)(ISteamGameServer *)steam_gameserver;
     } else {
-        gameserver_has_ipv6_functions = true;
-        return (ISteamGameServer *)(void *)(ISteamGameServer *)steam_gameserver;
+        PRINT_DEBUG("Unsupported interface version: %s\\n", pchVersion);
+        return NULL;
     }
 
     return steam_gameserver;
@@ -541,7 +541,7 @@ ISteamMatchmakingServers *Steam_Client::GetISteamMatchmakingServers( HSteamUser 
 void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )
 {
     PRINT_DEBUG("GetISteamGenericInterface %s\n", pchVersion);
-    if (!steam_pipes.count(hSteamPipe)) return NULL;
+    if (!pchVersion || !steam_pipes.count(hSteamPipe)) return NULL;
 
     bool server = false;
     if (steam_pipes[hSteamPipe] == Steam_Pipe::SERVER) {
@@ -567,9 +567,9 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         } else if (strcmp(pchVersion, "SteamNetworkingSocketsSerialized004") == 0) {
             return (void *)(ISteamNetworkingSocketsSerialized004 *)steam_networking_sockets_serialized_temp;
         } else if (strcmp(pchVersion, "SteamNetworkingSocketsSerialized005") == 0) {
-            return (void *)(ISteamNetworkingSocketsSerialized005 *)steam_networking_sockets_serialized_temp;
+            return NULL;
         } else {
-            return (void *)(ISteamNetworkingSocketsSerialized005 *)steam_networking_sockets_serialized_temp;
+            return NULL;
         }
     } else if (strstr(pchVersion, "SteamNetworkingSockets") == pchVersion) {
         Steam_Networking_Sockets *steam_networking_sockets_temp;
@@ -594,7 +594,7 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         } else if (strcmp(pchVersion, "SteamNetworkingSockets009") == 0) {
             return (void *)(ISteamNetworkingSockets009 *) steam_networking_sockets_temp;
         } else {
-            return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
+            return NULL;
         }
     } else if (strstr(pchVersion, "SteamNetworkingMessages") == pchVersion) {
         Steam_Networking_Messages *steam_networking_messages_temp;
@@ -624,9 +624,9 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             } else if (strcmp(pchVersion, "SteamNetworkingUtils003") == 0) {
                 return (void *)(ISteamNetworkingUtils003 *)steam_networking_utils;
             } else if (strcmp(pchVersion, STEAMNETWORKINGUTILS_INTERFACE_VERSION) == 0) {
-                return (void *)(ISteamNetworkingUtils *)steam_networking_utils;
+                return NULL;
             } else {
-                return (void *)(ISteamNetworkingUtils *)steam_networking_utils;
+                return NULL;
             }
     } else if (strstr(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION") == pchVersion) {
         return GetISteamRemoteStorage(hSteamUser, hSteamPipe, pchVersion);
