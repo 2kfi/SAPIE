@@ -381,6 +381,7 @@ Auth_Ticket_Data Auth_Ticket_Manager::getTicketData( void *pTicket, int cbMaxTic
 
 uint32 Auth_Ticket_Manager::getTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket )
 {
+    if (pcbTicket) *pcbTicket = 0;
     if (!pTicket || cbMaxTicket < STEAM_TICKET_MIN_SIZE) return 0;
     if (cbMaxTicket > STEAM_AUTH_TICKET_SIZE) cbMaxTicket = STEAM_AUTH_TICKET_SIZE;
 
@@ -447,6 +448,8 @@ bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, con
 
 EBeginAuthSessionResult Auth_Ticket_Manager::beginAuth(const void *pAuthTicket, int cbAuthTicket, CSteamID steamID )
 {
+    if (cbAuthTicket < 0) return k_EBeginAuthSessionResultInvalidTicket;
+
     SteamAuthTicketFields fields;
     if (!parse_steam_auth_ticket(pAuthTicket, cbAuthTicket, &fields)) {
         return k_EBeginAuthSessionResultInvalidTicket;
