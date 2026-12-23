@@ -435,7 +435,7 @@ pub fn set_appid(path: &str, appid: u32) -> Result<()> {
     }
     let (_exe, dir) = canonical_game(path)?;
     let file = scoped(&dir, "steam_appid.txt")?;
-    fs::write(file, format!("{appid}\\n"))?;
+    fs::write(file, format!("{appid}\n"))?;
     Ok(())
 }
 
