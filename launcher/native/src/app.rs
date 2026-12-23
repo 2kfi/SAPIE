@@ -1934,7 +1934,7 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
     match s.nav_menu_open.as_deref() {
         Some("sapie") => {
             items.push(nav_menu_row("sapie-menu-row", vec![
-                menu_page_item("nav-remote-store", "Remote Store", Page::RemoteStore),
+                menu_page_item("nav-remote-store", "Server Library", Page::RemoteStore),
                 menu_page_item("nav-downloads", "Downloads", Page::Downloads),
                 menu_page_item("nav-settings", "Settings", Page::Settings),
                 menu_page_item("nav-logs", "Logs", Page::Logs),
@@ -4427,14 +4427,26 @@ fn remote_store_view(s: &SapieApp) -> El {
                 ))),
         );
         if games.is_empty() {
-            content = content.child(card(
-                "remote-store-empty",
-                "No published games",
-                vec![
-                    body_text("This SAPIE server has not published any games yet."),
-                    body_muted("Published games will appear here after the server administrator updates the library."),
-                ],
-            ));
+            content = content.child(
+                col()
+                    .key("remote-store-empty")
+                    .w_full()
+                    .padding(14.0)
+                    .gap(8.0)
+                    .radius(6.0)
+                    .fill(tokens::panel())
+                    .border(1.0, tokens::border())
+                    .child(
+                        text("No games published yet")
+                            .key("remote-store-empty-title")
+                            .font(card_heading_style())
+                            .color(tokens::text_color()),
+                    )
+                    .child(body_text("This SAPIE server has not published any games yet."))
+                    .child(body_muted(
+                        "Games will appear here after the server administrator publishes them.",
+                    )),
+            );
         } else {
             let mut cards = Vec::new();
             for game in games {
@@ -7346,12 +7358,14 @@ fn body_text(value: impl Into<String>) -> El {
     text(value.into())
         .font(body_text_style())
         .color(tokens::text_color())
+        .wrap()
 }
 
 fn body_muted(value: impl Into<String>) -> El {
     text(value.into())
         .font(secondary_text_style())
         .color(tokens::secondary())
+        .wrap()
 }
 
 fn empty_state(title: &str, description: &str) -> El {
@@ -7380,6 +7394,7 @@ fn banner(key: &'static str, title: &str, message: &str, tone: Color) -> El {
         .child(
             col()
                 .grow(1.0)
+                .min_w(0.0)
                 .gap(2.0)
                 .child(text(title.to_owned()).font(meta_text_style()).color(tokens::text_color()))
                 .child(body_muted(message.to_owned())),
