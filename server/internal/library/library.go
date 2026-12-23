@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sapie/sapie/server/internal/schema"
@@ -28,6 +29,8 @@ const (
 	maxPublishedExpandedBytes = int64(1 << 40)
 	libraryCachePolicy = "public, max-age=0, must-revalidate"
 )
+
+var catalogInitializationMu sync.Mutex
 
 type Library struct {
 	root string
@@ -120,21 +123,115 @@ type fileRule struct {
 }
 
 func New(root string) (*Library, error) {
+	absolute, err := resolveLibraryRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	result := &Library{root: absolute}
+	if err := result.ensureCatalog(); err != nil {
+		return nil, fmt.Errorf("initialize library catalogue: %w", err)
+	}
+	return result, nil
+}
+
+// EnsureCatalog creates and validates the published catalogue without replacing
+// existing data. It is shared with the package publisher so a first publish
+// cannot race with a server starting against a fresh library directory.
+func EnsureCatalog(root string) error {
+	absolute, err := resolveLibraryRoot(root)
+	if err != nil {
+		return err
+	}
+	if err := (&Library{root: absolute}).ensureCatalog(); err != nil {
+		return fmt.Errorf("initialize library catalogue: %w", err)
+	}
+	return nil
+}
+
+func resolveLibraryRoot(root string) (string, error) {
 	if strings.TrimSpace(root) == "" {
-		return nil, errors.New("library directory is required")
+		return "", errors.New("library directory is required")
 	}
 	absolute, err := filepath.Abs(root)
 	if err != nil {
-		return nil, fmt.Errorf("resolve library directory: %w", err)
+		return "", fmt.Errorf("resolve library directory: %w", err)
 	}
 	if err := os.MkdirAll(absolute, 0o750); err != nil {
-		return nil, fmt.Errorf("create library directory: %w", err)
+		return "", fmt.Errorf("create library directory: %w", err)
 	}
 	absolute, err = filepath.EvalSymlinks(absolute)
 	if err != nil {
-		return nil, fmt.Errorf("resolve library directory symlinks: %w", err)
+		return "", fmt.Errorf("resolve library directory symlinks: %w", err)
 	}
-	return &Library{root: absolute}, nil
+	return absolute, nil
+}
+
+func (l *Library) ensureCatalog() error {
+	catalogInitializationMu.Lock()
+	defer catalogInitializationMu.Unlock()
+
+	indexPath := filepath.Join(l.root, catalogName)
+	if _, err := os.Lstat(indexPath); err == nil {
+		if _, err := l.readCatalog(); err != nil {
+			return fmt.Errorf("existing %s is invalid: %w", catalogName, err)
+		}
+		return nil
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect %s: %w", catalogName, err)
+	}
+
+	empty := catalog{
+		SchemaVersion:  1,
+		LibraryRevision: 1,
+		UpdatedAt:      time.Now().UTC().Format(time.RFC3339),
+		Games:          []catalogGame{},
+	}
+	data, err := json.Marshal(empty)
+	if err != nil {
+		return fmt.Errorf("encode empty %s: %w", catalogName, err)
+	}
+	if err := schema.Validate("library-v1", data); err != nil {
+		return fmt.Errorf("validate empty %s: %w", catalogName, err)
+	}
+
+	temporary, err := os.CreateTemp(l.root, ".library-init-*")
+	if err != nil {
+		return fmt.Errorf("stage %s: %w", catalogName, err)
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+
+	if err := temporary.Chmod(0o640); err != nil {
+		_ = temporary.Close()
+		return fmt.Errorf("set %s permissions: %w", catalogName, err)
+	}
+	if _, err := temporary.Write(data); err != nil {
+		_ = temporary.Close()
+		return fmt.Errorf("write %s: %w", catalogName, err)
+	}
+	if err := temporary.Sync(); err != nil {
+		_ = temporary.Close()
+		return fmt.Errorf("sync %s: %w", catalogName, err)
+	}
+	if err := temporary.Close(); err != nil {
+		return fmt.Errorf("close staged %s: %w", catalogName, err)
+	}
+
+	// Linking the completed temporary file is an atomic create-if-absent
+	// operation. A concurrent process may win, but it is never overwritten.
+	if err := os.Link(temporaryPath, indexPath); err != nil {
+		if !os.IsExist(err) {
+			return fmt.Errorf("install %s: %w", catalogName, err)
+		}
+		if _, validationErr := l.readCatalog(); validationErr != nil {
+			return fmt.Errorf("existing %s is invalid: %w", catalogName, validationErr)
+		}
+		return nil
+	}
+	if _, err := l.readCatalog(); err != nil {
+		return fmt.Errorf("initialized %s is invalid: %w", catalogName, err)
+	}
+	return nil
 }
 
 // Handler returns the read-only HTTP surface. The caller decides which listener
