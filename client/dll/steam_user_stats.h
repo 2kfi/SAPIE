@@ -264,23 +264,25 @@ bool send_stats_set()
         const std::string &name = entry.first;
         const Stat_config &config = entry.second;
         if (config.type == STAT_TYPE_INT) {
-            int32 value = config.default_value_int;
+            if (local_storage->file_size(Local_Storage::stats_storage_folder, name) != sizeof(int32)) continue;
+            int32 value = 0;
             auto cached = stats_cache_int.find(name);
             if (cached != stats_cache_int.end()) {
                 value = cached->second;
             } else if (local_storage->get_data(Local_Storage::stats_storage_folder, name,
                        reinterpret_cast<char *>(&value), sizeof(value)) != sizeof(value)) {
-                value = config.default_value_int;
+                continue;
             }
             add_value(name, &value, sizeof(value));
         } else if (config.type == STAT_TYPE_FLOAT) {
-            float value = config.default_value_float;
+            if (local_storage->file_size(Local_Storage::stats_storage_folder, name) != sizeof(float)) continue;
+            float value = 0.0f;
             auto cached = stats_cache_float.find(name);
             if (cached != stats_cache_float.end()) {
                 value = cached->second;
             } else if (local_storage->get_data(Local_Storage::stats_storage_folder, name,
                        reinterpret_cast<char *>(&value), sizeof(value)) != sizeof(value)) {
-                value = config.default_value_float;
+                continue;
             }
             add_value(name, &value, sizeof(value));
         } else if (config.type == STAT_TYPE_AVGRATE) {
