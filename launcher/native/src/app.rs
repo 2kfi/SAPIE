@@ -694,23 +694,24 @@ impl SapieApp {
         let server = self.server.text.trim().to_owned();
         let username = self.username.text.trim().to_owned();
         if server.is_empty() || username.is_empty() || self.password.with_display(str::is_empty) {
+            self.error_title = Some("Missing information".to_owned());
             self.error = Some("Enter your server address, username and password.".into());
             return;
         }
         let password = self.password.take_secret();
         self.begin_work("Signing in to your server", move || {
             password.expose_secret(|secret| {
-                let state = service::sign_in(&server, &username, secret)?;
-                let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
-                    "Signed in over HTTPS. The session token is held in the operating system credential store.".to_owned()
-                } else {
-                    "Signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. The session token is held in the operating system credential store.".to_owned()
-                };
-                Ok(WorkResult::State {
-                    state,
-                    message,
-                    page: Some(Page::Home),
-                })
+                match service::sign_in(&server, &username, secret) {
+                    Ok(state) => {
+                        let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
+                            "Signed in over HTTPS. The session token is held in the operating system credential store.".to_owned()
+                        } else {
+                            "Signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. The session token is held in the operating system credential store.".to_owned()
+                        };
+                        Ok(WorkResult::State { state, message, page: Some(Page::Library) })
+                    }
+                    Err(failure) => Ok(WorkResult::AuthFailure { title: failure.title, message: failure.message }),
+                }
             })
         });
     }
@@ -722,24 +723,38 @@ impl SapieApp {
         }
         let server = self.server.text.trim().to_owned();
         let username = self.username.text.trim().to_owned();
-        if server.is_empty() || username.is_empty() || self.password.with_display(str::is_empty) {
-            self.error = Some("Enter your server address, username and password.".into());
+        let missing_field = server.is_empty()
+            || username.is_empty()
+            || self.password.with_display(str::is_empty)
+            || self.password_confirmation.with_display(str::is_empty);
+        if missing_field {
+            self.error_title = Some("Missing information".to_owned());
+            self.error = Some("Enter your server address, username, password and password confirmation.".into());
+            return;
+        }
+        let passwords_match = self.password.with_display(|password| {
+            self.password_confirmation.with_display(|confirmation| password == confirmation)
+        });
+        if !passwords_match {
+            self.error_title = Some("Passwords do not match".to_owned());
+            self.error = Some("Enter the same password in both password fields.".to_owned());
             return;
         }
         let password = self.password.take_secret();
+        self.password_confirmation.clear();
         self.begin_work("Creating your SAPIE account", move || {
             password.expose_secret(|secret| {
-                let state = service::register(&server, &username, secret)?;
-                let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
-                    "Account created and signed in over HTTPS. Your session token is held in the operating system credential store.".to_owned()
-                } else {
-                    "Account created and signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. Your session token is held in the operating system credential store.".to_owned()
-                };
-                Ok(WorkResult::State {
-                    state,
-                    message,
-                    page: Some(Page::Home),
-                })
+                match service::register(&server, &username, secret) {
+                    Ok(state) => {
+                        let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
+                            "Account created and signed in over HTTPS. Your session token is held in the operating system credential store.".to_owned()
+                        } else {
+                            "Account created and signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. The session token is held in the operating system credential store.".to_owned()
+                        };
+                        Ok(WorkResult::State { state, message, page: Some(Page::Library) })
+                    }
+                    Err(failure) => Ok(WorkResult::AuthFailure { title: failure.title, message: failure.message }),
+                }
             })
         });
     }
@@ -1309,6 +1324,14 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
                 }
                 _ => "No newer version was reported by the update service.".to_owned(),
             });
+        }
+        Ok(WorkResult::AuthFailure { title, message }) => {
+            s.offline = title == "Connection problem";
+            s.error_title = Some(title.clone());
+            s.error = Some(message.clone());
+            if !s.preview_mode {
+                service::append_log(&format!("{title}: {message}"));
+            }
         }
         Err(error) => {
             let lower = error.to_ascii_lowercase();
