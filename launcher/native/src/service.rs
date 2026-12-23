@@ -688,6 +688,6 @@ mod tests {
     #[test]
     fn appid_zero_is_rejected_before_any_game_files_are_changed() {
         let result = add_game("/this/path/does/not/exist.exe", Some(0));
-        assert_eq!(result.unwrap_err(), "Enter the game's real Steam App ID before adding it.");
+        assert_eq!(result.unwrap_err(), "Steam App ID must be a positive number.");
     }
 }
