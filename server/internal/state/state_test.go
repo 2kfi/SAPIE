@@ -353,7 +353,7 @@ func TestSetStatsPersistsAndScopesByAppID(t *testing.T) {
 		values[stat.Name] = string(stat.Value)
 		apps[stat.Name] = stat.Appid
 	}
-	if values["kills"] != "9" || values["deaths"] != "17" || values["wins"] != "3" {
+	if values["kills"] != "9" || values["deaths"] != string([]byte{0, 1, 2, 255}) || values["wins"] != "3" {
 		t.Fatalf("persisted stat values = %#v", values)
 	}
 	if apps["kills"] != 480 || apps["wins"] != 900 {
