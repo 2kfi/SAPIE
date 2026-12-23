@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"crypto/rand"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -492,7 +493,7 @@ func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameser
 		return
 	}
 	if advertised.GetOffline() {
-		if err := s.store.RemoveGameServer(session.steamID); err != nil {
+		if err := s.store.RemoveGameServer(session.steamID); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			log.Printf("session %d: remove game server advertisement: %v", session.steamID, err)
 		}
 		return
