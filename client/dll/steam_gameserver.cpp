@@ -356,7 +356,7 @@ bool Steam_GameServer::SendUserConnectAndAuthenticate( uint32 unIPClient, const 
 
 void Steam_GameServer::SendUserConnectAndAuthenticate( CSteamID steamIDUser, uint32 unIPClient, void *pvAuthBlob, uint32 cubAuthBlobSize )
 {
-    PRINT_DEBUG("SendUserConnectAndAuthenticate expected SteamID %llu\\n", steamIDUser.ConvertToUint64());
+    PRINT_DEBUG("SendUserConnectAndAuthenticate expected SteamID %llu\n", steamIDUser.ConvertToUint64());
     if (!steamIDUser.IsValid()) return;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     CSteamID authenticatedSteamID = k_steamIDNil;
