@@ -1248,6 +1248,10 @@ ISteamGameSearch *Steam_Client::GetISteamGameSearch( HSteamUser hSteamuser, HSte
 {
     PRINT_DEBUG("GetISteamGameSearch %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
+    if (!steam_interface_version_matches(pchVersion, "SteamMatchGameSearch001")) {
+        PRINT_DEBUG("Unsupported interface version: %s\\n", pchVersion);
+        return NULL;
+    }
 
     return steam_game_search;
 }
@@ -1279,6 +1283,10 @@ ISteamParties *Steam_Client::GetISteamParties( HSteamUser hSteamUser, HSteamPipe
 {
     PRINT_DEBUG("GetISteamParties %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
+    if (!steam_interface_version_matches(pchVersion, "SteamParties002")) {
+        PRINT_DEBUG("Unsupported interface version: %s\\n", pchVersion);
+        return NULL;
+    }
 
     return steam_parties;
 }
