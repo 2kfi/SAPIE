@@ -85,3 +85,25 @@ func (s *Store) RemoveGameServer(steamID uint64) error {
 	if n == 0 { return sql.ErrNoRows }
 	return nil
 }
+
+
+// GameServerBySteamID returns the directory entry for one authenticated server.
+func (s *Store) GameServerBySteamID(steamID uint64) (GameServer, error) {
+	var g GameServer
+	err := s.db.QueryRow(`SELECT steam_id, appid, ip, port, query_port, server_name,
+		map_name, game_description, product, mod_dir, region, tags, gamedata,
+		dedicated, password_protected, secure, max_players, num_players, bot_players, version
+		FROM game_servers WHERE steam_id = ?`, steamID).Scan(
+		&g.SteamID, &g.AppID, &g.IP, &g.Port, &g.QueryPort, &g.Name,
+		&g.Map, &g.Description, &g.Product, &g.ModDir, &g.Region, &g.Tags,
+		&g.GameData, &g.Dedicated, &g.PasswordProtected, &g.Secure,
+		&g.MaxPlayers, &g.Players, &g.BotPlayers, &g.Version)
+	return g, err
+}
+
+// GameServerCount returns the number of currently registered servers.
+func (s *Store) GameServerCount() (int, error) {
+	var count int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM game_servers`).Scan(&count)
+	return count, err
+}
