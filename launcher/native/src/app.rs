@@ -1044,7 +1044,7 @@ fn setup(s: &mut SapieApp, waker: Waker) {
     );
     s.about_icon = Some(cache.load(include_bytes!("../../../design/app-icon.svg").as_slice()));
     s.cream_glow = Some(cache.load(include_bytes!("../assets/cream-glow.webp").as_slice()));
-    s.downloads_icon = Some(cache.load(include_bytes!("../assets/downloads-icon.webp").as_slice()));
+    s.downloads_icon = Some(cache.load(include_bytes!("../assets/downloads-icon.svg").as_slice()));
     s.game_cover_fallback = Some(cache.load(include_bytes!("../assets/game-cover-fallback.webp").as_slice()));
     s.game_banner_fallback = Some(cache.load(include_bytes!("../assets/game-banner-fallback.webp").as_slice()));
     s.server_catalog_empty = Some(cache.load(include_bytes!("../assets/server-catalog-empty.webp").as_slice()));
