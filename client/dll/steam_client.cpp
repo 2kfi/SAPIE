@@ -17,6 +17,7 @@
 
 #include "steam_client.h"
 #include "settings_parser.h"
+#include "interface_version.h"
 
 static std::mutex kill_background_thread_mutex;
 static std::condition_variable kill_background_thread_cv;
@@ -310,35 +311,35 @@ ISteamUser *Steam_Client::GetISteamUser( HSteamUser hSteamUser, HSteamPipe hStea
     PRINT_DEBUG("GetISteamUser %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (strcmp(pchVersion, "SteamUser009") == 0) {
+    if (steam_interface_version_matches(pchVersion, "SteamUser009")) {
         return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser010") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser010")) {
         return (ISteamUser *)(void *)(ISteamUser010 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser011") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser011")) {
         return (ISteamUser *)(void *)(ISteamUser011 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser012") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser012")) {
         return (ISteamUser *)(void *)(ISteamUser012 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser013") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser013")) {
         return (ISteamUser *)(void *)(ISteamUser013 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser014") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser014")) {
         return (ISteamUser *)(void *)(ISteamUser014 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser015") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser015")) {
         return (ISteamUser *)(void *)(ISteamUser015 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser016") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser016")) {
         return (ISteamUser *)(void *)(ISteamUser016 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser017") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser017")) {
         return (ISteamUser *)(void *)(ISteamUser017 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser018") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser018")) {
         return (ISteamUser *)(void *)(ISteamUser018 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser019") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser019")) {
         return (ISteamUser *)(void *)(ISteamUser019 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser020") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser020")) {
         return (ISteamUser *)(void *)(ISteamUser020 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser021") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser021")) {
         return (ISteamUser *)(void *)(ISteamUser021 *)steam_user;
-    } else if (strcmp(pchVersion, "SteamUser022") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser022")) {
         return (ISteamUser *)(void *)(ISteamUser022 *)steam_user;
-    } else if (strcmp(pchVersion, STEAMUSER_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMUSER_INTERFACE_VERSION)) {
         return (ISteamUser *)(void *)(ISteamUser *)steam_user;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -354,31 +355,31 @@ ISteamGameServer *Steam_Client::GetISteamGameServer( HSteamUser hSteamUser, HSte
     PRINT_DEBUG("GetISteamGameServer %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (strcmp(pchVersion, "SteamGameServer004") == 0) {
+    if (steam_interface_version_matches(pchVersion, "SteamGameServer004")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer004 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer005")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer005 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer006") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer006")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer008 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer007") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer007")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer008 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer008") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer008")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer008 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer009") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer009")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer009 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer010") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer010")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer010 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer011") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer011")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer011 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer012") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer012")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer012 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer013") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer013")) {
         gameserver_has_ipv6_functions = true;
         return (ISteamGameServer *)(void *)(ISteamGameServer013 *)steam_gameserver;
-    } else if (strcmp(pchVersion, "SteamGameServer014") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer014")) {
         gameserver_has_ipv6_functions = true;
         return (ISteamGameServer *)(void *)(ISteamGameServer014 *)steam_gameserver;
-    } else if (strcmp(pchVersion, STEAMGAMESERVER_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMGAMESERVER_INTERFACE_VERSION)) {
         gameserver_has_ipv6_functions = true;
         return (ISteamGameServer *)(void *)(ISteamGameServer *)steam_gameserver;
     } else {
@@ -407,35 +408,35 @@ ISteamFriends *Steam_Client::GetISteamFriends( HSteamUser hSteamUser, HSteamPipe
     PRINT_DEBUG("GetISteamFriends %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (strcmp(pchVersion, "SteamFriends003") == 0) {
+    if (steam_interface_version_matches(pchVersion, "SteamFriends003")) {
         return (ISteamFriends *)(void *)(ISteamFriends003 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends004")) {
         return (ISteamFriends *)(void *)(ISteamFriends004 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends005")) {
         return (ISteamFriends *)(void *)(ISteamFriends005 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends006") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends006")) {
         return (ISteamFriends *)(void *)(ISteamFriends006 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends007") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends007")) {
         return (ISteamFriends *)(void *)(ISteamFriends007 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends008") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends008")) {
         return (ISteamFriends *)(void *)(ISteamFriends008 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends009") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends009")) {
         return (ISteamFriends *)(void *)(ISteamFriends009 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends010") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends010")) {
         return (ISteamFriends *)(void *)(ISteamFriends010 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends011") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends011")) {
         return (ISteamFriends *)(void *)(ISteamFriends011 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends012") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends012")) {
         return (ISteamFriends *)(void *)(ISteamFriends012 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends013") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends013")) {
         return (ISteamFriends *)(void *)(ISteamFriends013 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends014") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends014")) {
         return (ISteamFriends *)(void *)(ISteamFriends014 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends015") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends015")) {
         return (ISteamFriends *)(void *)(ISteamFriends015 *)steam_friends;
-    } else if (strcmp(pchVersion, "SteamFriends016") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends016")) {
         return (ISteamFriends *)(void *)(ISteamFriends016 *)steam_friends;
-    } else if (strcmp(pchVersion, STEAMFRIENDS_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMFRIENDS_INTERFACE_VERSION)) {
         return (ISteamFriends *)(void *)(ISteamFriends *)steam_friends;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -459,23 +460,23 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
         steam_utils_temp = steam_utils;
     }
 
-    if (strcmp(pchVersion, "SteamUtils002") == 0) {
+    if (steam_interface_version_matches(pchVersion, "SteamUtils002")) {
         return (ISteamUtils *)(void *)(ISteamUtils002 *)steam_utils_temp;
-    } else if (strcmp(pchVersion, "SteamUtils003") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUtils003")) {
         return (ISteamUtils *)(void *)(ISteamUtils003 *)steam_utils_temp;
-    } else if (strcmp(pchVersion, "SteamUtils004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUtils004")) {
         return (ISteamUtils *)(void *)(ISteamUtils004 *)steam_utils_temp;
-    } else if (strcmp(pchVersion, "SteamUtils005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUtils005")) {
         return (ISteamUtils *)(void *)(ISteamUtils005 *)steam_utils_temp;
-    } else if (strcmp(pchVersion, "SteamUtils006") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUtils006")) {
         return (ISteamUtils *)(void *)(ISteamUtils006 *)steam_utils_temp;
-    } else if (strcmp(pchVersion, "SteamUtils007") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUtils007")) {
         return (ISteamUtils *)(void *)(ISteamUtils007 *)steam_utils_temp;
-    } else if (strcmp(pchVersion, "SteamUtils008") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUtils008")) {
         return (ISteamUtils *)(void *)(ISteamUtils008 *)steam_utils_temp;
-    } else if (strcmp(pchVersion, "SteamUtils009") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamUtils009")) {
         return (ISteamUtils *)(void *)(ISteamUtils009 *)steam_utils_temp;
-    } else if (strcmp(pchVersion, STEAMUTILS_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMUTILS_INTERFACE_VERSION)) {
         return (ISteamUtils *)(void *)(ISteamUtils *)steam_utils_temp;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -491,24 +492,24 @@ ISteamMatchmaking *Steam_Client::GetISteamMatchmaking( HSteamUser hSteamUser, HS
     PRINT_DEBUG("GetISteamMatchmaking %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (strcmp(pchVersion, "SteamMatchMaking001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "SteamMatchMaking001")) {
         //TODO
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking002 *)steam_matchmaking;
-    } else if (strcmp(pchVersion, "SteamMatchMaking002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking002")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking002 *)steam_matchmaking;
-    } else if (strcmp(pchVersion, "SteamMatchMaking003") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking003")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking003 *)steam_matchmaking;
-    } else if (strcmp(pchVersion, "SteamMatchMaking004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking004")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking004 *)steam_matchmaking;
-    } else if (strcmp(pchVersion, "SteamMatchMaking005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking005")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking005 *)steam_matchmaking;
-    } else if (strcmp(pchVersion, "SteamMatchMaking006") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking006")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking006 *)steam_matchmaking;
-    } else if (strcmp(pchVersion, "SteamMatchMaking007") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking007")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking007 *)steam_matchmaking;
-    } else if (strcmp(pchVersion, "SteamMatchMaking008") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking008")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking008 *)steam_matchmaking;
-    } else if (strcmp(pchVersion, STEAMMATCHMAKING_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKING_INTERFACE_VERSION)) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking *)steam_matchmaking;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -525,9 +526,9 @@ ISteamMatchmakingServers *Steam_Client::GetISteamMatchmakingServers( HSteamUser 
     PRINT_DEBUG("GetISteamMatchmakingServers %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (strcmp(pchVersion, "SteamMatchMakingServers001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers001")) {
         return (ISteamMatchmakingServers *)(void *)(ISteamMatchmakingServers001 *)steam_matchmaking_servers;
-    } else if (strcmp(pchVersion, STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION)) {
         return steam_matchmaking_servers;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -560,13 +561,13 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             steam_networking_sockets_serialized_temp = steam_networking_sockets_serialized;
         }
 
-        if (strcmp(pchVersion, "SteamNetworkingSocketsSerialized002") == 0) {
+        if (steam_interface_version_matches(pchVersion, "SteamNetworkingSocketsSerialized002")) {
             return (void *)(ISteamNetworkingSocketsSerialized002 *)steam_networking_sockets_serialized_temp;
-        } else if (strcmp(pchVersion, "SteamNetworkingSocketsSerialized003") == 0) {
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSocketsSerialized003")) {
             return (void *)(ISteamNetworkingSocketsSerialized003 *)steam_networking_sockets_serialized_temp;
-        } else if (strcmp(pchVersion, "SteamNetworkingSocketsSerialized004") == 0) {
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSocketsSerialized004")) {
             return (void *)(ISteamNetworkingSocketsSerialized004 *)steam_networking_sockets_serialized_temp;
-        } else if (strcmp(pchVersion, "SteamNetworkingSocketsSerialized005") == 0) {
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSocketsSerialized005")) {
             return (void *)(ISteamNetworkingSocketsSerialized005 *)steam_networking_sockets_serialized_temp;
         } else {
             return NULL;
@@ -579,19 +580,19 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             steam_networking_sockets_temp = steam_networking_sockets;
         }
 
-        if (strcmp(pchVersion, "SteamNetworkingSockets001") == 0) {
+        if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets001")) {
             return (void *)(ISteamNetworkingSockets001 *) steam_networking_sockets_temp;
-        } else if (strcmp(pchVersion, "SteamNetworkingSockets002") == 0) {
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets002")) {
             return (void *)(ISteamNetworkingSockets002 *) steam_networking_sockets_temp;
-        } else if (strcmp(pchVersion, "SteamNetworkingSockets003") == 0) {
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets003")) {
             return (void *)(ISteamNetworkingSockets003 *) steam_networking_sockets_temp;
-        } else if (strcmp(pchVersion, "SteamNetworkingSockets004") == 0) {
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets004")) {
             return (void *)(ISteamNetworkingSockets004 *) steam_networking_sockets_temp;
-        } else if (strcmp(pchVersion, "SteamNetworkingSockets006") == 0) {
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets006")) {
             return (void *)(ISteamNetworkingSockets006 *) steam_networking_sockets_temp;
-        } else if (strcmp(pchVersion, "SteamNetworkingSockets008") == 0) {
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets008")) {
             return (void *)(ISteamNetworkingSockets008 *) steam_networking_sockets_temp;
-        } else if (strcmp(pchVersion, "SteamNetworkingSockets009") == 0) {
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets009")) {
             return (void *)(ISteamNetworkingSockets009 *) steam_networking_sockets_temp;
         } else {
             return NULL;
@@ -617,13 +618,13 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
     } else if (strstr(pchVersion, STEAMTV_INTERFACE_VERSION) == pchVersion) {
         return (void *)(ISteamTV *)steam_tv;
     } else if (strstr(pchVersion, "SteamNetworkingUtils") == pchVersion) {
-            if (strcmp(pchVersion, "SteamNetworkingUtils001") == 0) {
+            if (steam_interface_version_matches(pchVersion, "SteamNetworkingUtils001")) {
                 return (void *)(ISteamNetworkingUtils001 *)steam_networking_utils;
-            } else if (strcmp(pchVersion, "SteamNetworkingUtils002") == 0) {
+            } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingUtils002")) {
                 return (void *)(ISteamNetworkingUtils002 *)steam_networking_utils;
-            } else if (strcmp(pchVersion, "SteamNetworkingUtils003") == 0) {
+            } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingUtils003")) {
                 return (void *)(ISteamNetworkingUtils003 *)steam_networking_utils;
-            } else if (strcmp(pchVersion, STEAMNETWORKINGUTILS_INTERFACE_VERSION) == 0) {
+            } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGUTILS_INTERFACE_VERSION)) {
                 return (void *)(ISteamNetworkingUtils *)steam_networking_utils;
             } else {
                 return NULL;
@@ -697,31 +698,31 @@ ISteamUserStats *Steam_Client::GetISteamUserStats( HSteamUser hSteamUser, HSteam
     PRINT_DEBUG("GetISteamUserStats %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION001")) {
         //TODO
         return (ISteamUserStats *)(void *)(ISteamUserStats003 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION002")) {
         //TODO
         return (ISteamUserStats *)(void *)(ISteamUserStats003 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION003") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION003")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats003 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION004")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats004 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION005")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats005 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION006") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION006")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats006 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION007") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION007")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats007 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION008") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION008")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats008 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION009") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION009")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats009 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION010") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION010")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats010 *)steam_user_stats;
-    } else if (strcmp(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION011") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION011")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats011 *)steam_user_stats;
-    } else if (strcmp(pchVersion, STEAMUSERSTATS_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMUSERSTATS_INTERFACE_VERSION)) {
         return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -736,7 +737,7 @@ ISteamGameServerStats *Steam_Client::GetISteamGameServerStats( HSteamUser hSteam
 {
     PRINT_DEBUG("GetISteamGameServerStats %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    if (strcmp(pchVersion, STEAMGAMESERVERSTATS_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMGAMESERVERSTATS_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
@@ -757,21 +758,21 @@ ISteamApps *Steam_Client::GetISteamApps( HSteamUser hSteamUser, HSteamPipe hStea
     } else {
         steam_apps_temp = steam_apps;
     }
-    if (strcmp(pchVersion, "STEAMAPPS_INTERFACE_VERSION001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION001")) {
         return (ISteamApps *)(void *)(ISteamApps001 *)steam_apps_temp;
-    } else if (strcmp(pchVersion, "STEAMAPPS_INTERFACE_VERSION002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION002")) {
         return (ISteamApps *)(void *)(ISteamApps002 *)steam_apps_temp;
-    } else if (strcmp(pchVersion, "STEAMAPPS_INTERFACE_VERSION003") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION003")) {
         return (ISteamApps *)(void *)(ISteamApps003 *)steam_apps_temp;
-    } else if (strcmp(pchVersion, "STEAMAPPS_INTERFACE_VERSION004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION004")) {
         return (ISteamApps *)(void *)(ISteamApps004 *)steam_apps_temp;
-    } else if (strcmp(pchVersion, "STEAMAPPS_INTERFACE_VERSION005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION005")) {
         return (ISteamApps *)(void *)(ISteamApps005 *)steam_apps_temp;
-    } else if (strcmp(pchVersion, "STEAMAPPS_INTERFACE_VERSION006") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION006")) {
         return (ISteamApps *)(void *)(ISteamApps006 *)steam_apps_temp;
-    } else if (strcmp(pchVersion, "STEAMAPPS_INTERFACE_VERSION007") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION007")) {
         return (ISteamApps *)(void *)(ISteamApps007 *)steam_apps_temp;
-    } else if (strcmp(pchVersion, STEAMAPPS_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMAPPS_INTERFACE_VERSION)) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -795,17 +796,17 @@ ISteamNetworking *Steam_Client::GetISteamNetworking( HSteamUser hSteamUser, HSte
         steam_networking_temp = steam_networking;
     }
 
-    if (strcmp(pchVersion, "SteamNetworking001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "SteamNetworking001")) {
         return (ISteamNetworking *)(void *)(ISteamNetworking001 *)steam_networking_temp;
-    } else if (strcmp(pchVersion, "SteamNetworking002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamNetworking002")) {
         return (ISteamNetworking *)(void *)(ISteamNetworking002 *)steam_networking_temp;
-    } else if (strcmp(pchVersion, "SteamNetworking003") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamNetworking003")) {
         return (ISteamNetworking *)(void *)(ISteamNetworking003 *)steam_networking_temp;
-    } else if (strcmp(pchVersion, "SteamNetworking004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamNetworking004")) {
         return (ISteamNetworking *)(void *)(ISteamNetworking004 *)steam_networking_temp;
-    } else if (strcmp(pchVersion, "SteamNetworking005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamNetworking005")) {
         return (ISteamNetworking *)(void *)(ISteamNetworking005 *)steam_networking_temp;
-    } else if (strcmp(pchVersion, STEAMNETWORKING_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKING_INTERFACE_VERSION)) {
         return (ISteamNetworking *)(void *)(ISteamNetworking *)steam_networking_temp;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -821,35 +822,35 @@ ISteamRemoteStorage *Steam_Client::GetISteamRemoteStorage( HSteamUser hSteamuser
     PRINT_DEBUG("GetISteamRemoteStorage %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
 
-    if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION001")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage001 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION002")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage002 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION003") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION003")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage003 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION004")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage004 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION005")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage005 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION006") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION006")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage006 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION007") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION007")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage007 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION008") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION008")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage008 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION009") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION009")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage009 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION010") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION010")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage010 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION011") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION011")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage011 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION012") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION012")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage012 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION013") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION013")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage013 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION014") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION014")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage014 *)steam_remote_storage;
-    } else if (strcmp(pchVersion, STEAMREMOTESTORAGE_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMREMOTESTORAGE_INTERFACE_VERSION)) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage *)steam_remote_storage;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -864,7 +865,7 @@ ISteamScreenshots *Steam_Client::GetISteamScreenshots( HSteamUser hSteamuser, HS
 {
     PRINT_DEBUG("GetISteamScreenshots %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    if (strcmp(pchVersion, STEAMSCREENSHOTS_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMSCREENSHOTS_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
@@ -941,11 +942,11 @@ ISteamHTTP *Steam_Client::GetISteamHTTP( HSteamUser hSteamuser, HSteamPipe hStea
         steam_http_temp = steam_http;
     }
 
-    if (strcmp(pchVersion, "STEAMHTTP_INTERFACE_VERSION001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "STEAMHTTP_INTERFACE_VERSION001")) {
         return (ISteamHTTP *)(void *)(ISteamHTTP001 *)steam_http_temp;
-    } else if (strcmp(pchVersion, "STEAMHTTP_INTERFACE_VERSION002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMHTTP_INTERFACE_VERSION002")) {
         return (ISteamHTTP *)(void *)(ISteamHTTP002 *)steam_http_temp;
-    } else if (strcmp(pchVersion, STEAMHTTP_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMHTTP_INTERFACE_VERSION)) {
         return (ISteamHTTP *)(void *)(ISteamHTTP *)steam_http_temp;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -960,7 +961,7 @@ void *Steam_Client::DEPRECATED_GetISteamUnifiedMessages( HSteamUser hSteamuser, 
 {
     PRINT_DEBUG("DEPRECATED_GetISteamUnifiedMessages %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    if (strcmp(pchVersion, STEAMUNIFIEDMESSAGES_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMUNIFIEDMESSAGES_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
@@ -972,7 +973,7 @@ ISteamUnifiedMessages *Steam_Client::GetISteamUnifiedMessages( HSteamUser hSteam
 {
     PRINT_DEBUG("GetISteamUnifiedMessages %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    if (strcmp(pchVersion, STEAMUNIFIEDMESSAGES_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMUNIFIEDMESSAGES_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
@@ -986,22 +987,22 @@ ISteamController *Steam_Client::GetISteamController( HSteamUser hSteamUser, HSte
     PRINT_DEBUG("GetISteamController %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (strcmp(pchVersion, "STEAMCONTROLLER_INTERFACE_VERSION") == 0) {
+    if (steam_interface_version_matches(pchVersion, "STEAMCONTROLLER_INTERFACE_VERSION")) {
         return (ISteamController *)(void *)(ISteamController001 *)steam_controller;
-    } else if (strcmp(pchVersion, "STEAMCONTROLLER_INTERFACE_VERSION_002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMCONTROLLER_INTERFACE_VERSION_002")) {
         //I'm pretty sure this interface is never actually used
         return (ISteamController *)(void *)(ISteamController003 *)steam_controller;
-    } else if (strcmp(pchVersion, "SteamController003") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamController003")) {
         return (ISteamController *)(void *)(ISteamController003 *)steam_controller;
-    } else if (strcmp(pchVersion, "SteamController004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamController004")) {
         return (ISteamController *)(void *)(ISteamController004 *)steam_controller;
-    } else if (strcmp(pchVersion, "SteamController005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamController005")) {
         return (ISteamController *)(void *)(ISteamController005 *)steam_controller;
-    } else if (strcmp(pchVersion, "SteamController006") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamController006")) {
         return (ISteamController *)(void *)(ISteamController006 *)steam_controller;
-    } else if (strcmp(pchVersion, "SteamController007") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamController007")) {
         return (ISteamController *)(void *)(ISteamController007 *)steam_controller;
-    } else if (strcmp(pchVersion, STEAMCONTROLLER_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMCONTROLLER_INTERFACE_VERSION)) {
         return (ISteamController *)(void *)(ISteamController *)steam_controller;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -1024,43 +1025,43 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
         steam_ugc_temp = steam_ugc;
     }
 
-    if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION") == 0) {
+    if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION")) {
         //Is this actually a valid interface version?
         return (ISteamUGC *)(void *)(ISteamUGC001 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION001") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION001")) {
         return (ISteamUGC *)(void *)(ISteamUGC001 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION002")) {
         return (ISteamUGC *)(void *)(ISteamUGC002 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION003") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION003")) {
         return (ISteamUGC *)(void *)(ISteamUGC003 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION004")) {
         return (ISteamUGC *)(void *)(ISteamUGC004 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION005")) {
         return (ISteamUGC *)(void *)(ISteamUGC005 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION006") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION006")) {
         return (ISteamUGC *)(void *)(ISteamUGC006 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION007") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION007")) {
         return (ISteamUGC *)(void *)(ISteamUGC007 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION008") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION008")) {
         return (ISteamUGC *)(void *)(ISteamUGC008 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION009") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION009")) {
         return (ISteamUGC *)(void *)(ISteamUGC009 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION010") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION010")) {
         return (ISteamUGC *)(void *)(ISteamUGC010 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION011") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION011")) {
         //TODO ?
         return (ISteamUGC *)(void *)(ISteamUGC012 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION012") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION012")) {
         return (ISteamUGC *)(void *)(ISteamUGC012 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION013") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION013")) {
         return (ISteamUGC *)(void *)(ISteamUGC013 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION014") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION014")) {
         return (ISteamUGC *)(void *)(ISteamUGC014 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION015") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION015")) {
         return (ISteamUGC *)(void *)(ISteamUGC015 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, "STEAMUGC_INTERFACE_VERSION016") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION016")) {
         return (ISteamUGC *)(void *)(ISteamUGC016 *)steam_ugc_temp;
-    } else if (strcmp(pchVersion, STEAMUGC_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMUGC_INTERFACE_VERSION)) {
         return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -1075,7 +1076,7 @@ ISteamAppList *Steam_Client::GetISteamAppList( HSteamUser hSteamUser, HSteamPipe
 {
     PRINT_DEBUG("GetISteamAppList %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
-    if (strcmp(pchVersion, STEAMAPPLIST_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMAPPLIST_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
@@ -1088,7 +1089,7 @@ ISteamMusic *Steam_Client::GetISteamMusic( HSteamUser hSteamuser, HSteamPipe hSt
 {
     PRINT_DEBUG("GetISteamMusic %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    if (strcmp(pchVersion, STEAMMUSIC_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMMUSIC_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
@@ -1101,7 +1102,7 @@ ISteamMusicRemote *Steam_Client::GetISteamMusicRemote(HSteamUser hSteamuser, HSt
 {
     PRINT_DEBUG("GetISteamMusicRemote %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    if (strcmp(pchVersion, STEAMMUSICREMOTE_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMMUSICREMOTE_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
@@ -1115,15 +1116,15 @@ ISteamHTMLSurface *Steam_Client::GetISteamHTMLSurface(HSteamUser hSteamuser, HSt
     PRINT_DEBUG("GetISteamHTMLSurface %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
 
-    if (strcmp(pchVersion, "STEAMHTMLSURFACE_INTERFACE_VERSION_001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "STEAMHTMLSURFACE_INTERFACE_VERSION_001")) {
         return (ISteamHTMLSurface *)(void *)(ISteamHTMLSurface001 *)steam_HTMLsurface;
-    } else if (strcmp(pchVersion, "STEAMHTMLSURFACE_INTERFACE_VERSION_002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMHTMLSURFACE_INTERFACE_VERSION_002")) {
         return (ISteamHTMLSurface *)(void *)(ISteamHTMLSurface002 *)steam_HTMLsurface;
-    } else if (strcmp(pchVersion, "STEAMHTMLSURFACE_INTERFACE_VERSION_003") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMHTMLSURFACE_INTERFACE_VERSION_003")) {
         return (ISteamHTMLSurface *)(void *)(ISteamHTMLSurface003 *)steam_HTMLsurface;
-    } else if (strcmp(pchVersion, "STEAMHTMLSURFACE_INTERFACE_VERSION_004") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMHTMLSURFACE_INTERFACE_VERSION_004")) {
         return (ISteamHTMLSurface *)(void *)(ISteamHTMLSurface004 *)steam_HTMLsurface;
-    } else if (strcmp(pchVersion, STEAMHTMLSURFACE_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMHTMLSURFACE_INTERFACE_VERSION)) {
         return (ISteamHTMLSurface *)(void *)(ISteamHTMLSurface *)steam_HTMLsurface;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -1175,11 +1176,11 @@ ISteamInventory *Steam_Client::GetISteamInventory( HSteamUser hSteamuser, HSteam
         steam_inventory_temp = steam_inventory;
     }
 
-    if (strcmp(pchVersion, "STEAMINVENTORY_INTERFACE_V001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "STEAMINVENTORY_INTERFACE_V001")) {
         return (ISteamInventory *)(void *)(ISteamInventory001 *)steam_inventory_temp;
-    } else if (strcmp(pchVersion, "STEAMINVENTORY_INTERFACE_V002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "STEAMINVENTORY_INTERFACE_V002")) {
         return (ISteamInventory *)(void *)(ISteamInventory002 *)steam_inventory_temp;
-    } else if (strcmp(pchVersion, STEAMINVENTORY_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMINVENTORY_INTERFACE_VERSION)) {
         return (ISteamInventory *)(void *)(ISteamInventory *)steam_inventory_temp;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -1194,7 +1195,7 @@ ISteamVideo *Steam_Client::GetISteamVideo( HSteamUser hSteamuser, HSteamPipe hSt
 {
     PRINT_DEBUG("GetISteamVideo %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    if (strcmp(pchVersion, STEAMVIDEO_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMVIDEO_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
@@ -1207,7 +1208,7 @@ ISteamParentalSettings *Steam_Client::GetISteamParentalSettings( HSteamUser hSte
 {
     PRINT_DEBUG("GetISteamParentalSettings %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    if (strcmp(pchVersion, STEAMPARENTALSETTINGS_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMPARENTALSETTINGS_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
@@ -1219,7 +1220,7 @@ ISteamMasterServerUpdater *Steam_Client::GetISteamMasterServerUpdater( HSteamUse
 {
     PRINT_DEBUG("GetISteamMasterServerUpdater %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
-    if (strcmp(pchVersion, STEAMMASTERSERVERUPDATER_INTERFACE_VERSION) != 0) return NULL;
+    if (!steam_interface_version_matches(pchVersion, STEAMMASTERSERVERUPDATER_INTERFACE_VERSION)) return NULL;
     return steam_masterserver_updater;
 }
 
@@ -1246,13 +1247,13 @@ ISteamInput *Steam_Client::GetISteamInput( HSteamUser hSteamUser, HSteamPipe hSt
     PRINT_DEBUG("GetISteamInput %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (strcmp(pchVersion, "SteamInput001") == 0) {
+    if (steam_interface_version_matches(pchVersion, "SteamInput001")) {
         return (ISteamInput *)(void *)(ISteamInput001 *)steam_controller;
-    } else if (strcmp(pchVersion, "SteamInput002") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamInput002")) {
         return (ISteamInput *)(void *)(ISteamInput002 *)steam_controller;
-    } else if (strcmp(pchVersion, "SteamInput005") == 0) {
+    } else if (steam_interface_version_matches(pchVersion, "SteamInput005")) {
         return (ISteamInput *)(void *)(ISteamInput005 *)steam_controller;
-    } else if (strcmp(pchVersion, STEAMINPUT_INTERFACE_VERSION) == 0) {
+    } else if (steam_interface_version_matches(pchVersion, STEAMINPUT_INTERFACE_VERSION)) {
         return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
     } else {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion ? pchVersion : "(null)");
@@ -1276,7 +1277,7 @@ ISteamRemotePlay *Steam_Client::GetISteamRemotePlay( HSteamUser hSteamUser, HSte
     PRINT_DEBUG("GetISteamRemotePlay %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (strcmp(pchVersion, STEAMREMOTEPLAY_INTERFACE_VERSION) != 0) {
+    if (!steam_interface_version_matches(pchVersion, STEAMREMOTEPLAY_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version: %s\n", pchVersion);
         return NULL;
     }
