@@ -4,7 +4,7 @@ use crate::tokens;
 use gilrs::{Axis, Button, EventType, Gilrs};
 use rune::{
     AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Key, KeyEvent, Latest, ScrollSpec,
-    SecretInput, SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, spacer, text,
+    SecretInput, SurfaceFit, TextEdit, TextStyle, Transition, Tx, Waker, col, el, row, spacer, text,
     text_input, secret_input,
 };
 use sapie_core::metadata::{preferred_cover_path, ArtworkAsset, ArtworkKind, GameMetadata, GameRating};
@@ -57,6 +57,7 @@ enum MetadataRefreshRequest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     SignIn,
+    CreateAccount,
     Home,
     Library,
     RemoteStore,
@@ -73,10 +74,15 @@ enum Page {
     Logs,
 }
 
+fn initial_page(authenticated: bool) -> Page {
+    if authenticated { Page::Library } else { Page::SignIn }
+}
+
 impl Page {
     fn key(self) -> &'static str {
         match self {
             Self::SignIn => "sign-in",
+            Self::CreateAccount => "create-account",
             Self::Home => "home",
             Self::Library => "library",
             Self::RemoteStore => "remote-store",
@@ -112,6 +118,7 @@ enum WorkResult {
         message: String,
         page: Option<Page>,
     },
+    AuthFailure { title: String, message: String },
     Remote {
         page: Page,
         value: Value,
@@ -140,6 +147,7 @@ pub struct SapieApp {
     server: TextEdit,
     username: TextEdit,
     password: SecretInput,
+    password_confirmation: SecretInput,
     add_path: TextEdit,
     add_appid: TextEdit,
     auto_detect_metadata: bool,
@@ -159,6 +167,7 @@ pub struct SapieApp {
     offline: bool,
     preview_mode: bool,
     error: Option<String>,
+    error_title: Option<String>,
     notice: Option<String>,
     log_cache: String,
     worker: Latest<Result<WorkResult, String>>,
@@ -241,7 +250,7 @@ impl SapieApp {
             server: TextEdit::new(state.server.clone().unwrap_or_default()),
             username: TextEdit::new(state.username.clone().unwrap_or_default()),
             state,
-            page: if authenticated { Page::Home } else { Page::SignIn },
+            page: initial_page(authenticated),
             selected_game: None,
             pending_remove: None,
             pending_remote_uninstall: None,
@@ -250,6 +259,7 @@ impl SapieApp {
             library_sort: LibrarySort::LastPlayed,
             library_layout: LibraryLayout::Grid,
             password: SecretInput::default(),
+            password_confirmation: SecretInput::default(),
             add_path: TextEdit::default(),
             add_appid: TextEdit::default(),
             auto_detect_metadata: true,
@@ -268,6 +278,7 @@ impl SapieApp {
             busy_label: String::new(),
             offline: false,
             preview_mode,
+            error_title: initial_error.as_ref().map(|_| "Local profile problem".to_owned()),
             error: initial_error,
             notice: None,
             log_cache: if preview_mode {
@@ -325,6 +336,7 @@ impl SapieApp {
         self.busy = true;
         self.busy_label = label.to_owned();
         self.error = None;
+        self.error_title = None;
         self.notice = None;
         if !self.preview_mode {
             service::append_log(&format!("Started: {label}"));
@@ -334,7 +346,13 @@ impl SapieApp {
 
     fn navigate(&mut self, page: Page) {
         self.error = None;
+        self.error_title = None;
         self.notice = None;
+        self.nav_menu_open = None;
+        if page == Page::CreateAccount || page == Page::SignIn {
+            self.password.clear();
+            self.password_confirmation.clear();
+        }
         self.about_feedback = None;
         self.licenses_open = false;
         self.page = page;
@@ -683,23 +701,24 @@ impl SapieApp {
         let server = self.server.text.trim().to_owned();
         let username = self.username.text.trim().to_owned();
         if server.is_empty() || username.is_empty() || self.password.with_display(str::is_empty) {
+            self.error_title = Some("Missing information".to_owned());
             self.error = Some("Enter your server address, username and password.".into());
             return;
         }
         let password = self.password.take_secret();
         self.begin_work("Signing in to your server", move || {
             password.expose_secret(|secret| {
-                let state = service::sign_in(&server, &username, secret)?;
-                let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
-                    "Signed in over HTTPS. The session token is held in the operating system credential store.".to_owned()
-                } else {
-                    "Signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. The session token is held in the operating system credential store.".to_owned()
-                };
-                Ok(WorkResult::State {
-                    state,
-                    message,
-                    page: Some(Page::Home),
-                })
+                match service::sign_in(&server, &username, secret) {
+                    Ok(state) => {
+                        let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
+                            "Signed in over HTTPS. The session token is held in the operating system credential store.".to_owned()
+                        } else {
+                            "Signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. The session token is held in the operating system credential store.".to_owned()
+                        };
+                        Ok(WorkResult::State { state, message, page: Some(Page::Library) })
+                    }
+                    Err(failure) => Ok(WorkResult::AuthFailure { title: failure.title, message: failure.message }),
+                }
             })
         });
     }
@@ -711,24 +730,38 @@ impl SapieApp {
         }
         let server = self.server.text.trim().to_owned();
         let username = self.username.text.trim().to_owned();
-        if server.is_empty() || username.is_empty() || self.password.with_display(str::is_empty) {
-            self.error = Some("Enter your server address, username and password.".into());
+        let missing_field = server.is_empty()
+            || username.is_empty()
+            || self.password.with_display(str::is_empty)
+            || self.password_confirmation.with_display(str::is_empty);
+        if missing_field {
+            self.error_title = Some("Missing information".to_owned());
+            self.error = Some("Enter your server address, username, password and password confirmation.".into());
+            return;
+        }
+        let passwords_match = self.password.with_display(|password| {
+            self.password_confirmation.with_display(|confirmation| password == confirmation)
+        });
+        if !passwords_match {
+            self.error_title = Some("Passwords do not match".to_owned());
+            self.error = Some("Enter the same password in both password fields.".to_owned());
             return;
         }
         let password = self.password.take_secret();
+        self.password_confirmation.clear();
         self.begin_work("Creating your SAPIE account", move || {
             password.expose_secret(|secret| {
-                let state = service::register(&server, &username, secret)?;
-                let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
-                    "Account created and signed in over HTTPS. Your session token is held in the operating system credential store.".to_owned()
-                } else {
-                    "Account created and signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. Your session token is held in the operating system credential store.".to_owned()
-                };
-                Ok(WorkResult::State {
-                    state,
-                    message,
-                    page: Some(Page::Home),
-                })
+                match service::register(&server, &username, secret) {
+                    Ok(state) => {
+                        let message = if state.server.as_deref().is_some_and(|value| value.starts_with("https://")) {
+                            "Account created and signed in over HTTPS. Your session token is held in the operating system credential store.".to_owned()
+                        } else {
+                            "Account created and signed in over HTTP. This connection is not encrypted; use HTTPS on untrusted networks. The session token is held in the operating system credential store.".to_owned()
+                        };
+                        Ok(WorkResult::State { state, message, page: Some(Page::Library) })
+                    }
+                    Err(failure) => Ok(WorkResult::AuthFailure { title: failure.title, message: failure.message }),
+                }
             })
         });
     }
@@ -1035,6 +1068,7 @@ fn controller_back(s: &mut SapieApp) -> bool {
     }
     let page = match s.page {
         Page::SignIn | Page::Home => return false,
+        Page::CreateAccount => Page::SignIn,
         Page::Game => Page::Library,
         Page::Library
         | Page::RemoteStore
@@ -1307,6 +1341,14 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
                 _ => "No newer version was reported by the update service.".to_owned(),
             });
         }
+        Ok(WorkResult::AuthFailure { title, message }) => {
+            s.offline = title == "Connection problem";
+            s.error_title = Some(title.clone());
+            s.error = Some(message.clone());
+            if !s.preview_mode {
+                service::append_log(&format!("{title}: {message}"));
+            }
+        }
         Err(error) => {
             let lower = error.to_ascii_lowercase();
             s.offline = lower.contains("could not reach")
@@ -1478,6 +1520,15 @@ fn scene_signed_out(s: &mut SapieApp) {
     s.server.clear();
     s.username.clear();
     s.password.clear();
+    s.password_confirmation.clear();
+}
+
+#[cfg(test)]
+fn scene_create_account(s: &mut SapieApp) {
+    prepare_preview_scene(s, Page::CreateAccount, false);
+    s.server.replace_text("127.0.0.1:8081");
+    s.username.replace_text("new-player");
+    s.state.username = Some("new-player".to_owned());
 }
 
 fn scene_home_empty(s: &mut SapieApp) {
@@ -1653,7 +1704,7 @@ fn scene_logs(s: &mut SapieApp) {
 fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     cx.reduced_motion(s.reduced_motion);
 
-    if s.page == Page::SignIn {
+    if matches!(s.page, Page::SignIn | Page::CreateAccount) {
         let mut root = col()
             .key("sapie-root")
             .role("window")
@@ -1661,7 +1712,7 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
             .w_full()
             .h_full()
             .fill(tokens::bg())
-            .child(sign_in_view(s));
+            .child(if s.page == Page::CreateAccount { create_account_view(s) } else { sign_in_view(s) });
         if s.licenses_open {
             root = root.child(about_licenses_dialog());
         }
@@ -1736,8 +1787,16 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         content.push(page);
     }
 
+    // Route changes get a fresh scroll viewport identity. The shared header remains
+    // mounted outside this subtree, while an outgoing route's retained scroll surface
+    // cannot be reused underneath the next page.
     let body = col()
-        .key("workspace-content")
+        .key(format!("workspace-content-{}", s.page.key()))
+        // Rune gives removed elements a default exit fade. A route is a replacement,
+        // not an overlay: retaining the outgoing scroll viewport draws two pages at once.
+        // Keep this route surface presence transition instant; in-page controls retain
+        // their normal transitions because this is scoped to the page root.
+        .transition(Transition::none())
         .w_full()
         .grow(1.0)
         .min_h(0.0)
@@ -1908,7 +1967,7 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
     match s.nav_menu_open.as_deref() {
         Some("sapie") => {
             items.push(nav_menu_row("sapie-menu-row", vec![
-                menu_page_item("nav-remote-store", "Remote Store", Page::RemoteStore),
+                menu_page_item("nav-remote-store", "Server Library", Page::RemoteStore),
                 menu_page_item("nav-downloads", "Downloads", Page::Downloads),
                 menu_page_item("nav-settings", "Settings", Page::Settings),
                 menu_page_item("nav-logs", "Logs", Page::Logs),
@@ -2105,6 +2164,7 @@ fn perform_sign_out(s: &mut SapieApp) {
 fn page_view(s: &SapieApp, content_width: f32) -> El {
     match s.page {
         Page::SignIn => sign_in_view(s),
+        Page::CreateAccount => create_account_view(s),
         Page::Home => home_view(s, content_width),
         Page::Library => library_view(s, content_width),
         Page::RemoteStore => remote_store_view(s),
@@ -2123,6 +2183,14 @@ fn page_view(s: &SapieApp, content_width: f32) -> El {
 }
 
 fn sign_in_view(s: &SapieApp) -> El {
+    auth_view(s, false)
+}
+
+fn create_account_view(s: &SapieApp) -> El {
+    auth_view(s, true)
+}
+
+fn auth_view(s: &SapieApp, create_account: bool) -> El {
     let server = input_container(
         "server-field",
         text_input(&s.server, body_text_style())
@@ -2152,8 +2220,9 @@ fn sign_in_view(s: &SapieApp) -> El {
             .placeholder("Password", tokens::muted())
             .on_secret_edit(|s: &mut SapieApp| &mut s.password),
     );
+
     let mut form = col()
-        .key("sign-in-form")
+        .key(if create_account { "create-account-form" } else { "sign-in-form" })
         .w(430.0)
         .gap(11.0)
         .padding(22.0)
@@ -2173,33 +2242,74 @@ fn sign_in_view(s: &SapieApp) -> El {
                 ),
         )
         .child(el().w_full().h(1.0).fill(Color::WHITE.alpha(0.08)))
-        .child(text("Connect your server").font(section_heading_style()).color(tokens::text_color()))
-        .child(body_text("Sign in to manage your library and use SAPIE's social features."))
+        .child(
+            text(if create_account { "Create your account" } else { "Sign in to SAPIE" })
+                .font(section_heading_style())
+                .color(tokens::text_color()),
+        )
+        .child(body_text(if create_account {
+            "Create an account on this SAPIE server to use your Library and server features."
+        } else {
+            "Sign in to your SAPIE server to open your local game Library."
+        }))
         .child(field_label("Server address"))
         .child(server)
-        .child(body_muted("Enter a full URL or hostname. Bare hosts try HTTPS first, then HTTP; the port defaults to 8081."))
-        .child(body_muted("Keyboard: Tab / Shift+Tab, arrows and Enter. Controller: D-pad or left stick, A to select, B to go back."))
+        .child(body_muted(
+            "Enter a full URL or hostname. Bare hosts try HTTPS first, then HTTP; the default port is 8081.",
+        ))
         .child(field_label("Username"))
         .child(username)
         .child(field_label("Password"))
-        .child(password)
-        .child(action_button("sign-in-submit", "Sign in", true, |s, _| s.sign_in()))
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .child(body_muted("New to this server?"))
-                .child(action_button("register-submit", "Create account", false, |s, _| s.register())),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(2.0)
-                .child(body_muted("Password is used for login only."))
-                .child(body_muted("Session token stays in your OS credential store."))
-                .child(body_muted("Registration must be enabled by the server owner.")),
+        .child(password);
+
+    if create_account {
+        let confirmation = input_container(
+            "password-confirmation-field",
+            secret_input(&s.password_confirmation, body_text_style())
+                .key("password-confirmation")
+                .label("Confirm password")
+                .color(tokens::text_color())
+                .placeholder("Confirm password", tokens::muted())
+                .on_secret_edit(|s: &mut SapieApp| &mut s.password_confirmation),
         );
+        form = form
+            .child(field_label("Confirm password"))
+            .child(confirmation)
+            .child(action_button(
+                "create-account-submit",
+                "Create Account",
+                true,
+                |s, _| s.register(),
+            ))
+            .child(action_button(
+                "create-account-back",
+                "Back to Sign In",
+                false,
+                |s, _| s.navigate(Page::SignIn),
+            ))
+            .child(body_muted(
+                "Registration may be disabled by this server. SAPIE will explain how to ask the server administrator to enable it.",
+            ));
+    } else {
+        form = form
+            .child(action_button("sign-in-submit", "Sign In", true, |s, _| s.sign_in()))
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(8.0)
+                    .child(body_muted("New to this server?"))
+                    .child(action_button(
+                        "register-submit",
+                        "Create Account",
+                        false,
+                        |s, _| s.navigate(Page::CreateAccount),
+                    )),
+            )
+            .child(body_muted(
+                "Your password is only used to sign in. Session tokens stay in your operating system credential store.",
+            ));
+    }
 
     if s.busy {
         form = form.child(banner(
@@ -2210,9 +2320,14 @@ fn sign_in_view(s: &SapieApp) -> El {
         ));
     }
     if let Some(error) = &s.error {
+        let fallback_title = if create_account {
+            "Account creation problem"
+        } else {
+            "Sign-in problem"
+        };
         form = form.child(banner(
             "auth-error",
-            "Authentication failed",
+            s.error_title.as_deref().unwrap_or(fallback_title),
             error,
             tokens::danger(),
         ));
@@ -2226,23 +2341,24 @@ fn sign_in_view(s: &SapieApp) -> El {
         ));
     }
 
+    let page_key = if create_account { "create-account-page" } else { "sign-in-page" };
     let artwork = if let Some(image) = &s.login_background {
         el()
-            .key("sign-in-artwork")
+            .key("auth-artwork")
             .w_full()
             .h_full()
             .pixels_fit(image.pixels(), SurfaceFit::Fill)
     } else {
-        el().key("sign-in-artwork-fallback").w_full().h_full().fill(tokens::bg())
+        el().key("auth-artwork-fallback").w_full().h_full().fill(tokens::bg())
     };
     el()
-        .key("sign-in-page")
+        .key(page_key)
         .w_full()
         .h_full()
         .child(artwork.absolute(0.0, 0.0))
         .child(
             el()
-                .key("sign-in-scrim")
+                .key("auth-scrim")
                 .w_full()
                 .h_full()
                 .fill(Color::BLACK.alpha(0.42))
@@ -2250,10 +2366,13 @@ fn sign_in_view(s: &SapieApp) -> El {
         )
         .child(
             col()
-                .key("sign-in-content")
+                .key(if create_account { "create-account-content" } else { "sign-in-content" })
                 .w_full()
                 .h_full()
                 .center()
+                .scroll(ScrollSpec::default())
+                .px(16.0)
+                .py(16.0)
                 .child(form),
         )
 }
@@ -2933,14 +3052,20 @@ fn library_empty_state(s: &SapieApp, content_width: f32) -> El {
     let card_height = if compact { 350.0 } else { 386.0 };
     let glow_width = content_width.clamp(300.0, 960.0);
 
-    let icon = if let Some(icon) = &s.library_empty_icon {
+    let icon_art = if let Some(icon) = &s.library_empty_icon {
         el()
             .key("library-empty-icon")
-            .size(96.0, 96.0)
+            .size(72.0, 72.0)
             .pixels_fit(icon.pixels(), SurfaceFit::Fit)
     } else {
-        el().key("library-empty-icon").size(96.0, 96.0)
+        el().key("library-empty-icon").size(72.0, 72.0)
     };
+    let icon = col()
+        .key("library-empty-icon-frame")
+        .size(84.0, 84.0)
+        .center()
+        .clip_rounded(14.0)
+        .child(icon_art);
 
     let add_action = library_empty_action_button(
         "library-empty-add-game",
@@ -3015,6 +3140,7 @@ fn library_empty_state(s: &SapieApp, content_width: f32) -> El {
         .h(card_height)
         .center()
         .radius(14.0)
+        .clip_rounded(14.0)
         .fill(Color::srgb_u8(19, 21, 29))
         .border(1.0, Color::srgb_u8(35, 38, 52));
 
@@ -4409,14 +4535,26 @@ fn remote_store_view(s: &SapieApp) -> El {
                 ))),
         );
         if games.is_empty() {
-            content = content.child(card(
-                "remote-store-empty",
-                "No published games",
-                vec![
-                    body_text("This SAPIE server has not published any games yet."),
-                    body_muted("Published games will appear here after the server administrator updates the library."),
-                ],
-            ));
+            content = content.child(
+                col()
+                    .key("remote-store-empty")
+                    .w_full()
+                    .padding(14.0)
+                    .gap(8.0)
+                    .radius(6.0)
+                    .fill(tokens::panel())
+                    .border(1.0, tokens::border())
+                    .child(
+                        text("No games published yet")
+                            .key("remote-store-empty-title")
+                            .font(card_heading_style())
+                            .color(tokens::text_color()),
+                    )
+                    .child(body_text("This SAPIE server has not published any games yet."))
+                    .child(body_muted(
+                        "Games will appear here after the server administrator publishes them.",
+                    )),
+            );
         } else {
             let mut cards = Vec::new();
             for game in games {
@@ -7333,12 +7471,14 @@ fn body_text(value: impl Into<String>) -> El {
     text(value.into())
         .font(body_text_style())
         .color(tokens::text_color())
+        .wrap()
 }
 
 fn body_muted(value: impl Into<String>) -> El {
     text(value.into())
         .font(secondary_text_style())
         .color(tokens::secondary())
+        .wrap()
 }
 
 fn empty_state(title: &str, description: &str) -> El {
@@ -7367,6 +7507,7 @@ fn banner(key: &'static str, title: &str, message: &str, tone: Color) -> El {
         .child(
             col()
                 .grow(1.0)
+                .min_w(0.0)
                 .gap(2.0)
                 .child(text(title.to_owned()).font(meta_text_style()).color(tokens::text_color()))
                 .child(body_muted(message.to_owned())),
@@ -7613,6 +7754,7 @@ mod tests {
             server: TextEdit::default(),
             username: TextEdit::default(),
             password: SecretInput::default(),
+            password_confirmation: SecretInput::default(),
             add_path: TextEdit::default(),
             add_appid: TextEdit::default(),
             auto_detect_metadata: true,
@@ -7632,6 +7774,7 @@ mod tests {
             offline: false,
             preview_mode: false,
             error: None,
+            error_title: None,
             notice: None,
             log_cache: String::new(),
             worker: Latest::default(),
@@ -7688,38 +7831,249 @@ mod tests {
         runtime.frame(1.0 / 60.0);
     }
 
+    fn assert_single_route_surface(runtime: &Runtime<SapieApp>, route: &str) {
+        let elements = runtime.elements();
+        let count_key = |key: &str| {
+            elements
+                .iter()
+                .filter(|element| element.key.as_deref() == Some(key))
+                .count()
+        };
+        assert_eq!(
+            count_key("top-navigation"),
+            1,
+            "the shared application navigation must be rendered exactly once",
+        );
+        assert_eq!(
+            count_key(&format!("workspace-content-{route}")),
+            1,
+            "the {route} route owns exactly one scroll viewport",
+        );
+        let workspace_count = elements
+            .iter()
+            .filter(|element| {
+                element.key.as_deref().is_some_and(|key| key.starts_with("workspace-content-"))
+            })
+            .count();
+        assert_eq!(
+            workspace_count, 1,
+            "only the active route's scroll viewport may remain mounted",
+        );
+    }
+
     #[test]
-    fn sign_in_text_inputs_have_visible_layout_bounds() {
+    fn rapid_home_library_social_navigation_replaces_the_route_surface() {
         for (width, height) in [(860.0, 560.0), (1240.0, 780.0), (1440.0, 900.0)] {
+            let mut state = test_state();
+            scene_home(&mut state);
             let mut runtime = Runtime::new(
-                test_state(),
+                state,
                 view,
                 (width, height),
-                Env {
-                    system_dark: true,
-                    scale: 1.0,
-                },
+                Env { system_dark: true, scale: 1.0 },
             );
             runtime.frame(0.0);
 
-            for key in ["server", "username", "password"] {
-                let element = runtime
-                    .elements()
-                    .into_iter()
-                    .find(|element| element.key.as_deref() == Some(key))
-                    .unwrap_or_else(|| panic!("sign-in input {key:?} is missing"));
-                assert!(
-                    element.rect[2] >= 300.0,
-                    "sign-in input {key:?} collapsed to {} pt at {width}x{height}",
-                    element.rect[2]
+            assert_single_route_surface(&runtime, "home");
+            assert!(runtime.find("home-page").is_some());
+
+            // Home -> Library.
+            click_preview_control(&mut runtime, "nav-tab-library");
+            assert_single_route_surface(&runtime, "library");
+            assert!(runtime.find("library-page").is_some());
+            assert!(runtime.find("home-page").is_none());
+
+            // Resize the same live runtime while Library is active. The route surface and
+            // the single shared navigation must survive the viewport re-layout without a
+            // stale page subtree being retained.
+            runtime.set_viewport((1240.0, 780.0), 1.0);
+            runtime.frame(1.0 / 60.0);
+            assert_single_route_surface(&runtime, "library");
+            assert!(runtime.find("library-page").is_some());
+            assert!(runtime.find("home-page").is_none());
+
+            // Library -> Social/Friends through the real shared navigation menu.
+            click_preview_control(&mut runtime, "nav-social-tab");
+            assert!(runtime.find("social-menu-row").is_some());
+            click_preview_control(&mut runtime, "nav-friends");
+            assert_single_route_surface(&runtime, "friends");
+            assert!(runtime.find("friends-page").is_some());
+            assert!(runtime.find("library-page").is_none());
+            assert!(runtime.find("social-menu-row").is_none());
+
+            // Resize while a Social route is active, then immediately navigate to Home.
+            runtime.set_viewport((1440.0, 900.0), 1.0);
+            runtime.frame(1.0 / 60.0);
+            assert_single_route_surface(&runtime, "friends");
+            assert!(runtime.find("friends-page").is_some());
+            click_preview_control(&mut runtime, "nav-tab-home");
+            assert_single_route_surface(&runtime, "home");
+            assert!(runtime.find("home-page").is_some());
+            assert!(runtime.find("friends-page").is_none());
+
+            // Rapidly switch back and forth at a compact window size. Each committed frame
+            // must contain only the current route surface and the one shared application header.
+            runtime.set_viewport((860.0, 560.0), 1.0);
+            runtime.frame(1.0 / 60.0);
+            assert_single_route_surface(&runtime, "home");
+            click_preview_control(&mut runtime, "nav-tab-library");
+            assert_single_route_surface(&runtime, "library");
+            assert!(runtime.find("library-page").is_some());
+            assert!(runtime.find("home-page").is_none());
+
+            click_preview_control(&mut runtime, "nav-tab-home");
+            assert_single_route_surface(&runtime, "home");
+            assert!(runtime.find("home-page").is_some());
+            assert!(runtime.find("library-page").is_none());
+        }
+    }
+
+    #[test]
+    fn library_empty_controller_art_stays_inside_its_clipped_frame_and_card() {
+        let mut state = test_state();
+        scene_library_empty(&mut state);
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+
+        let elements = runtime.elements();
+        let rect_for = |key: &str| {
+            elements
+                .iter()
+                .find(|element| element.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("missing Library empty-state element {key:?}"))
+                .rect
+        };
+        let frame = rect_for("library-empty-icon-frame");
+        let art = rect_for("library-empty-icon");
+        let card = rect_for("library-empty");
+        let filters = rect_for("library-filters");
+
+        assert!(frame[2] <= 84.0 && frame[3] <= 84.0, "controller frame exceeds its bound: {frame:?}");
+        assert!(art[2] <= 72.0 && art[3] <= 72.0, "controller art exceeds its bound: {art:?}");
+        assert!(art[0] >= frame[0] && art[1] >= frame[1]);
+        assert!(art[0] + art[2] <= frame[0] + frame[2]);
+        assert!(art[1] + art[3] <= frame[1] + frame[3]);
+        assert!(card[1] >= filters[1] + filters[3], "Library decoration/card overlaps the filter row");
+        assert!(card[1] + card[3] <= 780.0, "Library empty-state card extends beyond the window");
+    }
+
+    #[test]
+    fn authentication_inputs_and_actions_have_usable_layout_at_supported_sizes() {
+        for page in [Page::SignIn, Page::CreateAccount] {
+            for (width, height) in [(860.0, 560.0), (1240.0, 780.0), (1440.0, 900.0)] {
+                let mut state = test_state();
+                state.page = page;
+                let mut runtime = Runtime::new(
+                    state,
+                    view,
+                    (width, height),
+                    Env { system_dark: true, scale: 1.0 },
                 );
-                assert!(
-                    element.rect[3] >= 14.0,
-                    "sign-in input {key:?} has no usable height at {width}x{height}: {} pt",
-                    element.rect[3]
-                );
+                runtime.frame(0.0);
+
+                let expected_inputs: &[&str] = if page == Page::CreateAccount {
+                    &["server", "username", "password", "password-confirmation"]
+                } else {
+                    &["server", "username", "password"]
+                };
+                for key in expected_inputs {
+                    let element = runtime
+                        .elements()
+                        .into_iter()
+                        .find(|element| element.key.as_deref() == Some(*key))
+                        .unwrap_or_else(|| panic!("{page:?} input {key:?} is missing"));
+                    assert!(
+                        element.rect[2] >= 300.0,
+                        "{page:?} input {key:?} collapsed to {} pt at {width}x{height}",
+                        element.rect[2]
+                    );
+                    assert!(
+                        element.rect[3] >= 14.0,
+                        "{page:?} input {key:?} has no usable height at {width}x{height}: {} pt",
+                        element.rect[3]
+                    );
+                    assert!(
+                        element.rect[0] >= 0.0 && element.rect[0] + element.rect[2] <= width,
+                        "{page:?} input {key:?} extends beyond the window at {width}x{height}: {:?}",
+                        element.rect
+                    );
+                }
+
+                let submit_key = if page == Page::CreateAccount {
+                    "create-account-submit"
+                } else {
+                    "sign-in-submit"
+                };
+                assert!(runtime.find(submit_key).is_some(), "{submit_key} is not rendered");
             }
         }
+    }
+
+    #[test]
+    fn create_account_and_sign_in_are_separate_navigable_screens() {
+        let mut state = test_state();
+        state.server.replace_text("127.0.0.1:8081");
+        state.username.replace_text("player");
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("sign-in-form").is_some());
+        assert!(runtime.find("password-confirmation").is_none());
+
+        click_preview_control(&mut runtime, "register-submit");
+        runtime.update(|state, _| {
+            assert_eq!(state.page, Page::CreateAccount);
+            assert_eq!(state.server.text, "127.0.0.1:8081");
+        });
+        assert!(runtime.find("create-account-form").is_some());
+        assert!(runtime.find("password-confirmation").is_some());
+        assert!(runtime.find("create-account-submit").is_some());
+        assert!(runtime.find("sign-in-submit").is_none());
+
+        click_preview_control(&mut runtime, "create-account-back");
+        runtime.update(|state, _| assert_eq!(state.page, Page::SignIn));
+        assert!(runtime.find("sign-in-form").is_some());
+    }
+
+    #[test]
+    fn long_authentication_errors_wrap_inside_the_form_card() {
+        let mut state = test_state();
+        state.error_title = Some("Connection problem".to_owned());
+        state.error = Some(
+            "Cannot reach your SAPIE server. Check the server address and your internet or local network connection. Technical details: ".to_owned()
+                + &"connection timed out while contacting the configured server. ".repeat(12),
+        );
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (860.0, 560.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+
+        let error = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some("auth-error"))
+            .expect("auth error banner is rendered");
+        assert!(error.rect[2] <= 430.0, "auth error width exceeds its form: {:?}", error.rect);
+        assert!(error.rect[3] > 42.0, "long error text did not wrap into multiple lines: {:?}", error.rect);
+        assert!(error.rect[0] >= 0.0 && error.rect[0] + error.rect[2] <= 860.0);
+    }
+
+    #[test]
+    fn authenticated_startup_routes_to_the_local_library() {
+        assert_eq!(initial_page(true), Page::Library);
+        assert_eq!(initial_page(false), Page::SignIn);
     }
 
     #[test]
@@ -8354,6 +8708,28 @@ mod tests {
     }
 
     #[test]
+    fn server_library_shows_an_explicit_empty_published_catalogue_state() {
+        let mut state = test_state();
+        state.page = Page::RemoteStore;
+        state.remote_catalog = Some(json!({
+            "schema_version": 1,
+            "library_revision": 1,
+            "updated_at": "2026-12-23T00:00:00Z",
+            "games": []
+        }));
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("remote-store-empty").is_some());
+        assert!(runtime.find("remote-store-empty-title").is_some());
+        assert!(runtime.find("nav-tab-library").is_some());
+    }
+
+    #[test]
     fn add_game_page_matches_the_two_source_layout_and_shows_catalogue_entries() {
         let mut state = test_state();
         state.page = Page::AddGame;
@@ -8494,6 +8870,7 @@ mod tests {
     fn all_launcher_pages_render_without_server_data() {
         let pages = [
             Page::SignIn,
+            Page::CreateAccount,
             Page::Home,
             Page::Library,
             Page::RemoteStore,
@@ -8571,6 +8948,7 @@ mod tests {
     fn every_page_has_a_headless_snapshot_scene() {
         let scenes = [
             ("signed-out", scene_signed_out as fn(&mut SapieApp), Page::SignIn),
+            ("create-account", scene_create_account, Page::CreateAccount),
             ("home-empty", scene_home_empty, Page::Home),
             ("home", scene_home, Page::Home),
             ("library-empty", scene_library_empty, Page::Library),

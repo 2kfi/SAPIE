@@ -179,15 +179,20 @@ func TestProxyAllowsUserRoutesOnly(t *testing.T) {
 		t.Fatalf("register with flag on = %d: %s", status, body)
 	}
 	status, body = call(http.MethodGet, "/api/v1/library", "", "")
-	var publicLibrary struct {
-		SchemaVersion   int             `json:"schema_version"`
-		LibraryRevision int             `json:"library_revision"`
-		Games           []json.RawMessage `json:"games"`
+	var emptyCatalog struct {
+		SchemaVersion  int               `json:"schema_version"`
+		LibraryRevision int64             `json:"library_revision"`
+		UpdatedAt      string             `json:"updated_at"`
+		Games          []json.RawMessage  `json:"games"`
 	}
-	if status != http.StatusOK || json.Unmarshal([]byte(body), &publicLibrary) != nil ||
-		publicLibrary.SchemaVersion != 1 || publicLibrary.LibraryRevision != 1 ||
-		publicLibrary.Games == nil || len(publicLibrary.Games) != 0 {
-		t.Fatalf("public empty library route = %d: %s", status, body)
+	if status != http.StatusOK || strings.Contains(body, "SPA") {
+		t.Fatalf("public library route = %d: %s", status, body)
+	}
+	if err := json.Unmarshal([]byte(body), &emptyCatalog); err != nil {
+		t.Fatalf("decode empty public catalogue: %v", err)
+	}
+	if emptyCatalog.SchemaVersion != 1 || emptyCatalog.LibraryRevision < 1 || emptyCatalog.UpdatedAt == "" || emptyCatalog.Games == nil || len(emptyCatalog.Games) != 0 {
+		t.Fatalf("public library route did not return an initialized empty catalogue: %#v", emptyCatalog)
 	}
 	status, _ = call(http.MethodPost, "/api/v1/library", "", "{}")
 	if status != http.StatusMethodNotAllowed {

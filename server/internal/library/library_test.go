@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -9,8 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/sapie/sapie/server/internal/schema"
 )
 
 func writeFixture(t *testing.T, root, name string, data []byte) {
@@ -255,42 +259,173 @@ func TestHidesUnlistedGamesAndUnreferencedFiles(t *testing.T) {
 	}
 }
 
-func TestInitializesEmptyCatalogAndRejectsInvalidLibrary(t *testing.T) {
+func TestInitializesFreshEmptyCatalog(t *testing.T) {
 	root := t.TempDir()
 	handler, err := Handler(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	data, err := os.ReadFile(filepath.Join(root, catalogName))
+	if err != nil {
+		t.Fatalf("read initialized catalogue: %v", err)
+	}
+	if err := schema.Validate("library-v1", data); err != nil {
+		t.Fatalf("fresh catalogue does not satisfy library-v1: %v", err)
+	}
+	var index catalog
+	if err := json.Unmarshal(data, &index); err != nil {
+		t.Fatal(err)
+	}
+	if index.SchemaVersion != 1 || index.LibraryRevision != 1 || index.Games == nil || len(index.Games) != 0 {
+		t.Fatalf("fresh catalogue = %#v, want schema 1, revision 1 and an empty games array", index)
+	}
+	if _, err := time.Parse(time.RFC3339, index.UpdatedAt); err != nil {
+		t.Fatalf("updated_at %q is not RFC3339: %v", index.UpdatedAt, err)
+	}
+
 	response := callLibrary(handler, http.MethodGet, "/api/v1/library")
 	if response.Code != http.StatusOK {
-		t.Fatalf("initial catalog = %d, want 200: %s", response.Code, response.Body.String())
+		t.Fatalf("fresh catalogue response = %d: %s", response.Code, response.Body.String())
 	}
-	var initial catalog
-	if err := json.Unmarshal(response.Body.Bytes(), &initial); err != nil {
-		t.Fatalf("decode initial catalog: %v", err)
+	var served catalog
+	if err := json.Unmarshal(response.Body.Bytes(), &served); err != nil {
+		t.Fatal(err)
 	}
-	if initial.SchemaVersion != 1 || initial.LibraryRevision != 1 {
-		t.Fatalf("initial catalog version/revision = %d/%d, want 1/1", initial.SchemaVersion, initial.LibraryRevision)
+	if served.LibraryRevision != 1 || served.Games == nil || len(served.Games) != 0 {
+		t.Fatalf("served fresh catalogue = %#v", served)
 	}
-	if _, err := time.Parse(time.RFC3339, initial.UpdatedAt); err != nil {
-		t.Fatalf("initial catalog updated_at is not RFC3339: %q", initial.UpdatedAt)
+}
+
+func TestCatalogInitializationIsIdempotentAndPreservesExistingCatalogues(t *testing.T) {
+	t.Run("repeated initialization", func(t *testing.T) {
+		root := t.TempDir()
+		if _, err := New(root); err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.ReadFile(filepath.Join(root, catalogName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := New(root); err != nil {
+			t.Fatal(err)
+		}
+		after, err := os.ReadFile(filepath.Join(root, catalogName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(after, before) {
+			t.Fatal("repeated initialization changed the existing catalogue")
+		}
+	})
+
+	t.Run("existing published catalogue", func(t *testing.T) {
+		root := t.TempDir()
+		validFixture(t, root)
+		before, err := os.ReadFile(filepath.Join(root, catalogName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := New(root); err != nil {
+			t.Fatal(err)
+		}
+		after, err := os.ReadFile(filepath.Join(root, catalogName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(after, before) {
+			t.Fatal("initialization modified an existing published catalogue")
+		}
+	})
+}
+
+func TestInvalidExistingCatalogIsReportedAndNeverReplaced(t *testing.T) {
+	root := t.TempDir()
+	invalid := []byte(`{"schema_version":9,"library_revision":0,"updated_at":"not-a-date","games":[]}`)
+	writeFixture(t, root, catalogName, invalid)
+
+	_, err := New(root)
+	if err == nil {
+		t.Fatal("New unexpectedly accepted an invalid existing catalogue")
 	}
-	if initial.Games == nil || len(initial.Games) != 0 {
-		t.Fatalf("initial catalog games = %#v, want an empty array", initial.Games)
+	if !strings.Contains(err.Error(), catalogName) {
+		t.Fatalf("initialization error does not identify %s: %v", catalogName, err)
+	}
+	after, readErr := os.ReadFile(filepath.Join(root, catalogName))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if !bytes.Equal(after, invalid) {
+		t.Fatal("invalid existing catalogue was silently replaced")
+	}
+}
+
+func TestConcurrentCatalogInitializationCreatesOneValidCatalogue(t *testing.T) {
+	root := t.TempDir()
+	const workers = 16
+	var group sync.WaitGroup
+	errors := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			_, err := New(root)
+			errors <- err
+		}()
+	}
+	group.Wait()
+	close(errors)
+	for err := range errors {
+		if err != nil {
+			t.Errorf("concurrent New failed: %v", err)
+		}
 	}
 
-	stored, err := os.ReadFile(filepath.Join(root, catalogName))
+	data, err := os.ReadFile(filepath.Join(root, catalogName))
 	if err != nil {
-		t.Fatalf("initial catalog was not persisted: %v", err)
+		t.Fatal(err)
 	}
-	if !strings.Contains(string(stored), `"games": []`) {
-		t.Fatalf("initial catalog should persist an empty games array: %s", stored)
+	if err := schema.Validate("library-v1", data); err != nil {
+		t.Fatalf("concurrently initialized catalogue is invalid: %v", err)
+	}
+	var index catalog
+	if err := json.Unmarshal(data, &index); err != nil {
+		t.Fatal(err)
+	}
+	if index.LibraryRevision != 1 || index.Games == nil || len(index.Games) != 0 {
+		t.Fatalf("concurrent initialization produced %#v", index)
 	}
 
-	writeFixture(t, root, catalogName, []byte(`{"schema_version":9,"updated_at":"2026-12-20T17:00:00Z","games":[]}`))
+	handler, err := Handler(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response := callLibrary(handler, http.MethodGet, "/api/v1/library"); response.Code != http.StatusOK {
+		t.Fatalf("GET after concurrent initialization = %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestCorruptCatalogRemainsUnavailableAfterHandlerInitialization(t *testing.T) {
+	root := t.TempDir()
+	handler, err := Handler(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	invalid := []byte(`{"schema_version":9,"library_revision":0,"updated_at":"not-a-date","games":[]}`)
+	writeFixture(t, root, catalogName, invalid)
 	if response := callLibrary(handler, http.MethodGet, "/api/v1/library"); response.Code != http.StatusServiceUnavailable {
-		t.Fatalf("unsupported schema = %d, want 503", response.Code)
+		t.Fatalf("invalid catalogue = %d, want 503", response.Code)
+	}
+	if _, err := New(root); err == nil {
+		t.Fatal("initialization unexpectedly accepted the corrupt catalogue")
+	}
+	after, err := os.ReadFile(filepath.Join(root, catalogName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, invalid) {
+		t.Fatal("invalid catalogue was replaced after it became corrupt")
 	}
 }
 

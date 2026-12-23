@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/sapie/sapie/server/internal/library"
 	"github.com/sapie/sapie/server/internal/schema"
 )
 
@@ -17,6 +18,7 @@ func PublishGame(libraryRoot, gameDirectory, id string, update bool) error {
 	root,err:=filepath.Abs(libraryRoot);if err!=nil{return err}
 	if err:=os.MkdirAll(root,0o750);err!=nil{return err}
 	root,err=filepath.EvalSymlinks(root);if err!=nil{return err}
+	if err:=library.EnsureCatalog(root);err!=nil{return fmt.Errorf("prepare library catalogue: %w",err)}
 	stage:=filepath.Join(root,fmt.Sprintf(".publish-%s-%d",id,time.Now().UnixNano()))
 	if err:=copyTree(gameDirectory,stage);err!=nil{_ = os.RemoveAll(stage);return fmt.Errorf("stage game files: %w",err)}
 	stageReady:=false
@@ -39,7 +41,7 @@ func PublishGame(libraryRoot, gameDirectory, id string, update bool) error {
 		if err:=schema.Validate("library-v1",indexBytes);err!=nil{return fmt.Errorf("existing library.json is invalid: %w",err)}
 		if err:=json.Unmarshal(indexBytes,&catalog);err!=nil{return err}
 	case os.IsNotExist(readErr):
-		catalog=Catalog{SchemaVersion:1,LibraryRevision:0,Games:[]CatalogGame{}}
+		return fmt.Errorf("%s disappeared after initialization; retry the publish", filepath.Base(indexPath))
 	default:return readErr
 	}
 	found:=-1
