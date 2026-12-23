@@ -491,6 +491,44 @@ func storeWithStats(t *testing.T) (*state.Store, uint64) {
 	return store, id
 }
 
+func TestStatsSetPersistsAuthenticatedAccount(t *testing.T) {
+	store, alice, _ := testStore(t)
+	srv := New(store, nil)
+	session := &Session{steamID: alice}
+	srv.handleStatsSet(session, &protocol.StatsSet{
+		Appid: 480,
+		Stats: []*protocol.StatValue{
+			{Name: "kills", Value: []byte("12")},
+			{Name: "rounds", Value: []byte{0, 1, 2}},
+		},
+	})
+	got, err := store.StatsOf(alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Stats) != 2 || got.Stats[0].Name != "kills" || string(got.Stats[0].Value) != "12" {
+		t.Fatalf("stats not persisted for authenticated account: %+v", got.Stats)
+	}
+}
+
+func TestStatsSetRejectsMissingAppIDAndNilEntries(t *testing.T) {
+	store, alice, _ := testStore(t)
+	srv := New(store, nil)
+	srv.handleStatsSet(&Session{steamID: alice}, &protocol.StatsSet{
+		Appid: 0, Stats: []*protocol.StatValue{{Name: "kills", Value: []byte("1")}},
+	})
+	srv.handleStatsSet(&Session{steamID: alice}, &protocol.StatsSet{
+		Appid: 480, Stats: []*protocol.StatValue{nil},
+	})
+	got, err := store.StatsOf(alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Stats) != 0 {
+		t.Fatalf("invalid StatsSet persisted values: %+v", got.Stats)
+	}
+}
+
 func TestStatsGetNamesFilter(t *testing.T) {
 	store, alice := storeWithStats(t)
 	srv := New(store, nil)
@@ -1449,3 +1487,57 @@ func readLoginResponse(t *testing.T, c net.Conn) *protocol.LoginResponse {
 	}
 	return response.LoginResponse
 }
+
+type gameServerRemoteConn struct {
+	net.Conn
+	remote net.Addr
+}
+func (c gameServerRemoteConn) RemoteAddr() net.Addr { return c.remote }
+
+func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
+	store, err := state.Open(":memory:")
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+	id, err := store.CreateAccount("dedicated", "hash", "Dedicated")
+	if err != nil { t.Fatal(err) }
+	local, peer := net.Pipe()
+	defer local.Close()
+	defer peer.Close()
+	conn := gameServerRemoteConn{Conn:local, remote:&net.TCPAddr{IP:net.ParseIP("203.0.113.10"),Port:45000}}
+	srv := New(store, auth.NewLimiter(nil))
+	session := &Session{steamID:id, appid:480, conn:conn}
+	srv.handleGameServer(session, &protocol.Gameserver{
+		Id:id+999, Appid:480, Ip:0xc0000201, Port:27015, QueryPort:27016,
+		ServerName:[]byte("Dedicated test"), MapName:[]byte("map_a"),
+		DedicatedServer:true, MaxPlayerCount:16, NumPlayers:3,
+	})
+	if !session.gameServerRegistered {
+		t.Fatal("successful registration was not tracked by its session")
+	}
+	registered, err := store.GameServerBySteamID(id)
+	if err != nil { t.Fatal(err) }
+	if registered.SteamID != id || registered.IP != 0xcb00710a ||
+		registered.Port != 27015 || registered.QueryPort != 27016 ||
+		registered.Players != 3 || registered.Name != "Dedicated test" {
+		t.Fatalf("stored server: %+v", registered)
+	}
+	srv.handleGameServer(session, &protocol.Gameserver{Offline:true})
+	if session.gameServerRegistered {
+		t.Fatal("offline heartbeat left the session marked as registered")
+	}
+	if count, err := store.GameServerCount(); err != nil {
+		t.Fatal(err)
+	} else if count != 0 {
+		t.Fatalf("offline heartbeat left %d directory rows", count)
+	}
+
+	otherID, err := store.CreateAccount("ordinary", "hash", "Ordinary")
+	if err != nil { t.Fatal(err) }
+	if err := store.UpsertGameServer(state.GameServer{SteamID:otherID, AppID:480, IP:0xcb00710b,
+		Port:27015, QueryPort:27016}); err != nil { t.Fatal(err) }
+	srv.disconnect(&Session{steamID:otherID})
+	if _, err := store.GameServerBySteamID(otherID); err != nil {
+		t.Fatal("ordinary session disconnect removed an unrelated server registration:", err)
+	}
+}
+

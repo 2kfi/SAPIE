@@ -143,6 +143,7 @@ install(TARGETS steam_api
   LIBRARY DESTINATION .)
 
 if(BUILD_TESTING)
+  # Keep compatibility parser tests independent of the runtime DLL.
   add_executable(sapie_interface_version_test
     harness/interface_version_test.cpp)
   target_include_directories(sapie_interface_version_test PRIVATE
