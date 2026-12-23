@@ -73,12 +73,13 @@ func TestGameServerDirectoryRejectsInvalidRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if _, err := store.CreateAccount("server", "hash", "Server"); err != nil {
+	steamID, err := store.CreateAccount("server", "hash", "Server")
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, record := range []GameServer{
-		{SteamID: SteamIDBase + 99, AppID: 480, Port: 27015, QueryPort: 27016},
-		{SteamID: SteamIDBase + 1, AppID: 0, Port: 27015, QueryPort: 27016},
+		{SteamID: steamID, AppID: 480, Port: 27015, QueryPort: 27016},
+		{SteamID: steamID, AppID: 0, Port: 27015, QueryPort: 27016},
 		{SteamID: SteamIDBase + 1, AppID: 480, Port: 0, QueryPort: 27016},
 		{SteamID: SteamIDBase + 1, AppID: 480, Port: 27015, QueryPort: 65536},
 		{SteamID: SteamIDBase + 1, AppID: 480, Port: 27015, QueryPort: 27016, ServerName: string(make([]byte, 1025))},
