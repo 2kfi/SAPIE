@@ -1,20 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <defs>
-    <filter id="soft-shadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="1.2" result="blur"/>
-      <feOffset dy="1" result="offset"/>
-      <feComponentTransfer>
-        <feFuncA type="linear" slope="0.28"/>
-      </feComponentTransfer>
-      <feMerge>
-        <feMergeNode/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-  </defs>
-  <g filter="url(#soft-shadow)" fill="#F7F3F0" stroke="#D8CEC6" stroke-width="0.8" stroke-linejoin="round">
-    <path d="M27 6.5a5 5 0 0 1 10 0v19.8l6.7-6.7a4.4 4.4 0 0 1 6.2 0l1.2 1.2a4.4 4.4 0 0 1 0 6.2L35.2 43a4.5 4.5 0 0 1-6.4 0L13 27.2a4.4 4.4 0 0 1 0-6.2l1.2-1.2a4.4 4.4 0 0 1 6.2 0l6.6 6.6z"/>
-    <path d="M8.5 36.5h7v9.2a3.4 3.4 0 0 0 3.4 3.4h26.2a3.4 3.4 0 0 0 3.4-3.4v-9.2h7v10.7a8.8 8.8 0 0 1-8.8 8.8H17.3a8.8 8.8 0 0 1-8.8-8.8z"/>
-  </g>
-  <rect x="22" y="60" width="20" height="3" rx="1.5" fill="#D95453"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <path fill="#F7F3F0" d="M27.5 6.5c0-1.1.9-2 2-2h5c1.1 0 2 .9 2 2v20.1l6.1-6.1a3.1 3.1 0 0 1 4.4 0l2.4 2.4a3.1 3.1 0 0 1 0 4.4l-15 15a3.4 3.4 0 0 1-4.8 0l-15-15a3.1 3.1 0 0 1 0-4.4l2.4-2.4a3.1 3.1 0 0 1 4.4 0l6.1 6.1z"/>
+  <path fill="#F7F3F0" d="M8.2 35.6h6.6v8.7a4.1 4.1 0 0 0 4.1 4.1h26.2a4.1 4.1 0 0 0 4.1-4.1v-8.7h6.6v9.7a8.6 8.6 0 0 1-8.6 8.6H16.8a8.6 8.6 0 0 1-8.6-8.6z"/>
+  <rect x="22" y="59" width="20" height="3" rx="1.5" fill="#D95453"/>
 </svg>
