@@ -500,12 +500,26 @@ pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherS
             let appid = record.appid.filter(|value| *value != 0).ok_or_else(|| {
                 "This game has no saved App ID. Edit the game record before repairing it.".to_owned()
             })?;
+            let installed_library_missing = record
+                .library
+                .as_deref()
+                .is_some_and(|path| !Path::new(path).is_file());
+            let original_backup_available = record
+                .original_library
+                .as_deref()
+                .is_some_and(|path| Path::new(path).is_file());
+            if installed_library_missing && original_backup_available {
+                game::restore(executable, Some(&record), None)
+                    .map_err(|error| format!("Could not restore the saved original library before repair: {error}"))?;
+            }
             let installed = game::install(executable, None, Some(&record), None)
                 .map_err(|error| error.to_string())?;
             record.arch = installed.arch;
             record.era = installed.era;
             record.interfaces = installed.interfaces;
-            record.original_library = installed.original_library;
+            record.original_library = installed.original_library.or_else(|| {
+                record.original_library.clone().filter(|path| Path::new(path).is_file())
+            });
             record.library = Some(installed.library);
             if let Err(error) = game::configure(executable, appid, &server, None) {
                 let rollback = game::restore(executable, Some(&record), None);
