@@ -6279,7 +6279,7 @@ fn blocked_view(s: &SapieApp) -> El {
                 .center_y()
                 .radius(6.0)
                 .fill(tokens::panel())
-                .border(1.0, Color::WHITE.alpha(0.045))
+                .border(1.0, tokens::border())
                 .hover_fill(tokens::panel_hover())
                 .child(
                     el()
@@ -6381,7 +6381,7 @@ fn lobbies_view(s: &SapieApp) -> El {
                 .center_y()
                 .radius(6.0)
                 .fill(tokens::panel())
-                .border(1.0, Color::WHITE.alpha(0.045))
+                .border(1.0, tokens::border())
                 .hover_fill(tokens::panel_hover())
                 .child(
                     col()
@@ -6461,7 +6461,7 @@ fn activity_stats_panel(stats: &[Value]) -> El {
                 .px(10.0)
                 .gap(12.0)
                 .center_y()
-                .border(1.0, Color::WHITE.alpha(0.045))
+                .border(1.0, tokens::border())
                 .child(text(if name.is_empty() { "Unnamed stat".to_owned() } else { name })
                     .font(body_text_style())
                     .color(tokens::text_color())
@@ -6514,7 +6514,7 @@ fn activity_achievements_panel(achievements: &[Value]) -> El {
                 .center_y()
                 .radius(6.0)
                 .fill(tokens::panel())
-                .border(1.0, Color::WHITE.alpha(0.045))
+                .border(1.0, tokens::border())
                 .child(
                     col()
                         .grow(1.0)
@@ -9107,6 +9107,28 @@ mod tests {
         }
         assert!(runtime.find("activity-stats-empty").is_some());
         assert!(runtime.find("activity-achievements-empty").is_some());
+    }
+
+    #[test]
+    fn every_social_route_uses_the_same_navigation_shell() {
+        for (scene, active_tab) in [
+            (scene_requests as fn(&mut SapieApp), "social-tab-requests"),
+            (scene_blocked as fn(&mut SapieApp), "social-tab-blocked"),
+            (scene_lobbies as fn(&mut SapieApp), "social-tab-lobbies"),
+        ] {
+            let mut state = test_state();
+            scene(&mut state);
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (1240.0, 780.0),
+                Env { system_dark: true, scale: 1.0 },
+            );
+            runtime.frame(0.0);
+            assert!(runtime.find("social-navigation").is_some());
+            assert!(runtime.find("social-tabs").is_some());
+            assert!(runtime.find(active_tab).is_some(), "missing active tab {active_tab}");
+        }
     }
 
     #[test]
