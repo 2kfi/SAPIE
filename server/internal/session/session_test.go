@@ -1449,3 +1449,42 @@ func readLoginResponse(t *testing.T, c net.Conn) *protocol.LoginResponse {
 	}
 	return response.LoginResponse
 }
+
+type gameServerRemoteConn struct {
+	net.Conn
+	remote net.Addr
+}
+func (c gameServerRemoteConn) RemoteAddr() net.Addr { return c.remote }
+
+func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
+	store, err := state.Open(":memory:")
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+	id, err := store.CreateAccount("dedicated", "hash", "Dedicated")
+	if err != nil { t.Fatal(err) }
+	local, peer := net.Pipe()
+	defer local.Close()
+	defer peer.Close()
+	conn := gameServerRemoteConn{Conn:local, remote:&net.TCPAddr{IP:net.ParseIP("203.0.113.10"),Port:45000}}
+	srv := New(store, auth.NewLimiter(nil))
+	session := &Session{steamID:id, appid:480, conn:conn}
+	srv.handleGameServer(session, &protocol.Gameserver{
+		Id:id+999, Appid:480, Ip:0xc0000201, Port:27015, QueryPort:27016,
+		ServerName:[]byte("Dedicated test"), MapName:[]byte("map_a"),
+		DedicatedServer:true, MaxPlayerCount:16, NumPlayers:3,
+	})
+	var gotID uint64
+	var ip, port, queryPort, players int
+	var name string
+	if err := store.db.QueryRow(`SELECT steam_id, ip, port, query_port, num_players, server_name
+		FROM game_servers`).Scan(&gotID,&ip,&port,&queryPort,&players,&name); err != nil { t.Fatal(err) }
+	if gotID != id || uint32(ip) != 0xcb00710a || port != 27015 || queryPort != 27016 ||
+		players != 3 || name != "Dedicated test" {
+		t.Fatalf("stored server: id=%d ip=%#x port=%d query=%d players=%d name=%q",
+			gotID,ip,port,queryPort,players,name)
+	}
+	srv.handleGameServer(session, &protocol.Gameserver{Offline:true})
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM game_servers`).Scan(&players); err != nil { t.Fatal(err) }
+	if players != 0 { t.Fatalf("offline heartbeat left %d directory rows",players) }
+}
+
