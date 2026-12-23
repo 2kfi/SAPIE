@@ -437,13 +437,12 @@ bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, con
     data.id = ticket_id;
     data.number = fields.ticket_number;
     data.created = std::chrono::high_resolution_clock::now();
-    if (pSteamIDUser) *pSteamIDUser = data.id;
-
     auto existing = std::find_if(inbound.begin(), inbound.end(), [&data](Auth_Ticket_Data const& item) {
         return item.id == data.id && item.number == data.number;
     });
     if (existing != inbound.end()) return false;
 
+    *pSteamIDUser = data.id;
     inbound.push_back(data);
     launch_callback_gs(data.id, true);
     return true;
