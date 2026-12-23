@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeFixture(t *testing.T, root, name string, data []byte) {
@@ -254,14 +255,37 @@ func TestHidesUnlistedGamesAndUnreferencedFiles(t *testing.T) {
 	}
 }
 
-func TestMissingOrInvalidLibraryIsUnavailable(t *testing.T) {
+func TestInitializesEmptyCatalogAndRejectsInvalidLibrary(t *testing.T) {
 	root := t.TempDir()
 	handler, err := Handler(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if response := callLibrary(handler, http.MethodGet, "/api/v1/library"); response.Code != http.StatusServiceUnavailable {
-		t.Fatalf("missing catalog = %d, want 503", response.Code)
+
+	response := callLibrary(handler, http.MethodGet, "/api/v1/library")
+	if response.Code != http.StatusOK {
+		t.Fatalf("initial catalog = %d, want 200: %s", response.Code, response.Body.String())
+	}
+	var initial catalog
+	if err := json.Unmarshal(response.Body.Bytes(), &initial); err != nil {
+		t.Fatalf("decode initial catalog: %v", err)
+	}
+	if initial.SchemaVersion != 1 || initial.LibraryRevision != 1 {
+		t.Fatalf("initial catalog version/revision = %d/%d, want 1/1", initial.SchemaVersion, initial.LibraryRevision)
+	}
+	if _, err := time.Parse(time.RFC3339, initial.UpdatedAt); err != nil {
+		t.Fatalf("initial catalog updated_at is not RFC3339: %q", initial.UpdatedAt)
+	}
+	if initial.Games == nil || len(initial.Games) != 0 {
+		t.Fatalf("initial catalog games = %#v, want an empty array", initial.Games)
+	}
+
+	stored, err := os.ReadFile(filepath.Join(root, catalogName))
+	if err != nil {
+		t.Fatalf("initial catalog was not persisted: %v", err)
+	}
+	if !strings.Contains(string(stored), `"games": []`) {
+		t.Fatalf("initial catalog should persist an empty games array: %s", stored)
 	}
 
 	writeFixture(t, root, catalogName, []byte(`{"schema_version":9,"updated_at":"2026-12-20T17:00:00Z","games":[]}`))
