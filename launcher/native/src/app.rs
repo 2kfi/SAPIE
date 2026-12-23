@@ -7771,6 +7771,15 @@ mod tests {
             assert!(runtime.find("library-page").is_some());
             assert!(runtime.find("home-page").is_none());
 
+            // Resize the same live runtime while Library is active. The route surface and
+            // the single shared navigation must survive the viewport re-layout without a
+            // stale page subtree being retained.
+            runtime.set_viewport((1240.0, 780.0), 1.0);
+            runtime.frame(1.0 / 60.0);
+            assert_single_route_surface(&runtime, "library");
+            assert!(runtime.find("library-page").is_some());
+            assert!(runtime.find("home-page").is_none());
+
             // Library -> Social/Friends through the real shared navigation menu.
             click_preview_control(&mut runtime, "nav-social-tab");
             assert!(runtime.find("social-menu-row").is_some());
@@ -7780,13 +7789,21 @@ mod tests {
             assert!(runtime.find("library-page").is_none());
             assert!(runtime.find("social-menu-row").is_none());
 
-            // Rapidly switch back and forth. Each committed frame must contain one current
-            // page surface and the one shared header at every tested window size.
+            // Resize while a Social route is active, then immediately navigate to Home.
+            runtime.set_viewport((1440.0, 900.0), 1.0);
+            runtime.frame(1.0 / 60.0);
+            assert_single_route_surface(&runtime, "friends");
+            assert!(runtime.find("friends-page").is_some());
             click_preview_control(&mut runtime, "nav-tab-home");
             assert_single_route_surface(&runtime, "home");
             assert!(runtime.find("home-page").is_some());
             assert!(runtime.find("friends-page").is_none());
 
+            // Rapidly switch back and forth at a compact window size. Each committed frame
+            // must contain only the current route surface and the one shared application header.
+            runtime.set_viewport((860.0, 560.0), 1.0);
+            runtime.frame(1.0 / 60.0);
+            assert_single_route_surface(&runtime, "home");
             click_preview_control(&mut runtime, "nav-tab-library");
             assert_single_route_surface(&runtime, "library");
             assert!(runtime.find("library-page").is_some());
