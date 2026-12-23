@@ -186,7 +186,7 @@ These are the twelve release gates from the compatibility checklist. A gate is c
 | Callback/call-result lifecycles | Not started | No complete lifecycle regression suite recorded. |
 | Honest unsupported behavior | In progress | The inventory identifies stubs and misleading behavior, but a complete method-by-method correction and verification is outstanding. |
 | Ticket issuance/validation | In progress | PR [#73](https://github.com/2kfi/SAPIE/pull/73) adds local ticket-envelope parsing, identity matching, and duplicate-ticket checks. It does not yet connect ticket issuance to the SAPIE server or prove end-to-end issuance, expiry, cancellation, and validation. |
-| Go statistics persistence | Not started | StatsSet handling and persistence remain outstanding. |
+| Go statistics persistence | In progress | PR [#74](https://github.com/2kfi/SAPIE/pull/74) adds authenticated StatsSet handling, atomic per-app SQLite upserts, and persistence/validation tests. CI is pending; client-side write integration and full game-level verification remain outstanding. |
 | Dedicated-server registration | Not verified | Protocol implementation and integration evidence against the intended master-server protocol remain outstanding. |
 | Independent Internet discovery | Not started | Internet discovery still needs an implementation and tests independent of LAN discovery. |
 | Two real game clients | Not started | No reproducible two-client gameplay/networking test evidence recorded. |
@@ -196,7 +196,8 @@ These are the twelve release gates from the compatibility checklist. A gate is c
 
 - [PR #68 — Steamworks inventory and engineering plan](https://github.com/2kfi/SAPIE/pull/68): open, not merged.
 - [PR #72 — Strict interface-version routing](https://github.com/2kfi/SAPIE/pull/72): open draft; latest observed CI run is in progress.
-- [PR #73 — Authentication-ticket validation](https://github.com/2kfi/SAPIE/pull/73): open draft, stacked on PR #72; latest observed CI run is in progress.
+- [PR #73 — Authentication-ticket validation](https://github.com/2kfi/SAPIE/pull/73): open draft, stacked on PR #72; latest observed CI run is pending.
+- [PR #74 — Go statistics persistence](https://github.com/2kfi/SAPIE/pull/74): open draft; latest observed CI run is pending.
 
 Do not mark a gate complete until its acceptance criteria are met and the corresponding tests or reproducible integration evidence are available.
 
