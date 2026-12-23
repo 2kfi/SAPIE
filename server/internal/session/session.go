@@ -4,6 +4,7 @@ package session
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -499,9 +500,13 @@ func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameser
 		return
 	}
 	ip := binary.BigEndian.Uint32(tcp.IP.To4())
+	queryPort := advertised.GetQueryPort()
+	if queryPort == 0 {
+		queryPort = advertised.GetPort()
+	}
 	record := state.GameServer{
 		SteamID: session.steamID, AppID: session.appid, IP: ip,
-		Port: advertised.GetPort(), QueryPort: advertised.GetQueryPort(),
+		Port: advertised.GetPort(), QueryPort: queryPort,
 		Name: string(advertised.GetServerName()), Map: string(advertised.GetMapName()),
 		Description: string(advertised.GetGameDescription()), Product: string(advertised.GetProduct()),
 		ModDir: string(advertised.GetModDir()), Region: string(advertised.GetRegion()),
