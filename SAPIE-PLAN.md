@@ -156,20 +156,49 @@ Use verified, partial, unsupported, and untested states. Never promote a game to
 
 Keep each workstream in reviewable changes with focused tests. Avoid combining broad runtime changes with documentation-only inventory changes.
 
-## Release readiness checklist
+## Steamworks compatibility release gates
 
-- [ ] Every advertised interface version has a verified ABI layout and factory mapping.
-- [ ] Unknown interface versions are rejected safely.
-- [ ] Export tables are verified for every supported architecture.
-- [ ] ABI regression tests cover layouts, signatures, and dispatch.
-- [ ] Callback and call-result lifecycle tests pass.
-- [ ] Unsupported methods fail honestly and are documented.
-- [ ] SAPIE ticket issuance, validation, expiry, cancellation, and replay policy are tested.
-- [ ] Stats and achievements persist and synchronize correctly.
-- [ ] Dedicated-server registration is tested against the intended master-server protocol.
-- [ ] Internet server discovery is distinct from LAN discovery and integration-tested.
-- [ ] Real-client P2P tests cover direct and relay paths.
-- [ ] Each supported game has an evidence-backed compatibility profile.
+These are the twelve release gates from the compatibility checklist. A gate is checked only when the complete criterion is verified with evidence; an open PR, partial implementation, or queued/running CI is not sufficient.
+
+**Verified release gates: 0/12**
+
+- [ ] Every advertised interface version has a verified layout.
+- [ ] Unknown interface versions are safely rejected.
+- [ ] Exported DLL symbols are verified across supported architectures.
+- [ ] ABI regression tests cover historical interface versions.
+- [ ] Callback and call-result lifecycles pass regression tests.
+- [ ] Unsupported methods do not falsely report success.
+- [ ] SAPIE ticket issuance and validation work end to end.
+- [ ] Statistics persist on the Go server.
+- [ ] Dedicated server registration works against the intended master-server protocol.
+- [ ] Internet discovery is independent of LAN discovery.
+- [ ] Two real game clients successfully complete networking tests.
+- [ ] Per-game profiles document verified functionality and limitations.
+
+### Current evidence and partial progress
+
+| Gate | Status | Evidence / remaining work |
+|---|---|---|
+| Interface layouts | In progress | PR [#72](https://github.com/2kfi/SAPIE/pull/72) adds stricter factory routing, but historical vtable layouts have not been fully verified. |
+| Unknown-version rejection | In progress | PR #72 adds exact version checks and a matcher test. The latest CI run is still running; factory-level regression coverage and full audit remain outstanding. |
+| Exported symbols | Not started | No architecture-by-architecture export-table verification recorded. |
+| Historical ABI tests | Not started | Current tests cover version-string matching, not historical vtable dispatch, struct layout, or calling conventions. |
+| Callback/call-result lifecycles | Not started | No complete lifecycle regression suite recorded. |
+| Honest unsupported behavior | In progress | The inventory identifies stubs and misleading behavior, but a complete method-by-method correction and verification is outstanding. |
+| Ticket issuance/validation | In progress | PR [#73](https://github.com/2kfi/SAPIE/pull/73) adds local ticket-envelope parsing, identity matching, and duplicate-ticket checks. It does not yet connect ticket issuance to the SAPIE server or prove end-to-end issuance, expiry, cancellation, and validation. |
+| Go statistics persistence | Not started | StatsSet handling and persistence remain outstanding. |
+| Dedicated-server registration | Not verified | Protocol implementation and integration evidence against the intended master-server protocol remain outstanding. |
+| Independent Internet discovery | Not started | Internet discovery still needs an implementation and tests independent of LAN discovery. |
+| Two real game clients | Not started | No reproducible two-client gameplay/networking test evidence recorded. |
+| Per-game profiles | Not started | Profiles with exact builds, features, limitations, and test evidence remain to be produced. |
+
+### Active implementation PRs
+
+- [PR #68 — Steamworks inventory and engineering plan](https://github.com/2kfi/SAPIE/pull/68): open, not merged.
+- [PR #72 — Strict interface-version routing](https://github.com/2kfi/SAPIE/pull/72): open draft; latest observed CI run is in progress.
+- [PR #73 — Authentication-ticket validation](https://github.com/2kfi/SAPIE/pull/73): open draft, stacked on PR #72; latest observed CI run is in progress.
+
+Do not mark a gate complete until its acceptance criteria are met and the corresponding tests or reproducible integration evidence are available.
 
 ## Scope boundaries and non-goals
 
