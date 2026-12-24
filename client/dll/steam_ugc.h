@@ -65,14 +65,14 @@ UGCQueryHandle_t new_ugc_query(bool return_all_subscribed = false, std::set<Publ
 
 void set_details(PublishedFileId_t id, SteamUGCDetails_t *pDetails)
 {
-    if (pDetails) {
+    if (pDetails && settings) {
         if (settings->isModInstalled(id)) {
             pDetails->m_eResult = k_EResultOK;
             pDetails->m_nPublishedFileId = id;
             pDetails->m_eFileType = k_EWorkshopFileTypeCommunity;
             pDetails->m_nCreatorAppID = settings->get_local_game_id().AppID();
             pDetails->m_nConsumerAppID = settings->get_local_game_id().AppID();
-            snprintf(pDetails->m_rgchTitle, sizeof(pDetails->m_rgchDescription), "%s", settings->getMod(id).title.c_str());
+            snprintf(pDetails->m_rgchTitle, sizeof(pDetails->m_rgchTitle), "%s", settings->getMod(id).title.c_str());
             //TODO
         } else {
             pDetails->m_nPublishedFileId = id;
@@ -88,7 +88,7 @@ Steam_UGC(class Settings *settings, class SteamCallResults *callback_results, cl
     this->callbacks = callbacks;
     this->callback_results = callback_results;
 
-    subscribed = settings->modSet();
+    if (settings) subscribed = settings->modSet();
 }
 
 
@@ -121,6 +121,9 @@ UGCQueryHandle_t CreateQueryAllUGCRequest( EUGCQuery eQueryType, EUGCMatchingUGC
 UGCQueryHandle_t CreateQueryUGCDetailsRequest( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs )
 {
     PRINT_DEBUG("Steam_UGC::CreateQueryUGCDetailsRequest\n");
+    if (!pvecPublishedFileID || unNumPublishedFileIDs == 0) {
+        return new_ugc_query();
+    }
     std::set<PublishedFileId_t> only(pvecPublishedFileID, pvecPublishedFileID + unNumPublishedFileIDs);
     return new_ugc_query(false, only);
 }
@@ -193,18 +196,21 @@ uint32 GetQueryUGCNumTags( UGCQueryHandle_t handle, uint32 index )
 bool GetQueryUGCTag( UGCQueryHandle_t handle, uint32 index, uint32 indexTag, STEAM_OUT_STRING_COUNT( cchValueSize ) char* pchValue, uint32 cchValueSize )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCTag\n");
+    if (pchValue && cchValueSize) pchValue[0] = '\0';
     return false;
 }
 
 bool GetQueryUGCTagDisplayName( UGCQueryHandle_t handle, uint32 index, uint32 indexTag, STEAM_OUT_STRING_COUNT( cchValueSize ) char* pchValue, uint32 cchValueSize )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCTagDisplayName\n");
+    if (pchValue && cchValueSize) pchValue[0] = '\0';
     return false;
 }
 
 bool GetQueryUGCPreviewURL( UGCQueryHandle_t handle, uint32 index, STEAM_OUT_STRING_COUNT(cchURLSize) char *pchURL, uint32 cchURLSize )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCPreviewURL\n");
+    if (pchURL && cchURLSize) pchURL[0] = '\0';
     //TODO: escape simulator tries downloading this url and unsubscribes if it fails
     return false;
 }
@@ -213,6 +219,7 @@ bool GetQueryUGCPreviewURL( UGCQueryHandle_t handle, uint32 index, STEAM_OUT_STR
 bool GetQueryUGCMetadata( UGCQueryHandle_t handle, uint32 index, STEAM_OUT_STRING_COUNT(cchMetadatasize) char *pchMetadata, uint32 cchMetadatasize )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCMetadata\n");
+    if (pchMetadata && cchMetadatasize) pchMetadata[0] = '\0';
     return false;
 }
 
@@ -220,6 +227,7 @@ bool GetQueryUGCMetadata( UGCQueryHandle_t handle, uint32 index, STEAM_OUT_STRIN
 bool GetQueryUGCChildren( UGCQueryHandle_t handle, uint32 index, PublishedFileId_t* pvecPublishedFileID, uint32 cMaxEntries )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCChildren\n");
+    if (!pvecPublishedFileID || cMaxEntries == 0) return false;
     return false;
 }
 
@@ -227,12 +235,14 @@ bool GetQueryUGCChildren( UGCQueryHandle_t handle, uint32 index, PublishedFileId
 bool GetQueryUGCStatistic( UGCQueryHandle_t handle, uint32 index, EItemStatistic eStatType, uint64 *pStatValue )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCStatistic\n");
+    if (pStatValue) *pStatValue = 0;
     return false;
 }
 
 bool GetQueryUGCStatistic( UGCQueryHandle_t handle, uint32 index, EItemStatistic eStatType, uint32 *pStatValue )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCStatistic old\n");
+    if (pStatValue) *pStatValue = 0;
     return false;
 }
 
@@ -246,12 +256,16 @@ uint32 GetQueryUGCNumAdditionalPreviews( UGCQueryHandle_t handle, uint32 index )
 bool GetQueryUGCAdditionalPreview( UGCQueryHandle_t handle, uint32 index, uint32 previewIndex, STEAM_OUT_STRING_COUNT(cchURLSize) char *pchURLOrVideoID, uint32 cchURLSize, STEAM_OUT_STRING_COUNT(cchURLSize) char *pchOriginalFileName, uint32 cchOriginalFileNameSize, EItemPreviewType *pPreviewType )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCAdditionalPreview\n");
+    if (pchURLOrVideoID && cchURLSize) pchURLOrVideoID[0] = '\0';
+    if (pchOriginalFileName && cchOriginalFileNameSize) pchOriginalFileName[0] = '\0';
     return false;
 }
 
 bool GetQueryUGCAdditionalPreview( UGCQueryHandle_t handle, uint32 index, uint32 previewIndex, char *pchURLOrVideoID, uint32 cchURLSize, bool *hz )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCAdditionalPreview old\n");
+    if (pchURLOrVideoID && cchURLSize) pchURLOrVideoID[0] = '\0';
+    if (hz) *hz = false;
     return false;
 }
 
@@ -265,12 +279,16 @@ uint32 GetQueryUGCNumKeyValueTags( UGCQueryHandle_t handle, uint32 index )
 bool GetQueryUGCKeyValueTag( UGCQueryHandle_t handle, uint32 index, uint32 keyValueTagIndex, STEAM_OUT_STRING_COUNT(cchKeySize) char *pchKey, uint32 cchKeySize, STEAM_OUT_STRING_COUNT(cchValueSize) char *pchValue, uint32 cchValueSize )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCKeyValueTag\n");
+    if (pchKey && cchKeySize) pchKey[0] = '\0';
+    if (pchValue && cchValueSize) pchValue[0] = '\0';
     return false;
 }
 
 bool GetQueryUGCKeyValueTag( UGCQueryHandle_t handle, uint32 index, const char *pchKey, STEAM_OUT_STRING_COUNT(cchValueSize) char *pchValue, uint32 cchValueSize )
 {
     PRINT_DEBUG("Steam_UGC::GetQueryUGCKeyValueTag2\n");
+    if (pchValue && cchValueSize) pchValue[0] = '\0';
+    if (!pchKey) return false;
     return false;
 }
 
@@ -298,18 +316,21 @@ bool ReleaseQueryUGCRequest( UGCQueryHandle_t handle )
 bool AddRequiredTag( UGCQueryHandle_t handle, const char *pTagName )
 {
     PRINT_DEBUG("Steam_UGC::AddRequiredTag\n");
+    if (!pTagName) return false;
     return true;
 }
 
 bool AddRequiredTagGroup( UGCQueryHandle_t handle, const SteamParamStringArray_t *pTagGroups )
 {
     PRINT_DEBUG("Steam_UGC::AddRequiredTagGroup\n");
+    if (!pTagGroups) return false;
     return true;
 }
 
 bool AddExcludedTag( UGCQueryHandle_t handle, const char *pTagName )
 {
     PRINT_DEBUG("Steam_UGC::AddExcludedTag\n");
+    if (!pTagName) return false;
     return true;
 }
 
@@ -373,6 +394,7 @@ bool SetReturnPlaytimeStats( UGCQueryHandle_t handle, uint32 unDays )
 bool SetLanguage( UGCQueryHandle_t handle, const char *pchLanguage )
 {
     PRINT_DEBUG("Steam_UGC::SetLanguage\n");
+    if (!pchLanguage) return false;
     return true;
 }
 
@@ -388,6 +410,7 @@ bool SetAllowCachedResponse( UGCQueryHandle_t handle, uint32 unMaxAgeSeconds )
 bool SetCloudFileNameFilter( UGCQueryHandle_t handle, const char *pMatchCloudFileName )
 {
     PRINT_DEBUG("Steam_UGC::SetCloudFileNameFilter\n");
+    if (!pMatchCloudFileName) return false;
     return true;
 }
 
@@ -403,6 +426,7 @@ bool SetMatchAnyTag( UGCQueryHandle_t handle, bool bMatchAnyTag )
 bool SetSearchText( UGCQueryHandle_t handle, const char *pSearchText )
 {
     PRINT_DEBUG("Steam_UGC::SetSearchText\n");
+    if (!pSearchText) return false;
     return true;
 }
 
@@ -417,6 +441,7 @@ bool SetRankedByTrendDays( UGCQueryHandle_t handle, uint32 unDays )
 bool AddRequiredKeyValueTag( UGCQueryHandle_t handle, const char *pKey, const char *pValue )
 {
     PRINT_DEBUG("Steam_UGC::AddRequiredKeyValueTag\n");
+    if (!pKey || !pValue) return false;
     return true;
 }
 
@@ -622,6 +647,8 @@ SteamAPICall_t SubmitItemUpdate( UGCUpdateHandle_t handle, const char *pchChange
 EItemUpdateStatus GetItemUpdateProgress( UGCUpdateHandle_t handle, uint64 *punBytesProcessed, uint64* punBytesTotal )
 {
     PRINT_DEBUG("Steam_UGC::GetItemUpdateProgress\n");
+    if (punBytesProcessed) *punBytesProcessed = 0;
+    if (punBytesTotal) *punBytesTotal = 0;
     return k_EItemUpdateStatusInvalid;
 }
 
@@ -707,6 +734,7 @@ uint32 GetSubscribedItems( PublishedFileId_t* pvecPublishedFileID, uint32 cMaxEn
 {
     PRINT_DEBUG("Steam_UGC::GetSubscribedItems\n");
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    if (!pvecPublishedFileID || cMaxEntries == 0) return 0;
     if (cMaxEntries > subscribed.size()) {
         cMaxEntries = subscribed.size();
     }
@@ -757,6 +785,8 @@ bool GetItemInstallInfo( PublishedFileId_t nPublishedFileID, uint64 *punSizeOnDi
 bool GetItemDownloadInfo( PublishedFileId_t nPublishedFileID, uint64 *punBytesDownloaded, uint64 *punBytesTotal )
 {
     PRINT_DEBUG("Steam_UGC::GetItemDownloadInfo\n");
+    if (punBytesDownloaded) *punBytesDownloaded = 0;
+    if (punBytesTotal) *punBytesTotal = 0;
     return false;
 }
 
@@ -769,6 +799,10 @@ bool GetItemInstallInfo( PublishedFileId_t nPublishedFileID, uint64 *punSizeOnDi
 bool GetItemUpdateInfo( PublishedFileId_t nPublishedFileID, bool *pbNeedsUpdate, bool *pbIsDownloading, uint64 *punBytesDownloaded, uint64 *punBytesTotal )
 {
     PRINT_DEBUG("Steam_UGC::GetItemDownloadInfo old\n");
+    if (pbNeedsUpdate) *pbNeedsUpdate = false;
+    if (pbIsDownloading) *pbIsDownloading = false;
+    if (punBytesDownloaded) *punBytesDownloaded = 0;
+    if (punBytesTotal) *punBytesTotal = 0;
     return false;
 }
 

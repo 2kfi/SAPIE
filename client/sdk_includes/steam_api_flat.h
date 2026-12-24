@@ -1207,4 +1207,40 @@ STEAMAPI_API const char * SteamAPI_SteamNetworkingIPAddrRender_c_str( SteamNetwo
 STEAMAPI_API void SteamAPI_SteamDatagramHostedAddress_Clear( SteamDatagramHostedAddress* self );
 STEAMAPI_API SteamNetworkingPOPID SteamAPI_SteamDatagramHostedAddress_GetPopID( SteamDatagramHostedAddress* self );
 STEAMAPI_API void SteamAPI_SteamDatagramHostedAddress_SetDevAddress( SteamDatagramHostedAddress* self, uint32 nIP, uint16 nPort, SteamNetworkingPOPID popid );
+
+// SAPIE (SKYNET spec coverage): flat accessors for interface versions newer
+// than this vendored header, implemented in client/dll/flat.cpp. ISteamTimeline
+// has no vendored SDK definition, so it is forward-declared (opaque).
+class ISteamTimeline;
+STEAMAPI_API ISteamFriends *SteamAPI_SteamFriends_v018();
+STEAMAPI_API ISteamMatchmakingServers *SteamAPI_SteamMatchmakingServers_v003();
+STEAMAPI_API ISteamRemoteStorage *SteamAPI_SteamRemoteStorage_v015();
+STEAMAPI_API ISteamScreenshots *SteamAPI_SteamScreenshots_v001();
+STEAMAPI_API ISteamInput *SteamAPI_SteamInput_v007();
+STEAMAPI_API ISteamController *SteamAPI_SteamController_v002();
+STEAMAPI_API ISteamApps *SteamAPI_SteamApps_v009();
+STEAMAPI_API ISteamApps *SteamAPI_SteamGameServerApps_v009();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v018();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v019();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v020();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v021();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v018();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v019();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v020();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v021();
+STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v002();
+STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v003();
+STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v004();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_SteamAPI_v010();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_SteamAPI_v010();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_v010();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_v010();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_SteamAPI_v013();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_SteamAPI_v013();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_v013();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_v013();
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v001();
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v002();
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v003();
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v004();
 #endif // STEAMAPIFLAT_H

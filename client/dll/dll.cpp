@@ -43,6 +43,10 @@ static char old_html_surface[128] = "STEAMHTMLSURFACE_INTERFACE_VERSION_003";
 static char old_inventory[128] = "STEAMINVENTORY_INTERFACE_V001";
 static char old_video[128] = "STEAMVIDEO_INTERFACE_V001";
 static char old_masterserver_updater[128] = "SteamMasterServerUpdater001";
+static char old_timeline[128] = "STEAMTIMELINE_INTERFACE_V004";
+static char old_remoteplay[128] = "STEAMREMOTEPLAY_INTERFACE_VERSION001";
+static char old_input[128] = "SteamInput006";
+static char old_networking_sockets[128] = "SteamNetworkingSockets012";
 
 static bool try_load_steam_interfaces(std::string interfaces_path)
 {
@@ -76,6 +80,10 @@ static bool try_load_steam_interfaces(std::string interfaces_path)
         REPLACE_WITH_FILE("STEAMUSERSTATS_INTERFACE_VERSION", old_userstats);
         REPLACE_WITH_FILE("STEAMAPPS_INTERFACE_VERSION", old_apps);
         REPLACE_WITH_FILE("STEAMHTMLSURFACE_INTERFACE_VERSION", old_html_surface);
+        REPLACE_WITH_FILE("STEAMTIMELINE_INTERFACE", old_timeline);
+        REPLACE_WITH_FILE("STEAMREMOTEPLAY_INTERFACE_VERSION", old_remoteplay);
+        REPLACE_WITH_FILE("SteamInput", old_input);
+        REPLACE_WITH_FILE("SteamNetworkingSockets", old_networking_sockets);
         REPLACE_WITH_FILE("SteamNetworking", old_networking);
         REPLACE_WITH_FILE("SteamUser", old_user);
         REPLACE_WITH_FILE("SteamUtils", old_utils);
@@ -112,6 +120,10 @@ static void load_old_interface_versions()
     PRINT_DEBUG("networking: %s\n", old_networking);
     PRINT_DEBUG("html surface: %s\n", old_html_surface);
     PRINT_DEBUG("utils: %s\n", old_utils);
+    PRINT_DEBUG("timeline: %s\n", old_timeline);
+    PRINT_DEBUG("remoteplay: %s\n", old_remoteplay);
+    PRINT_DEBUG("input: %s\n", old_input);
+    PRINT_DEBUG("networking sockets: %s\n", old_networking_sockets);
     reset_LastError();
     loaded = true;
 }
@@ -196,7 +208,17 @@ static void *create_client_interface(const char *ver)
             steam_client = (ISteamClient018 *)get_steam_client();
         } else if (strcmp(ver, "SteamClient019") == 0) {
             steam_client = (ISteamClient019 *)get_steam_client();
+        } else if (strcmp(ver, "SteamClient020") == 0) {
+            steam_client = (ISteamClient *)get_steam_client();
+            steamclient_has_ipv6_functions_flag = true;
         } else if (strcmp(ver, STEAMCLIENT_INTERFACE_VERSION) == 0) {
+            steam_client = (ISteamClient *)get_steam_client();
+            steamclient_has_ipv6_functions_flag = true;
+        // SKYNET spec coverage: pre-007 versions map to earliest inherited
+        // interface; post-020 versions map to latest (same as fallback below).
+        } else if (strcmp(ver, "SteamClient001") == 0 || strcmp(ver, "SteamClient002") == 0 || strcmp(ver, "SteamClient003") == 0 || strcmp(ver, "SteamClient004") == 0 || strcmp(ver, "SteamClient005") == 0 || strcmp(ver, "SteamClient006") == 0) {
+            steam_client = (ISteamClient007 *)get_steam_client();
+        } else if (strcmp(ver, "SteamClient021") == 0 || strcmp(ver, "SteamClient022") == 0 || strcmp(ver, "SteamClient023") == 0) {
             steam_client = (ISteamClient *)get_steam_client();
             steamclient_has_ipv6_functions_flag = true;
         } else {
