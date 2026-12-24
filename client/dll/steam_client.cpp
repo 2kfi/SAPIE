@@ -101,8 +101,7 @@ Steam_Client::Steam_Client()
     steam_parties = new Steam_Parties(settings_client, network, callback_results_client, callbacks_client, run_every_runcb);
     steam_remoteplay = new Steam_RemotePlay(settings_client, network, callback_results_client, callbacks_client, run_every_runcb);
     steam_tv = new Steam_TV(settings_client, network, callback_results_client, callbacks_client, run_every_runcb);
-    steam_timeline = new Steam_Timeline();
-    steam_gameserveritems = new Steam_GameServerItems(settings_client, network, callback_results_client, callbacks_client);
+    steam_gameserveritems = new Steam_GameServerItems(settings_server, network, callback_results_server, callbacks_server);
     steam_useritems = new Steam_UserItems(settings_client, network, callback_results_client, callbacks_client);
     steam_appdisableupdate = new Steam_AppDisableUpdate(settings_client, network, callback_results_client, callbacks_client);
     steam_appticket = new Steam_AppTicket(settings_client, network, callback_results_client, callbacks_client);
@@ -173,7 +172,6 @@ Steam_Client::~Steam_Client()
     delete steam_parties;
     delete steam_remoteplay;
     delete steam_tv;
-    delete steam_timeline;
     delete steam_gameserveritems;
     delete steam_useritems;
     delete steam_appdisableupdate;
@@ -696,6 +694,11 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
     // SKYNET spec coverage: legacy-era families (pre-2016 games probe these).
     // Dispatched by version string in both eras; modern games never ask.
     } else if (strstr(pchVersion, "STEAMGAMESERVERITEMS_INTERFACE_VERSION") == pchVersion) {
+        // GameServerItems is a server-side interface; do not hand it out from a client pipe.
+        if (!server) {
+            PRINT_DEBUG("SteamGameServerItems requested from a client pipe\n");
+            return NULL;
+        }
         if (steam_interface_version_matches(pchVersion, "STEAMGAMESERVERITEMS_INTERFACE_VERSION001")) {
             return (void *)(ISteamGameServerItems001 *)steam_gameserveritems;
         } else if (steam_interface_version_matches(pchVersion, "STEAMGAMESERVERITEMS_INTERFACE_VERSION002")) {
@@ -1365,9 +1368,10 @@ void *Steam_Client::GetISteamTimeline( HSteamUser hSteamUser, HSteamPipe hSteamP
 {
     PRINT_DEBUG("GetISteamTimeline %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
-    if (!steam_timeline) return NULL;
-    PRINT_DEBUG("Unsupported interface version %s, falling back to latest (timeline stub)\n", pchVersion);
-    return (void *)steam_timeline;
+    // The vendored SDK has no ISteamTimeline ABI declaration. Returning a plain
+    // C++ helper object here would expose an invalid vtable to Steamworks callers.
+    PRINT_DEBUG("Steam Timeline unavailable: SDK-backed interface ABI is not implemented\n");
+    return NULL;
 }
 
 ISteamMasterServerUpdater *Steam_Client::GetISteamMasterServerUpdater( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )
