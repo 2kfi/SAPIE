@@ -47,6 +47,12 @@ static char old_timeline[128] = "STEAMTIMELINE_INTERFACE_V004";
 static char old_remoteplay[128] = "STEAMREMOTEPLAY_INTERFACE_VERSION001";
 static char old_input[128] = "SteamInput006";
 static char old_networking_sockets[128] = "SteamNetworkingSockets012";
+static char old_gameserveritems[128] = "STEAMGAMESERVERITEMS_INTERFACE_VERSION001";
+static char old_useritems[128] = "STEAMUSERITEMS_INTERFACE_VERSION001";
+static char old_appdisableupdate[128] = "SteamAppDisableUpdate001";
+static char old_appticket[128] = "STEAMAPPTICKET_INTERFACE_VERSION001";
+static char old_gamestats[128] = "SteamGameStats001";
+static char old_billing[128] = "SteamBilling002";
 
 static bool try_load_steam_interfaces(std::string interfaces_path)
 {
@@ -85,6 +91,12 @@ static bool try_load_steam_interfaces(std::string interfaces_path)
         REPLACE_WITH_FILE("SteamInput", old_input);
         REPLACE_WITH_FILE("SteamNetworkingSockets", old_networking_sockets);
         REPLACE_WITH_FILE("SteamNetworking", old_networking);
+        REPLACE_WITH_FILE("STEAMGAMESERVERITEMS_INTERFACE_VERSION", old_gameserveritems);
+        REPLACE_WITH_FILE("STEAMUSERITEMS_INTERFACE_VERSION", old_useritems);
+        REPLACE_WITH_FILE("SteamAppDisableUpdate", old_appdisableupdate);
+        REPLACE_WITH_FILE("STEAMAPPTICKET_INTERFACE_VERSION", old_appticket);
+        REPLACE_WITH_FILE("SteamGameStats", old_gamestats);
+        REPLACE_WITH_FILE("SteamBilling", old_billing);
         REPLACE_WITH_FILE("SteamUser", old_user);
         REPLACE_WITH_FILE("SteamUtils", old_utils);
         REPLACE_WITH_FILE("SteamGameServer", old_gameserver);

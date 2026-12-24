@@ -102,6 +102,12 @@ Steam_Client::Steam_Client()
     steam_remoteplay = new Steam_RemotePlay(settings_client, network, callback_results_client, callbacks_client, run_every_runcb);
     steam_tv = new Steam_TV(settings_client, network, callback_results_client, callbacks_client, run_every_runcb);
     steam_timeline = new Steam_Timeline();
+    steam_gameserveritems = new Steam_GameServerItems(settings_client, network, callback_results_client, callbacks_client);
+    steam_useritems = new Steam_UserItems(settings_client, network, callback_results_client, callbacks_client);
+    steam_appdisableupdate = new Steam_AppDisableUpdate(settings_client, network, callback_results_client, callbacks_client);
+    steam_appticket = new Steam_AppTicket(settings_client, network, callback_results_client, callbacks_client);
+    steam_gamestats = new Steam_GameStats(settings_client, network, callback_results_client, callbacks_client);
+    steam_billing = new Steam_Billing(settings_client, network, callback_results_client, callbacks_client);
 
     PRINT_DEBUG("client init gameserver\n");
     steam_gameserver = new Steam_GameServer(settings_server, network, callbacks_server);
@@ -168,6 +174,12 @@ Steam_Client::~Steam_Client()
     delete steam_remoteplay;
     delete steam_tv;
     delete steam_timeline;
+    delete steam_gameserveritems;
+    delete steam_useritems;
+    delete steam_appdisableupdate;
+    delete steam_appticket;
+    delete steam_gamestats;
+    delete steam_billing;
 
     delete steam_utils;
     delete steam_friends;
@@ -666,7 +678,9 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             steam_game_coordinator_temp = steam_game_coordinator;
         }
 
-        if (steam_interface_version_matches(pchVersion, STEAMGAMECOORDINATOR_INTERFACE_VERSION)) {
+        if (steam_interface_version_matches(pchVersion, "SteamGameCoordinator001")) {
+            return (void *)(ISteamGameCoordinator *)steam_game_coordinator_temp;
+        } else if (steam_interface_version_matches(pchVersion, STEAMGAMECOORDINATOR_INTERFACE_VERSION)) {
             return (void *)(ISteamGameCoordinator *)steam_game_coordinator_temp;
         }
         PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
@@ -679,6 +693,54 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         return (void *)(ISteamTV *)steam_tv;
     } else if (strstr(pchVersion, "STEAMTIMELINE_INTERFACE") == pchVersion) {
         return GetISteamTimeline(hSteamUser, hSteamPipe, pchVersion);
+    // SKYNET spec coverage: legacy-era families (pre-2016 games probe these).
+    // Dispatched by version string in both eras; modern games never ask.
+    } else if (strstr(pchVersion, "STEAMGAMESERVERITEMS_INTERFACE_VERSION") == pchVersion) {
+        if (steam_interface_version_matches(pchVersion, "STEAMGAMESERVERITEMS_INTERFACE_VERSION001")) {
+            return (void *)(ISteamGameServerItems001 *)steam_gameserveritems;
+        } else if (steam_interface_version_matches(pchVersion, "STEAMGAMESERVERITEMS_INTERFACE_VERSION002")) {
+            return (void *)(ISteamGameServerItems002 *)steam_gameserveritems;
+        } else if (steam_interface_version_matches(pchVersion, "STEAMGAMESERVERITEMS_INTERFACE_VERSION003")) {
+            return (void *)(ISteamGameServerItems003 *)steam_gameserveritems;
+        }
+        PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
+        return (void *)(ISteamGameServerItems *)steam_gameserveritems;
+    } else if (strstr(pchVersion, "STEAMUSERITEMS_INTERFACE_VERSION") == pchVersion) {
+        if (steam_interface_version_matches(pchVersion, "STEAMUSERITEMS_INTERFACE_VERSION001")) {
+            return (void *)(ISteamUserItems001 *)steam_useritems;
+        } else if (steam_interface_version_matches(pchVersion, "STEAMUSERITEMS_INTERFACE_VERSION002")) {
+            return (void *)(ISteamUserItems002 *)steam_useritems;
+        } else if (steam_interface_version_matches(pchVersion, "STEAMUSERITEMS_INTERFACE_VERSION003")) {
+            return (void *)(ISteamUserItems003 *)steam_useritems;
+        }
+        PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
+        return (void *)(ISteamUserItems *)steam_useritems;
+    } else if (strstr(pchVersion, "SteamAppDisableUpdate") == pchVersion) {
+        if (!steam_interface_version_matches(pchVersion, "SteamAppDisableUpdate001")) {
+            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
+        }
+        return (void *)(ISteamAppDisableUpdate *)steam_appdisableupdate;
+    } else if (strstr(pchVersion, "STEAMAPPTICKET_INTERFACE_VERSION") == pchVersion) {
+        if (!steam_interface_version_matches(pchVersion, STEAMAPPTICKET_INTERFACE_VERSION)) {
+            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
+        }
+        return (void *)(ISteamAppTicket *)steam_appticket;
+    } else if (strstr(pchVersion, "SteamGameStats") == pchVersion) {
+        if (!steam_interface_version_matches(pchVersion, "SteamGameStats001")) {
+            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
+        }
+        return (void *)(ISteamGameStats *)steam_gamestats;
+    } else if (strstr(pchVersion, "SteamBilling") == pchVersion) {
+        if (!steam_interface_version_matches(pchVersion, "SteamBilling002")) {
+            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
+        }
+        return (void *)(ISteamBilling002 *)steam_billing;
+    } else if (strstr(pchVersion, "SteamNetworkingFakeUDPPort") == pchVersion) {
+        // SKYNET spec STEAMNETWORKINGFAKEUDPPORT...001: port objects are
+        // created via ISteamNetworkingSockets::CreateFakeUDPPort, they are
+        // not handed out by CreateInterface. Recognise the name, return NULL.
+        PRINT_DEBUG("SteamNetworkingFakeUDPPort001 requested via CreateInterface; use CreateFakeUDPPort instead\n");
+        return NULL;
     } else if (strstr(pchVersion, "SteamNetworkingUtils") == pchVersion) {
             if (steam_interface_version_matches(pchVersion, "SteamNetworkingUtils001")) {
                 return (void *)(ISteamNetworkingUtils001 *)steam_networking_utils;

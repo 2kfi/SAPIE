@@ -5550,6 +5550,81 @@ STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v004()
     return (ISteamTimeline *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMTIMELINE_INTERFACE_V004");
 }
 
+// SKYNET spec coverage: legacy-era families. Types are opaque here (SDK
+// headers live in sdk_includes; dispatch happens in Steam_Client).
+class ISteamGameServerItems001;
+class ISteamGameServerItems002;
+class ISteamGameServerItems003;
+class ISteamGameServerItems;
+class ISteamUserItems001;
+class ISteamUserItems002;
+class ISteamUserItems003;
+class ISteamUserItems;
+class ISteamAppDisableUpdate;
+class ISteamAppTicket;
+class ISteamGameStats;
+class ISteamBilling002;
+
+STEAMAPI_API ISteamGameServerItems001 *SteamAPI_SteamGameServerItems_v001()
+{
+    return (ISteamGameServerItems001 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION001");
+}
+
+STEAMAPI_API ISteamGameServerItems002 *SteamAPI_SteamGameServerItems_v002()
+{
+    return (ISteamGameServerItems002 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION002");
+}
+
+STEAMAPI_API ISteamGameServerItems003 *SteamAPI_SteamGameServerItems_v003()
+{
+    return (ISteamGameServerItems003 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION003");
+}
+
+STEAMAPI_API ISteamGameServerItems *SteamAPI_SteamGameServerItems_v004()
+{
+    return (ISteamGameServerItems *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION004");
+}
+
+STEAMAPI_API ISteamUserItems001 *SteamAPI_SteamUserItems_v001()
+{
+    return (ISteamUserItems001 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMUSERITEMS_INTERFACE_VERSION001");
+}
+
+STEAMAPI_API ISteamUserItems002 *SteamAPI_SteamUserItems_v002()
+{
+    return (ISteamUserItems002 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMUSERITEMS_INTERFACE_VERSION002");
+}
+
+STEAMAPI_API ISteamUserItems003 *SteamAPI_SteamUserItems_v003()
+{
+    return (ISteamUserItems003 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMUSERITEMS_INTERFACE_VERSION003");
+}
+
+STEAMAPI_API ISteamUserItems *SteamAPI_SteamUserItems_v004()
+{
+    return (ISteamUserItems *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMUSERITEMS_INTERFACE_VERSION004");
+}
+
+STEAMAPI_API ISteamAppDisableUpdate *SteamAPI_SteamAppDisableUpdate_v001()
+{
+    return (ISteamAppDisableUpdate *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "SteamAppDisableUpdate001");
+}
+
+STEAMAPI_API ISteamAppTicket *SteamAPI_SteamAppTicket_v001()
+{
+    return (ISteamAppTicket *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMAPPTICKET_INTERFACE_VERSION001");
+}
+
+STEAMAPI_API ISteamGameStats *SteamAPI_SteamGameStats_v001()
+{
+    return (ISteamGameStats *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "SteamGameStats001");
+}
+
+STEAMAPI_API ISteamBilling002 *SteamAPI_SteamBilling_v002()
+{
+    return (ISteamBilling002 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "SteamBilling002");
+}
+
 STEAMAPI_API ISteamParentalSettings *SteamAPI_SteamParentalSettings_v001()
 {
     return get_steam_client()->GetISteamParentalSettings(flat_hsteamuser(), flat_hsteampipe(), "STEAMPARENTALSETTINGS_INTERFACE_VERSION001");

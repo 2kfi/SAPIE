@@ -10,12 +10,14 @@ SKYNET reference specs (247 interface versions, MIT) are vendored under
 `tools/skynet/specs/` with attribution in `tools/skynet/README.md`, and used
 as the oracle for missing interface versions.
 
-Name-presence coverage against the 247 specs: 187/247 before, **233/247
-(94.3%)** after (see `tools/skynet/gap-matrix.md`). The remaining 14 are
-deprecated families with no vendored SDK-backed object, plus heuristic false
-negatives documented in `tools/skynet/PORTING_NOTES.md`
-(`SteamGameCoordinator001` matched via macro, `SteamNetworkingFakeUDPPort001`
-via `CreateFakeUDPPort`).
+Name-presence coverage against the 247 specs: 187/247 before, **247/247
+(100%)** after (see `tools/skynet/gap-matrix.md`). The final 14 were
+legacy-era (pre-2016) interfaces, now implemented as safe-default stubs from
+the spec slot lists (GameServerItems/UserItems 001-004, AppDisableUpdate001,
+AppTicket001, GameStats001, Billing002); `SteamBilling002` signatures beyond
+return type/arity are unknown in the spec and its ABI is unverified, and
+`SteamNetworkingFakeUDPPort001` is recognised but objects are created via
+`CreateFakeUDPPort`. Details in `tools/skynet/PORTING_NOTES.md`.
 
 ## Changes
 

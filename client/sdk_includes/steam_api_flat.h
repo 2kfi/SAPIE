@@ -1243,4 +1243,28 @@ STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v001();
 STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v002();
 STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v003();
 STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v004();
+// Legacy-era families (SKYNET spec coverage, implemented in flat.cpp).
+class ISteamGameServerItems001;
+class ISteamGameServerItems002;
+class ISteamGameServerItems003;
+class ISteamGameServerItems;
+class ISteamUserItems001;
+class ISteamUserItems002;
+class ISteamUserItems003;
+class ISteamUserItems;
+class ISteamAppDisableUpdate;
+class ISteamGameStats;
+class ISteamBilling002;
+STEAMAPI_API ISteamGameServerItems001 *SteamAPI_SteamGameServerItems_v001();
+STEAMAPI_API ISteamGameServerItems002 *SteamAPI_SteamGameServerItems_v002();
+STEAMAPI_API ISteamGameServerItems003 *SteamAPI_SteamGameServerItems_v003();
+STEAMAPI_API ISteamGameServerItems *SteamAPI_SteamGameServerItems_v004();
+STEAMAPI_API ISteamUserItems001 *SteamAPI_SteamUserItems_v001();
+STEAMAPI_API ISteamUserItems002 *SteamAPI_SteamUserItems_v002();
+STEAMAPI_API ISteamUserItems003 *SteamAPI_SteamUserItems_v003();
+STEAMAPI_API ISteamUserItems *SteamAPI_SteamUserItems_v004();
+STEAMAPI_API ISteamAppDisableUpdate *SteamAPI_SteamAppDisableUpdate_v001();
+STEAMAPI_API ISteamAppTicket *SteamAPI_SteamAppTicket_v001();
+STEAMAPI_API ISteamGameStats *SteamAPI_SteamGameStats_v001();
+STEAMAPI_API ISteamBilling002 *SteamAPI_SteamBilling_v002();
 #endif // STEAMAPIFLAT_H

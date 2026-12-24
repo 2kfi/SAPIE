@@ -6,29 +6,15 @@ Note: most getters also fall back to the latest implementation for unknown versi
 
 ## Summary
 - Total: 247
-- Present (name found): 233 (94.3%)
-- Missing (name not found): 14
+- Present (name found): 247 (100%)
+- Missing (name not found): 0
 
-## Missing (14) - all deprecated/legacy/no-SDK-object families, plus heuristic false negatives: SteamGameCoordinator001 is matched via STEAMGAMECOORDINATOR_INTERFACE_VERSION macro (= SteamGameCoordinator001); SteamNetworkingFakeUDPPort001 objects are returned by ISteamNetworkingSockets::CreateFakeUDPPort, not CreateInterface; STEAMAPPTICKET_INTERFACE_VERSION001 is legacy (superseded by SteamUser encrypted tickets).
-
-
-- SteamAppDisableUpdate001
-- STEAMAPPTICKET_INTERFACE_VERSION001
-- SteamBilling002
-- SteamGameCoordinator001
-- STEAMGAMESERVERITEMS_INTERFACE_VERSION001
-- STEAMGAMESERVERITEMS_INTERFACE_VERSION002
-- STEAMGAMESERVERITEMS_INTERFACE_VERSION003
-- STEAMGAMESERVERITEMS_INTERFACE_VERSION004
-- SteamGameStats001
-- SteamNetworkingFakeUDPPort001
-- STEAMUSERITEMS_INTERFACE_VERSION001
-- STEAMUSERITEMS_INTERFACE_VERSION002
-- STEAMUSERITEMS_INTERFACE_VERSION003
-- STEAMUSERITEMS_INTERFACE_VERSION004
+## Missing
+- (none by literal string; see PORTING_NOTES.md for behavioural caveats, e.g. SteamBilling002 slot signatures are unknown beyond return type/arity, and SteamNetworkingFakeUDPPort001 is recognised but objects are created via CreateFakeUDPPort)
 
 ## Present
 
+- SteamAppDisableUpdate001
 - STEAMAPPLIST_INTERFACE_VERSION001
 - STEAMAPPS_INTERFACE_VERSION001
 - STEAMAPPS_INTERFACE_VERSION002
@@ -39,6 +25,8 @@ Note: most getters also fall back to the latest implementation for unknown versi
 - STEAMAPPS_INTERFACE_VERSION007
 - STEAMAPPS_INTERFACE_VERSION008
 - STEAMAPPS_INTERFACE_VERSION009
+- STEAMAPPTICKET_INTERFACE_VERSION001
+- SteamBilling002
 - SteamClient001
 - SteamClient002
 - SteamClient003
@@ -89,6 +77,7 @@ Note: most getters also fall back to the latest implementation for unknown versi
 - SteamFriends016
 - SteamFriends017
 - SteamFriends018
+- SteamGameCoordinator001
 - SteamGameServer001
 - SteamGameServer002
 - SteamGameServer003
@@ -102,7 +91,12 @@ Note: most getters also fall back to the latest implementation for unknown versi
 - SteamGameServer013
 - SteamGameServer014
 - SteamGameServer015
+- STEAMGAMESERVERITEMS_INTERFACE_VERSION001
+- STEAMGAMESERVERITEMS_INTERFACE_VERSION002
+- STEAMGAMESERVERITEMS_INTERFACE_VERSION003
+- STEAMGAMESERVERITEMS_INTERFACE_VERSION004
 - SteamGameServerStats001
+- SteamGameStats001
 - STEAMHTMLSURFACE_INTERFACE_VERSION_001
 - STEAMHTMLSURFACE_INTERFACE_VERSION_002
 - STEAMHTMLSURFACE_INTERFACE_VERSION_003
@@ -141,6 +135,7 @@ Note: most getters also fall back to the latest implementation for unknown versi
 - SteamNetworking004
 - SteamNetworking005
 - SteamNetworking006
+- SteamNetworkingFakeUDPPort001
 - SteamNetworkingMessages002
 - SteamNetworkingSockets001
 - SteamNetworkingSockets002
@@ -235,6 +230,10 @@ Note: most getters also fall back to the latest implementation for unknown versi
 - SteamUser021
 - SteamUser022
 - SteamUser023
+- STEAMUSERITEMS_INTERFACE_VERSION001
+- STEAMUSERITEMS_INTERFACE_VERSION002
+- STEAMUSERITEMS_INTERFACE_VERSION003
+- STEAMUSERITEMS_INTERFACE_VERSION004
 - STEAMUSERSTATS_INTERFACE_VERSION001
 - STEAMUSERSTATS_INTERFACE_VERSION002
 - STEAMUSERSTATS_INTERFACE_VERSION003

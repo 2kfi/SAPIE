@@ -47,6 +47,12 @@
 #include "steam_remoteplay.h"
 #include "steam_tv.h"
 #include "steam_timeline.h"
+#include "steam_gameserveritems.h"
+#include "steam_useritems.h"
+#include "steam_appdisableupdate.h"
+#include "steam_appticket_interface.h"
+#include "steam_gamestats.h"
+#include "steam_billing.h"
 
 #include "steam_gameserver.h"
 #include "steam_gameserverstats.h"
@@ -115,6 +121,12 @@ public:
     Steam_RemotePlay *steam_remoteplay;
     Steam_TV *steam_tv;
     Steam_Timeline *steam_timeline;
+    Steam_GameServerItems *steam_gameserveritems;
+    Steam_UserItems *steam_useritems;
+    Steam_AppDisableUpdate *steam_appdisableupdate;
+    Steam_AppTicket *steam_appticket;
+    Steam_GameStats *steam_gamestats;
+    Steam_Billing *steam_billing;
 
     Steam_GameServer *steam_gameserver;
     Steam_Utils *steam_gameserver_utils;
