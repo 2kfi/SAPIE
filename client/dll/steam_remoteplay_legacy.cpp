@@ -1,4 +1,5 @@
 #include "steam_remoteplay.h"
+#include "../sdk_includes/steam_api.h"
 #include "steam_remoteplay_legacy.h"
 
 uint32 Steam_RemotePlay_Legacy002::GetSessionCount() { return 0; }

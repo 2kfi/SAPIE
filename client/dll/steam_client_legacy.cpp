@@ -1,4 +1,5 @@
 #include "steam_client.h"
+#include "../sdk_includes/steam_api.h"
 #include "steam_client_legacy.h"
 
 // ---------- helpers ----------

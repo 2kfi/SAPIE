@@ -1,4 +1,5 @@
 #include "steam_utils.h"
+#include "../sdk_includes/steam_api.h"
 #include "steam_utils_legacy.h"
 
 uint32 Steam_Utils_Legacy011::GetSecondsSinceAppActive() { return 0; }

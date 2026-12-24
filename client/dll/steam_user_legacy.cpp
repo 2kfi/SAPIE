@@ -1,4 +1,5 @@
 #include "steam_user.h"
+#include "../sdk_includes/steam_api.h"
 #include "steam_user_legacy.h"
 
 void Steam_User_Legacy001::Init( ICMCallback001 *cmcallback, ISteam2Auth *steam2auth ) { }

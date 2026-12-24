@@ -1,4 +1,5 @@
 #include "steam_user_stats.h"
+#include "../sdk_includes/steam_api.h"
 #include "steam_userstats_legacy.h"
 
 uint32 Steam_UserStats_Legacy001::GetNumStats( CGameID nGameID ) { return 0; }

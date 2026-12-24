@@ -1,4 +1,5 @@
 #include "steam_friends.h"
+#include "../sdk_includes/steam_api.h"
 #include "steam_friends_legacy.h"
 
 const char * Steam_Friends_Legacy001::GetPersonaName() { return real->GetPersonaName(); }
