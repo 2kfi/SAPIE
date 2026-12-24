@@ -160,8 +160,9 @@ if(BUILD_TESTING)
 
   add_executable(sapie_spec_abi_header_test
     harness/spec_abi_header_test.cpp)
+  file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/.." SAPIE_REPO_ROOT)
   target_compile_definitions(sapie_spec_abi_header_test PRIVATE
-    SAPIE_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+    SAPIE_SOURCE_ROOT="${SAPIE_REPO_ROOT}")
   add_test(NAME sapie_spec_abi_header_test
-    COMMAND sapie_spec_abi_header_test)
+    COMMAND sapie_spec_abi_header_test "${SAPIE_REPO_ROOT}")
 endif()

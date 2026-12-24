@@ -191,7 +191,7 @@ static std::vector<HeaderMethod> header_methods(const std::string& p) {
     return out;
 }
 
-static void check(const fs::path& root, const std::string& spec, const std::string& header) {
+static void check(const std::string& root, const std::string& spec, const std::string& header) {
     auto sm = spec_methods(root + "/tools/skynet/specs/" + spec);
     auto hm = header_methods(root + "/client/sdk_includes/" + header);
     if (sm.empty()) { std::cerr << "empty spec: " << spec << std::endl; std::abort(); }
@@ -246,6 +246,10 @@ static void check(const fs::path& root, const std::string& spec, const std::stri
         std::cout << "OK " << spec << " (" << sm.size() << " methods, signatures verified)\n";
     }
 }
+
+#ifndef SAPIE_SOURCE_ROOT
+#define SAPIE_SOURCE_ROOT "."
+#endif
 
 int main(int argc, char** argv) {
     std::string root = (argc > 1) ? std::string(argv[1]) : std::string(SAPIE_SOURCE_ROOT);
