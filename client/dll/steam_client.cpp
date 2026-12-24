@@ -474,8 +474,9 @@ ISteamFriends *Steam_Client::GetISteamFriends( HSteamUser hSteamUser, HSteamPipe
         return (ISteamFriends *)(void *)(ISteamFriends015 *)steam_friends;
     } else if (steam_interface_version_matches(pchVersion, "SteamFriends016")) {
         return (ISteamFriends *)(void *)(ISteamFriends016 *)steam_friends;
-    } else if (steam_interface_version_matches(pchVersion, "SteamFriends018")) { // SKYNET spec coverage: map to latest ISteamFriends
-        return (ISteamFriends *)(void *)(ISteamFriends *)steam_friends;
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends018")) {
+        PRINT_DEBUG("SteamFriends018 is unavailable: vtable layout does not match the local SteamFriends017 SDK interface; returning NULL\\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMFRIENDS_INTERFACE_VERSION)) {
         return (ISteamFriends *)(void *)(ISteamFriends *)steam_friends;
     } else {
@@ -520,8 +521,8 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils009")) {
         return (ISteamUtils *)(void *)(ISteamUtils009 *)steam_utils_temp;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils011")) {
-        // SKYNET spec coverage: newer than vendored SDK (010), map to latest.
-        return (ISteamUtils *)(void *)(ISteamUtils *)steam_utils_temp;
+        PRINT_DEBUG("SteamUtils011 is unavailable: its additional SDK slots are not implemented; returning NULL\\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMUTILS_INTERFACE_VERSION)) {
         return (ISteamUtils *)(void *)(ISteamUtils *)steam_utils_temp;
     } else {
@@ -574,8 +575,9 @@ ISteamMatchmakingServers *Steam_Client::GetISteamMatchmakingServers( HSteamUser 
 
     if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers001")) {
         return (ISteamMatchmakingServers *)(void *)(ISteamMatchmakingServers001 *)steam_matchmaking_servers;
-    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers003")) { // SKYNET spec coverage: map to latest ISteamMatchmakingServers
-        return steam_matchmaking_servers;
+    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers003")) {
+        PRINT_DEBUG("SteamMatchMakingServers003 is unavailable: slot 16 adds ServerFriends, which the local interface does not implement; returning NULL\\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION)) {
         return steam_matchmaking_servers;
     } else {
@@ -643,10 +645,12 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             return (void *)(ISteamNetworkingSockets008 *) steam_networking_sockets_temp;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets009")) {
             return (void *)(ISteamNetworkingSockets009 *) steam_networking_sockets_temp;
-        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets010")) { // SKYNET spec coverage: map to latest ISteamNetworkingSockets
-            return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
-        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets013")) { // SKYNET spec coverage: map to latest ISteamNetworkingSockets
-            return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets010")) {
+            PRINT_DEBUG("SteamNetworkingSockets010 is unavailable: its slot ordering differs from the local SDK interface; returning NULL\\n");
+            return NULL;
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets013")) {
+            PRINT_DEBUG("SteamNetworkingSockets013 is unavailable: its slot signatures/order differ from the local SDK interface; returning NULL\\n");
+            return NULL;
         } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGSOCKETS_INTERFACE_VERSION)) {
             return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
         } else {
@@ -856,7 +860,8 @@ ISteamUserStats *Steam_Client::GetISteamUserStats( HSteamUser hSteamUser, HSteam
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION012")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION013")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
+        PRINT_DEBUG("STEAMUSERSTATS_INTERFACE_VERSION013 is unavailable: slot 0 differs from local v012; returning NULL\\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMUSERSTATS_INTERFACE_VERSION)) {
         return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
     } else {
@@ -909,8 +914,9 @@ ISteamApps *Steam_Client::GetISteamApps( HSteamUser hSteamUser, HSteamPipe hStea
         return (ISteamApps *)(void *)(ISteamApps007 *)steam_apps_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION008")) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION009")) { // SKYNET spec coverage: map to latest ISteamApps
-        return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION009")) {
+        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION009 is unavailable: methods beyond the local v008 interface are not implemented; returning NULL\\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMAPPS_INTERFACE_VERSION)) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
     } else {
@@ -1207,14 +1213,12 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
         return (ISteamUGC *)(void *)(ISteamUGC015 *)steam_ugc_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION016")) {
         return (ISteamUGC *)(void *)(ISteamUGC016 *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION018")) { // SKYNET spec coverage: map to latest ISteamUGC
-        return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION019")) { // SKYNET spec coverage: map to latest ISteamUGC
-        return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION020")) { // SKYNET spec coverage: map to latest ISteamUGC
-        return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION021")) { // SKYNET spec coverage: map to latest ISteamUGC
-        return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION018") ||
+               steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION019") ||
+               steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION020") ||
+               steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION021")) {
+        PRINT_DEBUG("Requested SteamUGC interface %s is unavailable: historical slot order differs from local v017; returning NULL\\n", pchVersion);
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMUGC_INTERFACE_VERSION)) {
         return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
     } else {
@@ -1460,13 +1464,13 @@ ISteamRemotePlay *Steam_Client::GetISteamRemotePlay( HSteamUser hSteamUser, HSte
     PRINT_DEBUG("GetISteamRemotePlay %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    // SKYNET spec coverage: V002-V004 map to latest ISteamRemotePlay (Steam_RemotePlay inherits it)
-    if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION002")) {
-        return (ISteamRemotePlay *)(void *)(ISteamRemotePlay *)steam_remoteplay;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION003")) {
-        return (ISteamRemotePlay *)(void *)(ISteamRemotePlay *)steam_remoteplay;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION004")) {
-        return (ISteamRemotePlay *)(void *)(ISteamRemotePlay *)steam_remoteplay;
+    // The local SDK interface is v001. Later versions reorder/add slots and
+    // cannot be represented by returning this older vtable.
+    if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION002") ||
+        steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION003") ||
+        steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION004")) {
+        PRINT_DEBUG("Requested SteamRemotePlay interface %s is unavailable: no matching vtable; returning NULL\\n", pchVersion);
+        return NULL;
     } else if (!steam_interface_version_matches(pchVersion, STEAMREMOTEPLAY_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;
