@@ -197,6 +197,6 @@ fn main() {
         .expect("failed to write SAPIE Windows resource script");
 
     embed_resource::compile(&resource_path, embed_resource::NONE)
-        .manifest_required()
+        .manifest_optional()
         .expect("failed to embed SAPIE's Windows application icon");
 }
