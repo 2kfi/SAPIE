@@ -1,5 +1,5 @@
-#include "steam_matchmaking_servers_legacy.h"
 #include "steam_matchmaking_servers.h"
+#include "steam_matchmaking_servers_legacy.h"
 
 HServerListRequest Steam_MatchmakingServers_Legacy003::RequestInternetServerList( AppId_t iApp, MatchMakingKeyValuePair_t **ppchFilters, uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse ) { return 0; }
 HServerListRequest Steam_MatchmakingServers_Legacy003::RequestLANServerList( AppId_t iApp, ISteamMatchmakingServerListResponse *pRequestServersResponse ) { return 0; }

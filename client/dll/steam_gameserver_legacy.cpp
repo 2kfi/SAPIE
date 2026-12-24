@@ -1,5 +1,5 @@
-#include "steam_gameserver_legacy.h"
 #include "steam_gameserver.h"
+#include "steam_gameserver_legacy.h"
 
 bool Steam_GameServer_Legacy001::GSSendUserConnect( CSteamID steamID, uint32 unIPPublic, uint32 unk ) { return false; }
 bool Steam_GameServer_Legacy001::GSSendUserDisconnect( CSteamID steamID ) { return false; }

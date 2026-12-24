@@ -1,5 +1,5 @@
-#include "steam_remoteplay_legacy.h"
 #include "steam_remoteplay.h"
+#include "steam_remoteplay_legacy.h"
 
 uint32 Steam_RemotePlay_Legacy002::GetSessionCount() { return 0; }
 RemotePlaySessionID_t Steam_RemotePlay_Legacy002::GetSessionID( int iSessionIndex ) { (void)iSessionIndex; return 0; }

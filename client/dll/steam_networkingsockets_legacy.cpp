@@ -1,5 +1,5 @@
-#include "steam_networkingsockets_legacy.h"
 #include "steam_networking_sockets.h"
+#include "steam_networkingsockets_legacy.h"
 
 HSteamListenSocket Steam_NetworkingSockets_Legacy010::CreateListenSocketIP( const SteamNetworkingIPAddr &localAddress, int nOptions, const SteamNetworkingConfigValue_t *pOptions ) { return 0; }
 HSteamNetConnection Steam_NetworkingSockets_Legacy010::ConnectByIPAddress( const SteamNetworkingIPAddr &address, int nOptions, const SteamNetworkingConfigValue_t *pOptions ) { return 0; }

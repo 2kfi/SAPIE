@@ -172,9 +172,28 @@ static std::vector<HeaderMethod> header_methods(const std::string& p) {
     while (std::getline(in, line)) {
         auto pos = line.find("virtual ");
         if (pos == std::string::npos) continue;
-        auto paren = line.find('(');
+        // Find the '(' that belongs to the method (skip macro parens like STEAM_PRIVATE_API(...)).
+        size_t paren = std::string::npos;
+        for (size_t i = pos + 8; i < line.size(); ++i) {
+            if (line[i] != '(') continue;
+            size_t end = i;
+            while (end > 0 && (line[end-1] == ' ' || line[end-1] == '\t')) --end;
+            size_t start = end;
+            while (start > 0 && (std::isalnum((unsigned char)line[start-1]) || line[start-1]=='_' || line[start-1]=='~')) --start;
+            std::string nm = line.substr(start, end-start);
+            if (!nm.empty() && nm[0] != '~' && nm != "virtual") { paren = i; break; }
+            // else it's a macro paren (e.g. STEAM_PRIVATE_API(...)) keep scanning
+        }
         if (paren == std::string::npos) continue;
-        auto rparen = line.rfind(')');
+        // find matching ')' for method paren
+        size_t rparen = std::string::npos;
+        {
+            int depth = 0;
+            for (size_t i = paren; i < line.size(); ++i) {
+                if (line[i] == '(') depth++;
+                else if (line[i] == ')') { depth--; if (depth == 0) { rparen = i; break; } }
+            }
+        }
         if (rparen == std::string::npos || rparen < paren) continue;
         // name
         size_t end = paren;

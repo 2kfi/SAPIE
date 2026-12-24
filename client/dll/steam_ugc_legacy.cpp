@@ -1,5 +1,5 @@
-#include "steam_ugc_legacy.h"
 #include "steam_ugc.h"
+#include "steam_ugc_legacy.h"
 
 UGCQueryHandle_t Steam_UGC_Legacy011::CreateQueryUserUGCRequest( AccountID_t unAccountID, EUserUGCList eListType, EUGCMatchingUGCType eMatchingUGCType, EUserUGCListSortOrder eSortOrder, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage ) { return 0; }
 UGCQueryHandle_t Steam_UGC_Legacy011::CreateQueryAllUGCRequest( EUGCQuery eQueryType, EUGCMatchingUGCType eMatchingeMatchingUGCTypeFileType, AppId_t nCreatorAppID, AppId_t nConsumerAppID, const char *pchCursor ) { return 0; }

@@ -1,5 +1,5 @@
-#include "steam_client_legacy.h"
 #include "steam_client.h"
+#include "steam_client_legacy.h"
 
 // ---------- helpers ----------
 

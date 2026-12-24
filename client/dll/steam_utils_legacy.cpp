@@ -1,5 +1,5 @@
-#include "steam_utils_legacy.h"
 #include "steam_utils.h"
+#include "steam_utils_legacy.h"
 
 uint32 Steam_Utils_Legacy011::GetSecondsSinceAppActive() { return 0; }
 uint32 Steam_Utils_Legacy011::GetSecondsSinceComputerActive() { return 0; }
