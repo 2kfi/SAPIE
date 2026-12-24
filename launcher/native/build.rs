@@ -63,7 +63,9 @@ fn alpha_mask(size: u32) -> Vec<u8> {
                         * VIEWBOX / size as f64;
                     let view_y = (y as f64 + (sy as f64 + 0.5) / SAMPLES as f64)
                         * VIEWBOX / size as f64;
-                    covered += u32::from(is_white_at(view_x, view_y));
+                    if is_white_at(view_x, view_y) {
+                        covered += 1;
+                    }
                 }
             }
             alpha[(y * size + x) as usize] =
