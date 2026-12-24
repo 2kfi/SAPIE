@@ -2,7 +2,7 @@
 
 Source specs: tools/skynet/specs (247)
 Heuristic: interface version string appears anywhere under client/dll.
-Note: this is only a string-presence heuristic, not ABI or behavioral coverage. Some names are deliberately recognized but return NULL until an ABI-compatible implementation exists; unknown versions fail closed.
+Note: this is only a string-presence heuristic, not ABI or behavioral coverage. Some names are deliberately recognized but return NULL until an ABI-compatible implementation exists; unknown versions fail closed. See PORTING_NOTES.md for the current unsupported-version list and retained prefix-compatible mappings.
 
 ## Summary
 - Total: 247
