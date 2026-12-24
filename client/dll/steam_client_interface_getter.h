@@ -20,11 +20,9 @@
 
 #include "base.h"
 
-// Routes a generic-interface request through Steam_Client, retrying once
-// with the family's latest known version when the exact version is unknown
-// (several dedicated getters return NULL for unrecognised versions instead
-// of falling back to their latest). Returns NULL for unknown families and,
-// for now, STEAMTIMELINE_INTERFACE_V001-V004 requests. See the .cpp file.
+// Routes the requested version through Steam_Client without substituting
+// another version. Unknown or ABI-unverified versions return NULL. The legacy
+// function name is retained to avoid churn in the flat API call sites.
 void *steam_client_get_generic_interface_with_fallback(HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion);
 
 #endif // __INCLUDED_STEAM_CLIENT_INTERFACE_GETTER_H__
