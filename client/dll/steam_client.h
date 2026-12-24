@@ -46,7 +46,6 @@
 #include "steam_parties.h"
 #include "steam_remoteplay.h"
 #include "steam_tv.h"
-#include "steam_timeline.h"
 #include "steam_gameserveritems.h"
 #include "steam_useritems.h"
 #include "steam_appdisableupdate.h"
@@ -120,7 +119,6 @@ public:
     Steam_Parties *steam_parties;
     Steam_RemotePlay *steam_remoteplay;
     Steam_TV *steam_tv;
-    Steam_Timeline *steam_timeline;
     Steam_GameServerItems *steam_gameserveritems;
     Steam_UserItems *steam_useritems;
     Steam_AppDisableUpdate *steam_appdisableupdate;
@@ -299,7 +297,7 @@ public:
     // Steam Remote Play interface
     ISteamRemotePlay *GetISteamRemotePlay( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion );
 
-    // Steam Timeline interface (SKYNET coverage, SDK stub)
+    // Steam Timeline is unavailable until an SDK-backed ABI definition is vendored.
     void *GetISteamTimeline( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion );
 
     void RegisterCallback( class CCallbackBase *pCallback, int iCallback);
