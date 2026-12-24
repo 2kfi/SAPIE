@@ -91,7 +91,7 @@ Additional spec-derived ABI-layout adapters (vtable order from skynet specs, saf
 - `SteamUserStats001/002/013` (`STEAMUSERSTATS_INTERFACE_VERSION001/002/013`) via `steam_userstats_legacy.*`
 - `SteamUtils011` via `steam_utils_legacy.*`
 - `SteamMatchMakingServers003` via `steam_matchmaking_servers_legacy.*`
-- `SteamApps009` via `steam_apps_legacy.*`
+- `SteamApps009` spec/header exists, but runtime adapter/dispatch remains NULL because vendored SDK lacks authoritative `EGamePerformanceSetting` type declaration (cannot fabricate).
 - `SteamRemotePlay002/003/004` via `steam_remoteplay_legacy.*`
 - `SteamTimeline V001-V004` (`STEAMTIMELINE_INTERFACE_V001..V004`): spec-derived SDK header declarations exist, but runtime adapter/dispatch remains NULL because required timeline ABI types/enums are not present in the vendored SDK (cannot fabricate).
 - `SteamNetworkingSockets010` via `steam_networkingsockets_legacy.*` (`013` mapped to identical `012`/latest)

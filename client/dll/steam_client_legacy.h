@@ -1,7 +1,7 @@
 #ifndef SAPIE_STEAM_CLIENT_LEGACY_H
 #define SAPIE_STEAM_CLIENT_LEGACY_H
 
-#include "steam_client.h"
+class Steam_Client;
 #include "../sdk_includes/isteamclient001.h"
 #include "../sdk_includes/isteamclient002.h"
 #include "../sdk_includes/isteamclient003.h"

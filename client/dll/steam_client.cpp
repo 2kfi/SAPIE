@@ -23,7 +23,6 @@
 #include "steam_userstats_legacy.h"
 #include "steam_utils_legacy.h"
 #include "steam_matchmaking_servers_legacy.h"
-#include "steam_apps_legacy.h"
 #include "steam_remoteplay_legacy.h"
 #include "steam_networkingsockets_legacy.h"
 #include "steam_ugc_legacy.h"
@@ -165,10 +164,7 @@ Steam_Client::Steam_Client()
     legacy_userstats_013 = new Steam_UserStats_Legacy013(steam_user_stats);
     legacy_utils_011 = new Steam_Utils_Legacy011(steam_utils);
     legacy_matchmakingservers_003 = new Steam_MatchmakingServers_Legacy003(steam_matchmaking_servers);
-    legacy_apps_009 = new Steam_Apps_Legacy009(steam_apps);
     legacy_remoteplay_002 = new Steam_RemotePlay_Legacy002(steam_remoteplay);
-    legacy_remoteplay_003 = new Steam_RemotePlay_Legacy003(steam_remoteplay);
-    legacy_remoteplay_004 = new Steam_RemotePlay_Legacy004(steam_remoteplay);
     legacy_networkingsockets_010 = new Steam_NetworkingSockets_Legacy010(steam_networking_sockets);
     legacy_networkingsockets_013 = new Steam_NetworkingSockets_Legacy013(steam_networking_sockets);
     legacy_ugc_011 = new Steam_UGC_Legacy011(steam_ugc);
@@ -209,10 +205,7 @@ Steam_Client::~Steam_Client()
     delete legacy_userstats_013; legacy_userstats_013 = NULL;
     delete legacy_utils_011; legacy_utils_011 = NULL;
     delete legacy_matchmakingservers_003; legacy_matchmakingservers_003 = NULL;
-    delete legacy_apps_009; legacy_apps_009 = NULL;
     delete legacy_remoteplay_002; legacy_remoteplay_002 = NULL;
-    delete legacy_remoteplay_003; legacy_remoteplay_003 = NULL;
-    delete legacy_remoteplay_004; legacy_remoteplay_004 = NULL;
     delete legacy_networkingsockets_010; legacy_networkingsockets_010 = NULL;
     delete legacy_networkingsockets_013; legacy_networkingsockets_013 = NULL;
     delete legacy_ugc_011; legacy_ugc_011 = NULL;
@@ -1000,7 +993,8 @@ ISteamApps *Steam_Client::GetISteamApps( HSteamUser hSteamUser, HSteamPipe hStea
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION008")) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION009")) {
-        return (ISteamApps *)(void *)legacy_apps_009;
+        PRINT_DEBUG("SteamApps009 unavailable: vendored SDK missing authoritative EGamePerformanceSetting type\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMAPPS_INTERFACE_VERSION)) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
     } else {
@@ -1552,10 +1546,10 @@ ISteamRemotePlay *Steam_Client::GetISteamRemotePlay( HSteamUser hSteamUser, HSte
     // Later RemotePlay versions reorder/add slots; use ABI-correct adapters.
     if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION002")) {
         return (ISteamRemotePlay *)(void *)legacy_remoteplay_002;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION003")) {
-        return (ISteamRemotePlay *)(void *)legacy_remoteplay_003;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION004")) {
-        return (ISteamRemotePlay *)(void *)legacy_remoteplay_004;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION003") ||
+               steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION004")) {
+        PRINT_DEBUG("SteamRemotePlay %s unavailable: vendored SDK missing authoritative RemotePlayInput_t/RemotePlayCursorID_t types\n", pchVersion);
+        return NULL;
     } else if (!steam_interface_version_matches(pchVersion, STEAMREMOTEPLAY_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;

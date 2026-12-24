@@ -1,6 +1,6 @@
 #ifndef SAPIE_MATCHMAKING_SERVERS_LEGACY_H
 #define SAPIE_MATCHMAKING_SERVERS_LEGACY_H
-#include "steam_matchmaking_servers.h"
+class Steam_Matchmaking_Servers;
 #include "../sdk_includes/isteammatchmakingservers003.h"
 
 class Steam_MatchmakingServers_Legacy003 : public ISteamMatchmakingServers003 {

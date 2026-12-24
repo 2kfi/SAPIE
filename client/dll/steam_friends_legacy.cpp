@@ -1,4 +1,5 @@
 #include "steam_friends_legacy.h"
+#include "steam_friends.h"
 
 const char * Steam_Friends_Legacy001::GetPersonaName() { return real->GetPersonaName(); }
 void Steam_Friends_Legacy001::SetPersonaName_old( const char *pchPersonaName ) { real->SetPersonaName_old(pchPersonaName); }

@@ -1,6 +1,6 @@
 #ifndef SAPIE_NETWORKINGSOCKETS_LEGACY_H
 #define SAPIE_NETWORKINGSOCKETS_LEGACY_H
-#include "steam_networking_sockets.h"
+class Steam_Networking_Sockets;
 #include "../sdk_includes/isteamnetworkingsockets010.h"
 #include "../sdk_includes/isteamnetworkingsockets013.h"
 

@@ -1,6 +1,6 @@
 #ifndef SAPIE_STEAM_USER_LEGACY_H
 #define SAPIE_STEAM_USER_LEGACY_H
-#include "steam_user.h"
+class Steam_User;
 #include "../sdk_includes/isteamuser001.h"
 #include "../sdk_includes/isteamuser002.h"
 #include "../sdk_includes/isteamuser004.h"
@@ -205,3 +205,5 @@ public:
     void TrackAppUsageEvent( CGameID gameID, int eAppUsageEvent, const char *pchExtraInfo );
     void RefreshSteam2Login();
 };
+
+#endif // SAPIE_STEAM_USER_LEGACY_H

@@ -1,3 +1,4 @@
+#pragma once
 /* Copyright (C) 2019 Mr Goldberg
    This file is part of the Goldberg Emulator
 
@@ -183,10 +184,7 @@ public:
     class Steam_UserStats_Legacy013 *legacy_userstats_013{};
     class Steam_Utils_Legacy011 *legacy_utils_011{};
     class Steam_MatchmakingServers_Legacy003 *legacy_matchmakingservers_003{};
-    class Steam_Apps_Legacy009 *legacy_apps_009{};
     class Steam_RemotePlay_Legacy002 *legacy_remoteplay_002{};
-    class Steam_RemotePlay_Legacy003 *legacy_remoteplay_003{};
-    class Steam_RemotePlay_Legacy004 *legacy_remoteplay_004{};
     class Steam_NetworkingSockets_Legacy010 *legacy_networkingsockets_010{};
     class Steam_NetworkingSockets_Legacy013 *legacy_networkingsockets_013{};
     class Steam_UGC_Legacy011 *legacy_ugc_011{};

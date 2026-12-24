@@ -1,6 +1,6 @@
 #ifndef SAPIE_UTILS_LEGACY_H
 #define SAPIE_UTILS_LEGACY_H
-#include "steam_utils.h"
+class Steam_Utils;
 #include "../sdk_includes/isteamutils011.h"
 
 class Steam_Utils_Legacy011 : public ISteamUtils011 {

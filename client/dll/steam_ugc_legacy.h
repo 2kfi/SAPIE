@@ -1,6 +1,6 @@
 #ifndef SAPIE_UGC_LEGACY_H
 #define SAPIE_UGC_LEGACY_H
-#include "steam_ugc.h"
+class Steam_UGC;
 #include "../sdk_includes/isteamugc011.h"
 #include "../sdk_includes/isteamugc018.h"
 #include "../sdk_includes/isteamugc019.h"

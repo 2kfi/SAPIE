@@ -1,3 +1,4 @@
+#pragma once
 ﻿/* Copyright (C) 2019 Mr Goldberg
    This file is part of the Goldberg Emulator
 

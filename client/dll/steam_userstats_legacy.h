@@ -1,6 +1,6 @@
 #ifndef SAPIE_USERSTATS_LEGACY_H
 #define SAPIE_USERSTATS_LEGACY_H
-#include "steam_user_stats.h"
+class Steam_User_Stats;
 #include "../sdk_includes/isteamuserstats001.h"
 #include "../sdk_includes/isteamuserstats002.h"
 #include "../sdk_includes/isteamuserstats013.h"

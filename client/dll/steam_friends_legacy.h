@@ -1,6 +1,6 @@
 #ifndef SAPIE_FRIENDS_LEGACY_H
 #define SAPIE_FRIENDS_LEGACY_H
-#include "steam_friends.h"
+class Steam_Friends;
 #include "../sdk_includes/isteamfriends001.h"
 #include "../sdk_includes/isteamfriends002.h"
 #include "../sdk_includes/isteamfriends018.h"

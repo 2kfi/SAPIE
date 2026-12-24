@@ -1,6 +1,6 @@
 #ifndef SAPIE_STEAM_GAMESERVER_LEGACY_H
 #define SAPIE_STEAM_GAMESERVER_LEGACY_H
-#include "steam_gameserver.h"
+class Steam_GameServer;
 #include "../sdk_includes/isteamgameserver001.h"
 #include "../sdk_includes/isteamgameserver002.h"
 #include "../sdk_includes/isteamgameserver003.h"
@@ -64,3 +64,5 @@ public:
     void GSSetGameType( const char *pchType );
     bool GSGetUserAchievementStatus( CSteamID steamID, const char *pchAchievementName );
 };
+
+#endif // SAPIE_STEAM_GAMESERVER_LEGACY_H

@@ -1,4 +1,5 @@
 #include "steam_userstats_legacy.h"
+#include "steam_user_stats.h"
 
 uint32 Steam_UserStats_Legacy001::GetNumStats( CGameID nGameID ) { return 0; }
 const char * Steam_UserStats_Legacy001::GetStatName( CGameID nGameID, uint32 iStat ) { return NULL; }
