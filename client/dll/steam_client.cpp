@@ -390,10 +390,10 @@ ISteamGameServer *Steam_Client::GetISteamGameServer( HSteamUser hSteamUser, HSte
         return (ISteamGameServer *)(void *)(ISteamGameServer004 *)steam_gameserver;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer005")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer005 *)steam_gameserver;
-    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer006")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer008 *)steam_gameserver;
-    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer007")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer008 *)steam_gameserver;
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer006") ||
+               steam_interface_version_matches(pchVersion, "SteamGameServer007")) {
+        PRINT_DEBUG("Requested SteamGameServer interface %s is unavailable: no matching local SDK declaration or verified vtable spec; returning NULL\n", pchVersion);
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer008")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer008 *)steam_gameserver;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer009")) {
@@ -833,12 +833,10 @@ ISteamUserStats *Steam_Client::GetISteamUserStats( HSteamUser hSteamUser, HSteam
     PRINT_DEBUG("GetISteamUserStats %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION001")) {
-        //TODO
-        return (ISteamUserStats *)(void *)(ISteamUserStats003 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION002")) {
-        //TODO
-        return (ISteamUserStats *)(void *)(ISteamUserStats003 *)steam_user_stats;
+    if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION001") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION002")) {
+        PRINT_DEBUG("Requested legacy SteamUserStats interface %s is unavailable: legacy per-game slots do not match v003; returning NULL\n", pchVersion);
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION003")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats003 *)steam_user_stats;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION004")) {
@@ -1201,8 +1199,8 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION010")) {
         return (ISteamUGC *)(void *)(ISteamUGC010 *)steam_ugc_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION011")) {
-        //TODO ?
-        return (ISteamUGC *)(void *)(ISteamUGC012 *)steam_ugc_temp;
+        PRINT_DEBUG("STEAMUGC_INTERFACE_VERSION011 is unavailable: its slot order differs from local v012; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION012")) {
         return (ISteamUGC *)(void *)(ISteamUGC012 *)steam_ugc_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION013")) {
