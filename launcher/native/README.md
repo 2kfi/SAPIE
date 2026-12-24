@@ -24,6 +24,24 @@ X11/Wayland, D-Bus and native windowing development libraries listed in `docs/BU
 CI uses Mesa lavapipe for software Vulkan rendering when capturing the UI on a runner without
 physical GPU hardware.
 
+## Operating-system identity
+
+The launcher registers the stable ID `io.github.2kfi.sapie` before opening its Rune window.
+On Linux this is the Wayland `app_id` / X11 `WM_CLASS`; release archives install a matching
+`io.github.2kfi.sapie.desktop` entry and scalable hicolor icon. The desktop entry is what lets
+Hyprland and compatible taskbars resolve the app icon even when the compositor does not expose
+the optional Wayland toplevel-icon protocol.
+
+On Windows, `build.rs` generates a multi-size ICO from the canonical `design/app-icon.svg`,
+embeds it as executable resource ID 1, and selects that resource for Rune's window icon. This
+covers the executable shown in Explorer and the native window/taskbar icon. Keep the generated
+geometry in sync with the canonical SVG; the build script checks its defining paths before use.
+
+Linux users can install without a graphical store by extracting the official Linux archive and
+running `./install.sh`. It installs under `~/.local/opt/sapie` and the current user's XDG data
+directories; `~/.local/opt/sapie/uninstall.sh` removes those application files but deliberately
+leaves SAPIE's user data and credentials untouched.
+
 ## Structure
 
 - `src/main.rs`: Rune application entry point and per-user single-instance lock.

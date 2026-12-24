@@ -306,6 +306,34 @@ jobs:
           cp -a launcher/native/target/release/resources/steam_api "$stage/resources/"
           cp LICENSE "$stage/"
           cp docs/BUILD.md "$stage/BUILD.md"
+          if [[ "${{ matrix.platform }}" == "linux" ]]; then
+            install -Dm644 design/app-icon.svg "$stage/sapie-app.svg"
+            install -Dm755 launcher/linux/install.sh "$stage/install.sh"
+            install -Dm755 launcher/linux/uninstall.sh "$stage/uninstall.sh"
+          fi
+      - name: Verify Linux user install and desktop integration
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="out/launcher-${{ matrix.platform }}-${{ matrix.arch }}"
+          test -x "$stage/install.sh"
+          test -x "$stage/uninstall.sh"
+          test -s "$stage/sapie-app.svg"
+          test -d "$stage/resources/steam_api"
+          smoke_home="$(mktemp -d)"
+          trap 'rm -rf "$smoke_home"' EXIT
+          HOME="$smoke_home" XDG_DATA_HOME="$smoke_home/.local/share" "$stage/install.sh"
+          desktop="$smoke_home/.local/share/applications/io.github.2kfi.sapie.desktop"
+          icon="$smoke_home/.local/share/icons/hicolor/scalable/apps/io.github.2kfi.sapie.svg"
+          test -x "$smoke_home/.local/opt/sapie/sapie-launcher"
+          grep -Fqx 'Icon=io.github.2kfi.sapie' "$desktop"
+          grep -Fqx 'StartupWMClass=io.github.2kfi.sapie' "$desktop"
+          test -s "$icon"
+          HOME="$smoke_home" XDG_DATA_HOME="$smoke_home/.local/share" "$smoke_home/.local/opt/sapie/uninstall.sh"
+          test ! -e "$smoke_home/.local/opt/sapie"
+          test ! -e "$desktop"
+          test ! -e "$icon"
       - name: Create portable archive
         shell: bash
         run: |

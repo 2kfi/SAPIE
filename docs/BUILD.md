@@ -202,9 +202,12 @@ builds and tests the Rust-native launcher on Windows and Linux, builds the web U
 dependency audits. The native launcher job uploads the built executable as CI evidence.
 
 `.github/workflows/build.yml` is the tag-triggered release workflow. Its native launcher jobs
-produce portable Windows x64, Linux x64 and Linux arm64 archives containing the launcher binary and
-the matching game library resources. The previous Qt-based MSI, NSIS, AppImage, deb and Flatpak
-packaging jobs are retired; no claim is made that those installer formats are currently produced.
+produce Windows x64 and Linux x64/arm64 archives containing the launcher binary and matching
+game-library resources. The Windows executable embeds the SAPIE icon resource. Linux archives
+also include `install.sh`, `uninstall.sh` and the scalable SAPIE icon. The user-local installer
+writes `io.github.2kfi.sapie.desktop` and the matching hicolor icon, so Hyprland users can install
+from the official GitHub release without a software store or root access. AppImage, Flatpak,
+deb, MSI and NSIS packages are not currently produced.
 The server bundles and signed update manifests retain their existing release path.
 
 The release workflow uses `tools/release-bundle.sh` to gather launcher, game-client, server and web
@@ -221,8 +224,9 @@ python3 tools/update-manifest.py verify \
 
 - The native launcher build is verified by the cross-platform CI matrix, not by this development
   container. Local manual Windows and Linux GUI click-through still needs to be recorded.
-- Portable launcher archives are not signed or wrapped in platform installers. Authenticode,
-  AppImage, deb, Flatpak, MSI and NSIS packaging are future packaging work.
+- Release archives are not currently signed. Linux has a user-local installer script, not a distro
+  package; AppImage, Flatpak and deb remain optional future formats. Windows Authenticode, MSI
+  and NSIS packaging remain future work.
 - Linux x64 and arm64 need their corresponding game-library artifacts staged at the documented
   resource paths. No binary game-library artifacts are stored in Git.
 - Cross protobuf-lite remains a prerequisite for the ten-target client matrix. The toolchain and

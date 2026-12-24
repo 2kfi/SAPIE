@@ -55,5 +55,11 @@ fn main() {
         }
     };
 
+    // A stable desktop ID lets Wayland compositors match this window to the installed
+    // io.github.2kfi.sapie.desktop entry and resolve its application icon.
+    rune::set_app_id("io.github.2kfi.sapie");
+    #[cfg(target_os = "windows")]
+    rune::set_app_icon_resource(1);
+
     rune::run(app::spec());
 }
