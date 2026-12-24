@@ -11,6 +11,14 @@
 #include "steam_api.h"
 #include "isteamgameserver.h"
 #include "isteamgameserverstats.h"
+#include "isteamgameserveritems001.h"
+#include "isteamgameserveritems002.h"
+#include "isteamgameserveritems003.h"
+#include "isteamgameserveritems004.h"
+#include "isteamuseritems001.h"
+#include "isteamuseritems002.h"
+#include "isteamuseritems003.h"
+#include "isteamuseritems004.h"
 
 typedef uint64 uint64_steamid; // Used when passing or returning CSteamID
 typedef uint64 uint64_gameid; // Used when passing or return CGameID
@@ -1247,11 +1255,9 @@ STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v004();
 class ISteamGameServerItems001;
 class ISteamGameServerItems002;
 class ISteamGameServerItems003;
-class ISteamGameServerItems;
 class ISteamUserItems001;
 class ISteamUserItems002;
 class ISteamUserItems003;
-class ISteamUserItems;
 class ISteamAppDisableUpdate;
 class ISteamGameStats;
 class ISteamBilling002;
