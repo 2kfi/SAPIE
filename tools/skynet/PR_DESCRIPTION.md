@@ -26,3 +26,19 @@ SKYNET-derived material is attributed under its MIT License. SAPIE's Goldberg-de
 ## Verification
 
 The earlier CI run #772 passed before this fail-closed follow-up. The current branch needs a fresh CI run. Build success alone does not establish Steamworks ABI compatibility; interface layout checks and legacy/modern in-game smoke tests remain required. No server, protobuf, or schema changes are intended.
+Not compiled in this pass (explicit constraint). Verified by source
+inspection and the gap matrix only. Before merge, CI must build the full
+client matrix; ABI/layout and in-game smoke checks (legacy + modern) remain
+required per `SAPIE-PLAN.md` gates. No server/proto/schema changes.
+
+## ABI correctness follow-up
+
+This follow-up replaces unsafe casts with ABI-correct adapter vtables for:
+- SteamClient001-006, 021-023
+- SteamUser001, SteamUser002, SteamUser004-SteamUser008
+- SteamGameServer001-003
+
+It also makes unsafe/unverified mappings safe:
+- SteamFriends001-002 and SteamGameServer006-007 now return NULL (previously cast to incompatible layouts / missing spec).
+
+Remaining requested interfaces are still name-recognized/fallback-stubbed but **not ABI-verified** in this pass (see PORTING_NOTES.md). SteamBilling002 signatures remain unknown beyond slot count. No build/tests were run in this environment.

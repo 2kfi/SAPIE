@@ -62,3 +62,25 @@ The previously passing CI run #772 predates the fail-closed ABI changes in this 
 - Add exact SDK-compatible declarations and implementations for the deliberately unavailable interfaces listed above, then validate their slot ordering on each supported ABI.
 - Continue checking every explicit version mapping against its spec/header pair, including argument types and return types, before calling it ABI-verified.
 - Run the full client matrix and legacy/modern in-game smoke tests after the current changes.
+## What's left
+- Build and smoke-test (legacy + modern sample games) when compiling is allowed; fix any vtable/layout findings from the build. Highest risk: new legacy stub headers, Billing slot ABI, flat accessor/declaration pairing.
+- Replace the opaque `ISteamTimeline` stub with an SDK-backed interface if/when vendored SDK headers add Timeline.
+- Push the branch and open the PR against `dev-client` (see `PR_DESCRIPTION.md`); `gh` was not available in the working environment.
+
+## ABI-correctness pass (this follow-up)
+
+This pass addresses the unsafe "cast to wrong interface version" pattern identified in review.
+
+### Implemented as ABI-correct adapters (vtable order from 	ools/skynet/specs/)
+- SteamClient001-006, 021-023: dedicated adapter classes (steam_client_legacy.h/.cpp) with one vtable per version, wired in dll.cpp create_client_interface. Old 001-004 map to the modern pipe/user model; 005/006 delegate pipe-based calls; 021-023 delegate modern calls but expose the exact historical vtable (021 drops UnifiedMessages/AppList vs 020, 022 also drops GameSearch, 023 also drops MusicRemote).
+- SteamUser001, 002, 004-008: generated ABI-correct adapters (steam_user_legacy.h/.cpp) wired in Steam_Client::GetISteamUser. Methods return safe defaults; key methods (BLoggedOn, GetSteamID, GetHSteamUser, BConnected, LogOff/LogOn where signature matches, TerminateGameConnection, TrackAppUsageEvent, RefreshSteam2Login, GetUserDataFolder) delegate to Steam_User.
+- SteamGameServer001-003: generated ABI-correct adapters (steam_gameserver_legacy.h/.cpp) wired in Steam_Client::GetISteamGameServer. Safe defaults; key status/logon methods delegate where signatures match.
+
+### Explicitly NOT ABI-claimed (returned NULL / name-recognized only)
+- SteamGameServer006-007: no authoritative spec file present in 	ools/skynet/specs/ (only 001-005,008-015 exist). Previous cast to ISteamGameServer008 was ABI-unsafe; now returns NULL until an authoritative vtable can be verified.
+- SteamFriends001-002: spec exists but no ABI adapter implemented; previous cast to ISteamFriends003 was ABI-unsafe. Now returns NULL.
+- SteamFriends018, SteamUserStats001-002/013 (spec names STEAMUSERSTATS_INTERFACE_VERSION001/002/013), SteamUtils011, SteamMatchMakingServers003, SteamNetworkingSockets010/013, SteamApps009, SteamUGC011/018-021, SteamRemotePlay002-004, SteamController002, SteamBilling002, SteamTimeline V001-V004: still present by name recognition/fallback/stub in the codebase, but **not ABI-verified** by this pass. They must not be described as ABI-compatible until their vtable layouts are checked against authoritative headers and dispatch/arg/return behavior is tested.
+- SteamBilling002: spec slot list exists but method signatures/arg types are unknown (_unknown_fn_*), so ABI cannot be asserted; existing stub remains lowest-confidence.
+
+### Verification
+No build/compile/tests were executed in this environment (no MSVC build toolchain invoked). Changes were validated by source inspection and spec cross-checks only. Required before claiming support: Windows x86/x64 and Linux x86/x64 builds, ABI layout/vtable-order tests for each implemented version, dispatch/arg/return tests, and regression of existing interfaces.

@@ -153,6 +153,29 @@ public:
 
     bool gameserver_has_ipv6_functions;
 
+    // ABI-correct legacy SteamClient adapters (vtable layout differs from modern ISteamClient)
+    class Steam_Client_Legacy001 *legacy_client_001{};
+    class Steam_Client_Legacy002 *legacy_client_002{};
+    class Steam_Client_Legacy003 *legacy_client_003{};
+    class Steam_Client_Legacy004 *legacy_client_004{};
+    class Steam_Client_Legacy005 *legacy_client_005{};
+    class Steam_Client_Legacy006 *legacy_client_006{};
+    class Steam_Client_Legacy021 *legacy_client_021{};
+    class Steam_Client_Legacy022 *legacy_client_022{};
+    class Steam_Client_Legacy023 *legacy_client_023{};
+
+    class Steam_User_Legacy001 *legacy_user_001{};
+    class Steam_User_Legacy002 *legacy_user_002{};
+    class Steam_User_Legacy004 *legacy_user_004{};
+    class Steam_User_Legacy005 *legacy_user_005{};
+    class Steam_User_Legacy006 *legacy_user_006{};
+    class Steam_User_Legacy007 *legacy_user_007{};
+    class Steam_User_Legacy008 *legacy_user_008{};
+
+    class Steam_GameServer_Legacy001 *legacy_gameserver_001{};
+    class Steam_GameServer_Legacy002 *legacy_gameserver_002{};
+    class Steam_GameServer_Legacy003 *legacy_gameserver_003{};
+
     Steam_Client();
     ~Steam_Client();
     	// Creates a communication pipe to the Steam client.
@@ -317,3 +340,4 @@ public:
 
     void DestroyAllInterfaces();
 };
+

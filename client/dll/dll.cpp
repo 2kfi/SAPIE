@@ -226,16 +226,34 @@ static void *create_client_interface(const char *ver)
         } else if (strcmp(ver, STEAMCLIENT_INTERFACE_VERSION) == 0) {
             steam_client = (ISteamClient *)get_steam_client();
             steamclient_has_ipv6_functions_flag = true;
-        // These versions have layouts that do not match the interfaces
-        // exposed by Steam_Client. SteamClient001 starts with CreateGlobalInstance
-        // (not CreateSteamPipe), while 021-023 differ from our current SDK layout.
-        } else if (strcmp(ver, "SteamClient001") == 0 || strcmp(ver, "SteamClient002") == 0 || strcmp(ver, "SteamClient003") == 0 || strcmp(ver, "SteamClient004") == 0 || strcmp(ver, "SteamClient005") == 0 || strcmp(ver, "SteamClient006") == 0 ||
-                   strcmp(ver, "SteamClient021") == 0 || strcmp(ver, "SteamClient022") == 0 || strcmp(ver, "SteamClient023") == 0) {
-            PRINT_DEBUG("Unsupported SteamClient interface %s: no ABI-compatible implementation; returning NULL\n", ver);
-            return NULL;
+        // Pre-007: distinct historical ABIs (vtable layouts differ from 007+). Return ABI-correct adapters.
+        } else if (strcmp(ver, "SteamClient001") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_001;
+        } else if (strcmp(ver, "SteamClient002") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_002;
+        } else if (strcmp(ver, "SteamClient003") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_003;
+        } else if (strcmp(ver, "SteamClient004") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_004;
+        } else if (strcmp(ver, "SteamClient005") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_005;
+        } else if (strcmp(ver, "SteamClient006") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_006;
+        // 021-023: modern pipe API but different vtable layout from 020 (slots removed). ABI-correct adapters.
+        } else if (strcmp(ver, "SteamClient021") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_021;
+            steamclient_has_ipv6_functions_flag = true;
+        } else if (strcmp(ver, "SteamClient022") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_022;
+            steamclient_has_ipv6_functions_flag = true;
+        } else if (strcmp(ver, "SteamClient023") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_023;
+            steamclient_has_ipv6_functions_flag = true;
         } else {
-            PRINT_DEBUG("Unsupported SteamClient interface %s; returning NULL\n", ver);
-            return NULL;
+            // Unknown SteamClient version: do not guess an ABI-incompatible layout.
+            PRINT_DEBUG("SteamClient version %s not implemented, returning NULL\n", ver);
+            steam_client = NULL;
+
         }
 
         return steam_client;

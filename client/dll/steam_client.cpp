@@ -16,6 +16,9 @@
    <http://www.gnu.org/licenses/>.  */
 
 #include "steam_client.h"
+#include "steam_client_legacy.h"
+#include "steam_user_legacy.h"
+#include "steam_gameserver_legacy.h"
 #include "settings_parser.h"
 #include "interface_version.h"
 
@@ -126,11 +129,51 @@ Steam_Client::Steam_Client()
     gameserver_has_ipv6_functions = false;
 
     last_cb_run = 0;
+    legacy_client_001 = new Steam_Client_Legacy001(this);
+    legacy_client_002 = new Steam_Client_Legacy002(this);
+    legacy_client_003 = new Steam_Client_Legacy003(this);
+    legacy_client_004 = new Steam_Client_Legacy004(this);
+    legacy_client_005 = new Steam_Client_Legacy005(this);
+    legacy_client_006 = new Steam_Client_Legacy006(this);
+    legacy_client_021 = new Steam_Client_Legacy021(this);
+    legacy_client_022 = new Steam_Client_Legacy022(this);
+    legacy_client_023 = new Steam_Client_Legacy023(this);
+    legacy_user_001 = new Steam_User_Legacy001(steam_user);
+    legacy_user_002 = new Steam_User_Legacy002(steam_user);
+    legacy_user_004 = new Steam_User_Legacy004(steam_user);
+    legacy_user_005 = new Steam_User_Legacy005(steam_user);
+    legacy_user_006 = new Steam_User_Legacy006(steam_user);
+    legacy_user_007 = new Steam_User_Legacy007(steam_user);
+    legacy_user_008 = new Steam_User_Legacy008(steam_user);
+    legacy_gameserver_001 = new Steam_GameServer_Legacy001(steam_gameserver);
+    legacy_gameserver_002 = new Steam_GameServer_Legacy002(steam_gameserver);
+    legacy_gameserver_003 = new Steam_GameServer_Legacy003(steam_gameserver);
+
     PRINT_DEBUG("client init end\n");
 }
 
 Steam_Client::~Steam_Client()
 {
+    delete legacy_client_001; legacy_client_001 = NULL;
+    delete legacy_client_002; legacy_client_002 = NULL;
+    delete legacy_client_003; legacy_client_003 = NULL;
+    delete legacy_client_004; legacy_client_004 = NULL;
+    delete legacy_client_005; legacy_client_005 = NULL;
+    delete legacy_client_006; legacy_client_006 = NULL;
+    delete legacy_client_021; legacy_client_021 = NULL;
+    delete legacy_client_022; legacy_client_022 = NULL;
+    delete legacy_client_023; legacy_client_023 = NULL;
+    delete legacy_user_001; legacy_user_001 = NULL;
+    delete legacy_user_002; legacy_user_002 = NULL;
+    delete legacy_user_004; legacy_user_004 = NULL;
+    delete legacy_user_005; legacy_user_005 = NULL;
+    delete legacy_user_006; legacy_user_006 = NULL;
+    delete legacy_user_007; legacy_user_007 = NULL;
+    delete legacy_user_008; legacy_user_008 = NULL;
+    delete legacy_gameserver_001; legacy_gameserver_001 = NULL;
+    delete legacy_gameserver_002; legacy_gameserver_002 = NULL;
+    delete legacy_gameserver_003; legacy_gameserver_003 = NULL;
+
     delete steam_gameserver;
     delete steam_gameserver_utils;
     delete steam_gameserverstats;
@@ -323,18 +366,21 @@ ISteamUser *Steam_Client::GetISteamUser( HSteamUser hSteamUser, HSteamPipe hStea
     PRINT_DEBUG("GetISteamUser %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    // Historical pre-009 layouts do not match ISteamUser009 (SteamUser001
-    // starts with Init; ISteamUser009 starts with GetHSteamUser). Keep these
-    // names recognized, but do not expose an incompatible vtable.
-    if (steam_interface_version_matches(pchVersion, "SteamUser001") ||
-        steam_interface_version_matches(pchVersion, "SteamUser002") ||
-        steam_interface_version_matches(pchVersion, "SteamUser004") ||
-        steam_interface_version_matches(pchVersion, "SteamUser005") ||
-        steam_interface_version_matches(pchVersion, "SteamUser006") ||
-        steam_interface_version_matches(pchVersion, "SteamUser007") ||
-        steam_interface_version_matches(pchVersion, "SteamUser008")) {
-        PRINT_DEBUG("Unsupported legacy interface %s: no ABI-compatible implementation; returning NULL\n", pchVersion);
-        return NULL;
+    // Old SteamUser versions have different vtable layouts than ISteamUser009+. Return ABI-correct adapters.
+    if (steam_interface_version_matches(pchVersion, "SteamUser001")) {
+        return (ISteamUser *)(void *)legacy_user_001;
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser002")) {
+        return (ISteamUser *)(void *)legacy_user_002;
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser004")) {
+        return (ISteamUser *)(void *)legacy_user_004;
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser005")) {
+        return (ISteamUser *)(void *)legacy_user_005;
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser006")) {
+        return (ISteamUser *)(void *)legacy_user_006;
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser007")) {
+        return (ISteamUser *)(void *)legacy_user_007;
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser008")) {
+        return (ISteamUser *)(void *)legacy_user_008;
     } else if (steam_interface_version_matches(pchVersion, "SteamUser009")) {
         return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
     } else if (steam_interface_version_matches(pchVersion, "SteamUser010")) {
@@ -379,13 +425,13 @@ ISteamGameServer *Steam_Client::GetISteamGameServer( HSteamUser hSteamUser, HSte
     PRINT_DEBUG("GetISteamGameServer %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    // SteamGameServer001-003 have different slot layouts from
-    // ISteamGameServer004. Do not expose an incompatible vtable.
-    if (steam_interface_version_matches(pchVersion, "SteamGameServer001") ||
-        steam_interface_version_matches(pchVersion, "SteamGameServer002") ||
-        steam_interface_version_matches(pchVersion, "SteamGameServer003")) {
-        PRINT_DEBUG("Unsupported legacy interface %s: no ABI-compatible implementation; returning NULL\n", pchVersion);
-        return NULL;
+    // Old SteamGameServer versions have different vtable layouts than ISteamGameServer004+. Return ABI-correct adapters.
+    if (steam_interface_version_matches(pchVersion, "SteamGameServer001")) {
+        return (ISteamGameServer *)(void *)legacy_gameserver_001;
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer002")) {
+        return (ISteamGameServer *)(void *)legacy_gameserver_002;
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer003")) {
+        return (ISteamGameServer *)(void *)legacy_gameserver_003;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer004")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer004 *)steam_gameserver;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer005")) {
@@ -440,8 +486,7 @@ ISteamFriends *Steam_Client::GetISteamFriends( HSteamUser hSteamUser, HSteamPipe
     PRINT_DEBUG("GetISteamFriends %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    // SteamFriends001-002 reorder methods relative to ISteamFriends003.
-    // Do not expose the v003 vtable for these incompatible historical layouts.
+    // SteamFriends001-002 reorder methods relative to ISteamFriends003. No ABI-verified adapter yet.
     if (steam_interface_version_matches(pchVersion, "SteamFriends001") ||
         steam_interface_version_matches(pchVersion, "SteamFriends002")) {
         PRINT_DEBUG("Unsupported legacy interface %s: no ABI-compatible implementation; returning NULL\n", pchVersion);

@@ -1,5 +1,21 @@
 # SKYNET spec gap matrix (name-presence heuristic)
 
+> **Important:** this matrix measures name/string presence only. It is NOT proof of ABI compatibility or functional correctness.
+> See `PORTING_NOTES.md` for the ABI-correctness pass status. Interfaces listed as "Present" here may still be ABI-unverified or mapped via unsafe fallback.
+
+## ABI-verified in this branch (vtable-layout adapters/stubs from specs)
+- SteamClient001, SteamClient002, SteamClient003, SteamClient004, SteamClient005, SteamClient006, SteamClient021, SteamClient022, SteamClient023
+- SteamUser001, SteamUser002, SteamUser004, SteamUser005, SteamUser006, SteamUser007, SteamUser008
+- SteamGameServer001, SteamGameServer002, SteamGameServer003
+
+## Explicitly unsupported (returns NULL) pending ABI verification
+- SteamFriends001, SteamFriends002 (spec exists; old mapping was ABI-unsafe)
+- SteamGameServer006, SteamGameServer007 (no authoritative spec file in repo)
+
+## Name-recognized but NOT ABI-verified (do not claim support)
+- SteamUserStats001/002/013 (STEAMUSERSTATS_INTERFACE_VERSION001/002/013), SteamUtils011, SteamMatchMakingServers003, SteamNetworkingSockets010/013, SteamApps009, SteamUGC011/018-021, SteamRemotePlay002-004, SteamController002, SteamBilling002, SteamTimeline V001-V004, SteamFriends018, and any other version only covered by fallback/name-recognition.
+
+
 Source specs: tools/skynet/specs (247)
 Heuristic: interface version string appears anywhere under client/dll.
 Note: this is only a string-presence heuristic, not ABI or behavioral coverage. Some names are deliberately recognized but return NULL until an ABI-compatible implementation exists; unknown versions fail closed. See PORTING_NOTES.md for the current unsupported-version list and retained prefix-compatible mappings.
