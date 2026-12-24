@@ -23,7 +23,6 @@ fn main() {
             commands::restore_library,
             commands::configure_game,
             commands::launch_game,
-            commands::unpack_steamstub,
             commands::login,
             commands::sign_out,
             commands::test_connection,

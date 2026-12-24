@@ -786,6 +786,9 @@ pub unsafe extern "C" fn sapie_core_launch_game(
     write_out(out_pid, pid)
 }
 
+// Kept as an unsupported ABI v1 compatibility symbol. Removing this export would
+// break consumers compiled against the existing SAPIE core ABI.
+#[deprecated(note = "SteamStub unpacking is no longer supported by SAPIE.")]
 #[no_mangle]
 pub unsafe extern "C" fn sapie_core_unpack_steamstub(
     core: *mut SapieCore,
@@ -796,17 +799,13 @@ pub unsafe extern "C" fn sapie_core_unpack_steamstub(
         Some(core) => core,
         None => return Status::InvalidArgument,
     };
-    let path = match as_str(path) {
-        Some(path) => path,
-        None => return Status::InvalidArgument,
-    };
-    let report = |step: &str, message: &str| core.emit(step, message);
-    match game::unpack_steamstub(path, Some(&report)) {
-        Ok(unpacked) => write_out(out_unpacked, opt_string(unpacked.as_deref())),
-        Err(error) => status_of(&error),
+    if as_str(path).is_none() || out_unpacked.is_null() {
+        return Status::InvalidArgument;
     }
+    *out_unpacked = ptr::null_mut();
+    core.emit("unpack", "SteamStub unpacking is no longer supported by SAPIE.");
+    Status::Process
 }
-
 #[no_mangle]
 pub unsafe extern "C" fn sapie_core_library_list(
     core: *mut SapieCore,

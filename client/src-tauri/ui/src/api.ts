@@ -91,7 +91,6 @@ export const api = {
   configureGame: (path: string, appid: number) =>
     invoke<ConfigureResult>('configure_game', { path, appid }),
   launchGame: (path: string) => invoke<number>('launch_game', { path }),
-  unpackSteamstub: (path: string) => invoke<string | null>('unpack_steamstub', { path }),
   login: (server: string, username: string, password: string) =>
     invoke<SessionInfo>('login', { server, username, password }),
   signOut: () => invoke<void>('sign_out'),

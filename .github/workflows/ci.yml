@@ -39,7 +39,6 @@ jobs:
           status=0
           while IFS= read -r file; do
             case "$file" in
-              client/src-tauri/resources/steamless/*) continue ;;
             esac
             if printf '%s\n' "$file" | grep -Eiq '\.(dll|so|dylib|exe|a|lib|o|obj|pdb)$'; then
               echo "ERROR: tracked build product: $file" >&2
