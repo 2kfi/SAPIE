@@ -323,21 +323,18 @@ ISteamUser *Steam_Client::GetISteamUser( HSteamUser hSteamUser, HSteamPipe hStea
     PRINT_DEBUG("GetISteamUser %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    // SKYNET spec coverage: pre-009 versions map to earliest existing ISteamUser009 (Steam_User inherits it)
-    if (steam_interface_version_matches(pchVersion, "SteamUser001")) {
-        return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser002")) {
-        return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser004")) {
-        return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser005")) {
-        return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser006")) {
-        return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser007")) {
-        return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser008")) {
-        return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
+    // Historical pre-009 layouts do not match ISteamUser009 (SteamUser001
+    // starts with Init; ISteamUser009 starts with GetHSteamUser). Keep these
+    // names recognized, but do not expose an incompatible vtable.
+    if (steam_interface_version_matches(pchVersion, "SteamUser001") ||
+        steam_interface_version_matches(pchVersion, "SteamUser002") ||
+        steam_interface_version_matches(pchVersion, "SteamUser004") ||
+        steam_interface_version_matches(pchVersion, "SteamUser005") ||
+        steam_interface_version_matches(pchVersion, "SteamUser006") ||
+        steam_interface_version_matches(pchVersion, "SteamUser007") ||
+        steam_interface_version_matches(pchVersion, "SteamUser008")) {
+        PRINT_DEBUG("Unsupported legacy interface %s: no ABI-compatible implementation; returning NULL\n", pchVersion);
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "SteamUser009")) {
         return (ISteamUser *)(void *)(ISteamUser009 *)steam_user;
     } else if (steam_interface_version_matches(pchVersion, "SteamUser010")) {
@@ -369,8 +366,8 @@ ISteamUser *Steam_Client::GetISteamUser( HSteamUser hSteamUser, HSteamPipe hStea
     } else if (steam_interface_version_matches(pchVersion, STEAMUSER_INTERFACE_VERSION)) {
         return (ISteamUser *)(void *)(ISteamUser *)steam_user;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamUser *)(void *)(ISteamUser *)steam_user;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_user;
@@ -382,13 +379,13 @@ ISteamGameServer *Steam_Client::GetISteamGameServer( HSteamUser hSteamUser, HSte
     PRINT_DEBUG("GetISteamGameServer %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    // SKYNET spec coverage: pre-004 versions map to earliest existing ISteamGameServer004 (Steam_GameServer inherits it)
-    if (steam_interface_version_matches(pchVersion, "SteamGameServer001")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer004 *)steam_gameserver;
-    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer002")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer004 *)steam_gameserver;
-    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer003")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer004 *)steam_gameserver;
+    // SteamGameServer001-003 have different slot layouts from
+    // ISteamGameServer004. Do not expose an incompatible vtable.
+    if (steam_interface_version_matches(pchVersion, "SteamGameServer001") ||
+        steam_interface_version_matches(pchVersion, "SteamGameServer002") ||
+        steam_interface_version_matches(pchVersion, "SteamGameServer003")) {
+        PRINT_DEBUG("Unsupported legacy interface %s: no ABI-compatible implementation; returning NULL\n", pchVersion);
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer004")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer004 *)steam_gameserver;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer005")) {
@@ -417,9 +414,9 @@ ISteamGameServer *Steam_Client::GetISteamGameServer( HSteamUser hSteamUser, HSte
         gameserver_has_ipv6_functions = true;
         return (ISteamGameServer *)(void *)(ISteamGameServer *)steam_gameserver;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        gameserver_has_ipv6_functions = true;
-        return (ISteamGameServer *)(void *)(ISteamGameServer *)steam_gameserver;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+
+        return NULL;
     }
 
     return steam_gameserver;
@@ -443,11 +440,12 @@ ISteamFriends *Steam_Client::GetISteamFriends( HSteamUser hSteamUser, HSteamPipe
     PRINT_DEBUG("GetISteamFriends %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    // SKYNET spec coverage: pre-003 versions map to earliest existing ISteamFriends003 (Steam_Friends inherits it)
-    if (steam_interface_version_matches(pchVersion, "SteamFriends001")) {
-        return (ISteamFriends *)(void *)(ISteamFriends003 *)steam_friends;
-    } else if (steam_interface_version_matches(pchVersion, "SteamFriends002")) {
-        return (ISteamFriends *)(void *)(ISteamFriends003 *)steam_friends;
+    // SteamFriends001-002 reorder methods relative to ISteamFriends003.
+    // Do not expose the v003 vtable for these incompatible historical layouts.
+    if (steam_interface_version_matches(pchVersion, "SteamFriends001") ||
+        steam_interface_version_matches(pchVersion, "SteamFriends002")) {
+        PRINT_DEBUG("Unsupported legacy interface %s: no ABI-compatible implementation; returning NULL\n", pchVersion);
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "SteamFriends003")) {
         return (ISteamFriends *)(void *)(ISteamFriends003 *)steam_friends;
     } else if (steam_interface_version_matches(pchVersion, "SteamFriends004")) {
@@ -481,8 +479,8 @@ ISteamFriends *Steam_Client::GetISteamFriends( HSteamUser hSteamUser, HSteamPipe
     } else if (steam_interface_version_matches(pchVersion, STEAMFRIENDS_INTERFACE_VERSION)) {
         return (ISteamFriends *)(void *)(ISteamFriends *)steam_friends;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamFriends *)(void *)(ISteamFriends *)steam_friends;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_friends;
@@ -527,8 +525,8 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
     } else if (steam_interface_version_matches(pchVersion, STEAMUTILS_INTERFACE_VERSION)) {
         return (ISteamUtils *)(void *)(ISteamUtils *)steam_utils_temp;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamUtils *)(void *)(ISteamUtils *)steam_utils_temp;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_utils_temp;
@@ -560,8 +558,8 @@ ISteamMatchmaking *Steam_Client::GetISteamMatchmaking( HSteamUser hSteamUser, HS
     } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKING_INTERFACE_VERSION)) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking *)steam_matchmaking;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamMatchmaking *)(void *)(ISteamMatchmaking *)steam_matchmaking;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
 
@@ -581,8 +579,8 @@ ISteamMatchmakingServers *Steam_Client::GetISteamMatchmakingServers( HSteamUser 
     } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION)) {
         return steam_matchmaking_servers;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return steam_matchmaking_servers;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_matchmaking_servers;
@@ -620,8 +618,8 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSocketsSerialized005")) {
             return (void *)(ISteamNetworkingSocketsSerialized005 *)steam_networking_sockets_serialized_temp;
         } else {
-            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
-            return (void *)(ISteamNetworkingSocketsSerialized005 *)steam_networking_sockets_serialized_temp;
+            PRINT_DEBUG("Unsupported/unknown %s, unsupported; returning NULL\n", pchVersion);
+            return NULL;
         }
     } else if (strstr(pchVersion, "SteamNetworkingSockets") == pchVersion) {
         Steam_Networking_Sockets *steam_networking_sockets_temp;
@@ -652,8 +650,8 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGSOCKETS_INTERFACE_VERSION)) {
             return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
         } else {
-            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
-            return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
+            PRINT_DEBUG("Unsupported/unknown %s, unsupported; returning NULL\n", pchVersion);
+            return NULL;
         }
     } else if (strstr(pchVersion, "SteamNetworkingMessages") == pchVersion) {
         Steam_Networking_Messages *steam_networking_messages_temp;
@@ -666,8 +664,8 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGMESSAGES_INTERFACE_VERSION)) {
             return (void *)(ISteamNetworkingMessages *)steam_networking_messages_temp;
         }
-        PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
-        return (void *)(ISteamNetworkingMessages *)steam_networking_messages_temp;
+        PRINT_DEBUG("Unsupported/unknown %s, unsupported; returning NULL\n", pchVersion);
+        return NULL;
     } else if (strstr(pchVersion, "SteamGameCoordinator") == pchVersion) {
         Steam_Game_Coordinator *steam_game_coordinator_temp;
         if (server) {
@@ -681,14 +679,14 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         } else if (steam_interface_version_matches(pchVersion, STEAMGAMECOORDINATOR_INTERFACE_VERSION)) {
             return (void *)(ISteamGameCoordinator *)steam_game_coordinator_temp;
         }
-        PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
-        return (void *)(ISteamGameCoordinator *)steam_game_coordinator_temp;
+        PRINT_DEBUG("Unsupported/unknown %s, unsupported; returning NULL\n", pchVersion);
+        return NULL;
     } else if (strstr(pchVersion, "STEAMTV_INTERFACE") == pchVersion || strstr(pchVersion, "SteamTV") == pchVersion) {
         if (steam_interface_version_matches(pchVersion, STEAMTV_INTERFACE_VERSION)) {
             return (void *)(ISteamTV *)steam_tv;
         }
-        PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
-        return (void *)(ISteamTV *)steam_tv;
+        PRINT_DEBUG("Unsupported/unknown %s, unsupported; returning NULL\n", pchVersion);
+        return NULL;
     } else if (strstr(pchVersion, "STEAMTIMELINE_INTERFACE") == pchVersion) {
         return GetISteamTimeline(hSteamUser, hSteamPipe, pchVersion);
     // SKYNET spec coverage: legacy-era families (pre-2016 games probe these).
@@ -705,9 +703,11 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             return (void *)(ISteamGameServerItems002 *)steam_gameserveritems;
         } else if (steam_interface_version_matches(pchVersion, "STEAMGAMESERVERITEMS_INTERFACE_VERSION003")) {
             return (void *)(ISteamGameServerItems003 *)steam_gameserveritems;
+        } else if (steam_interface_version_matches(pchVersion, "STEAMGAMESERVERITEMS_INTERFACE_VERSION004")) {
+            return (void *)(ISteamGameServerItems004 *)steam_gameserveritems;
         }
-        PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
-        return (void *)(ISteamGameServerItems *)steam_gameserveritems;
+        PRINT_DEBUG("Unsupported/unknown %s; returning NULL\n", pchVersion);
+        return NULL;
     } else if (strstr(pchVersion, "STEAMUSERITEMS_INTERFACE_VERSION") == pchVersion) {
         if (steam_interface_version_matches(pchVersion, "STEAMUSERITEMS_INTERFACE_VERSION001")) {
             return (void *)(ISteamUserItems001 *)steam_useritems;
@@ -715,29 +715,32 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             return (void *)(ISteamUserItems002 *)steam_useritems;
         } else if (steam_interface_version_matches(pchVersion, "STEAMUSERITEMS_INTERFACE_VERSION003")) {
             return (void *)(ISteamUserItems003 *)steam_useritems;
+        } else if (steam_interface_version_matches(pchVersion, "STEAMUSERITEMS_INTERFACE_VERSION004")) {
+            return (void *)(ISteamUserItems004 *)steam_useritems;
         }
-        PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
-        return (void *)(ISteamUserItems *)steam_useritems;
+        PRINT_DEBUG("Unsupported/unknown %s; returning NULL\n", pchVersion);
+        return NULL;
     } else if (strstr(pchVersion, "SteamAppDisableUpdate") == pchVersion) {
         if (!steam_interface_version_matches(pchVersion, "SteamAppDisableUpdate001")) {
-            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
+            PRINT_DEBUG("Unsupported/unknown %s, unsupported; returning NULL\n", pchVersion);
+                return NULL;
         }
         return (void *)(ISteamAppDisableUpdate *)steam_appdisableupdate;
     } else if (strstr(pchVersion, "STEAMAPPTICKET_INTERFACE_VERSION") == pchVersion) {
         if (!steam_interface_version_matches(pchVersion, STEAMAPPTICKET_INTERFACE_VERSION)) {
-            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
+            PRINT_DEBUG("Unsupported/unknown %s, unsupported; returning NULL\n", pchVersion);
+                return NULL;
         }
         return (void *)(ISteamAppTicket *)steam_appticket;
     } else if (strstr(pchVersion, "SteamGameStats") == pchVersion) {
         if (!steam_interface_version_matches(pchVersion, "SteamGameStats001")) {
-            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
+            PRINT_DEBUG("Unsupported/unknown %s, unsupported; returning NULL\n", pchVersion);
+                return NULL;
         }
         return (void *)(ISteamGameStats *)steam_gamestats;
     } else if (strstr(pchVersion, "SteamBilling") == pchVersion) {
-        if (!steam_interface_version_matches(pchVersion, "SteamBilling002")) {
-            PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
-        }
-        return (void *)(ISteamBilling002 *)steam_billing;
+        PRINT_DEBUG("SteamBilling002 is unavailable: complete method signatures are not verified; returning NULL\n");
+        return NULL;
     } else if (strstr(pchVersion, "SteamNetworkingFakeUDPPort") == pchVersion) {
         // SKYNET spec STEAMNETWORKINGFAKEUDPPORT...001: port objects are
         // created via ISteamNetworkingSockets::CreateFakeUDPPort, they are
@@ -754,8 +757,8 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGUTILS_INTERFACE_VERSION)) {
                 return (void *)(ISteamNetworkingUtils *)steam_networking_utils;
             } else {
-                PRINT_DEBUG("Unsupported/unknown %s, falling back to latest\n", pchVersion);
-                return (void *)(ISteamNetworkingUtils *)steam_networking_utils;
+                PRINT_DEBUG("Unsupported/unknown %s, unsupported; returning NULL\n", pchVersion);
+                return NULL;
             }
     } else if (strstr(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION") == pchVersion) {
         return GetISteamRemoteStorage(hSteamUser, hSteamPipe, pchVersion);
@@ -857,8 +860,8 @@ ISteamUserStats *Steam_Client::GetISteamUserStats( HSteamUser hSteamUser, HSteam
     } else if (steam_interface_version_matches(pchVersion, STEAMUSERSTATS_INTERFACE_VERSION)) {
         return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_user_stats;
@@ -870,7 +873,8 @@ ISteamGameServerStats *Steam_Client::GetISteamGameServerStats( HSteamUser hSteam
     PRINT_DEBUG("GetISteamGameServerStats %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
     if (!steam_interface_version_matches(pchVersion, STEAMGAMESERVERSTATS_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_gameserverstats;
@@ -910,8 +914,8 @@ ISteamApps *Steam_Client::GetISteamApps( HSteamUser hSteamUser, HSteamPipe hStea
     } else if (steam_interface_version_matches(pchVersion, STEAMAPPS_INTERFACE_VERSION)) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_apps;
@@ -944,8 +948,8 @@ ISteamNetworking *Steam_Client::GetISteamNetworking( HSteamUser hSteamUser, HSte
     } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKING_INTERFACE_VERSION)) {
         return (ISteamNetworking *)(void *)(ISteamNetworking *)steam_networking_temp;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamNetworking *)(void *)(ISteamNetworking *)steam_networking_temp;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_networking_temp;
@@ -990,8 +994,8 @@ ISteamRemoteStorage *Steam_Client::GetISteamRemoteStorage( HSteamUser hSteamuser
     } else if (steam_interface_version_matches(pchVersion, STEAMREMOTESTORAGE_INTERFACE_VERSION)) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage *)steam_remote_storage;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage *)steam_remote_storage;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_remote_storage;
@@ -1006,7 +1010,8 @@ ISteamScreenshots *Steam_Client::GetISteamScreenshots( HSteamUser hSteamuser, HS
     if (steam_interface_version_matches(pchVersion, "STEAMSCREENSHOTS_INTERFACE_VERSION001")) {
         return (ISteamScreenshots *)(void *)(ISteamScreenshots *)steam_screenshots;
     } else if (!steam_interface_version_matches(pchVersion, STEAMSCREENSHOTS_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_screenshots;
@@ -1088,8 +1093,8 @@ ISteamHTTP *Steam_Client::GetISteamHTTP( HSteamUser hSteamuser, HSteamPipe hStea
     } else if (steam_interface_version_matches(pchVersion, STEAMHTTP_INTERFACE_VERSION)) {
         return (ISteamHTTP *)(void *)(ISteamHTTP *)steam_http_temp;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamHTTP *)(void *)(ISteamHTTP *)steam_http_temp;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_http_temp;
@@ -1101,7 +1106,8 @@ void *Steam_Client::DEPRECATED_GetISteamUnifiedMessages( HSteamUser hSteamuser, 
     PRINT_DEBUG("DEPRECATED_GetISteamUnifiedMessages %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
     if (!steam_interface_version_matches(pchVersion, STEAMUNIFIEDMESSAGES_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return (void *)(ISteamUnifiedMessages *)steam_unified_messages;
@@ -1112,7 +1118,8 @@ ISteamUnifiedMessages *Steam_Client::GetISteamUnifiedMessages( HSteamUser hSteam
     PRINT_DEBUG("GetISteamUnifiedMessages %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
     if (!steam_interface_version_matches(pchVersion, STEAMUNIFIEDMESSAGES_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_unified_messages;
@@ -1144,8 +1151,8 @@ ISteamController *Steam_Client::GetISteamController( HSteamUser hSteamUser, HSte
     } else if (steam_interface_version_matches(pchVersion, STEAMCONTROLLER_INTERFACE_VERSION)) {
         return (ISteamController *)(void *)(ISteamController *)steam_controller;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamController *)(void *)(ISteamController *)steam_controller;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_controller;
@@ -1211,8 +1218,8 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
     } else if (steam_interface_version_matches(pchVersion, STEAMUGC_INTERFACE_VERSION)) {
         return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_ugc_temp;
@@ -1224,7 +1231,8 @@ ISteamAppList *Steam_Client::GetISteamAppList( HSteamUser hSteamUser, HSteamPipe
     PRINT_DEBUG("GetISteamAppList %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
     if (!steam_interface_version_matches(pchVersion, STEAMAPPLIST_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_applist;
@@ -1236,7 +1244,8 @@ ISteamMusic *Steam_Client::GetISteamMusic( HSteamUser hSteamuser, HSteamPipe hSt
     PRINT_DEBUG("GetISteamMusic %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
     if (!steam_interface_version_matches(pchVersion, STEAMMUSIC_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_music;
@@ -1248,7 +1257,8 @@ ISteamMusicRemote *Steam_Client::GetISteamMusicRemote(HSteamUser hSteamuser, HSt
     PRINT_DEBUG("GetISteamMusicRemote %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
     if (!steam_interface_version_matches(pchVersion, STEAMMUSICREMOTE_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_musicremote;
@@ -1271,8 +1281,8 @@ ISteamHTMLSurface *Steam_Client::GetISteamHTMLSurface(HSteamUser hSteamuser, HSt
     } else if (steam_interface_version_matches(pchVersion, STEAMHTMLSURFACE_INTERFACE_VERSION)) {
         return (ISteamHTMLSurface *)(void *)(ISteamHTMLSurface *)steam_HTMLsurface;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamHTMLSurface *)(void *)(ISteamHTMLSurface *)steam_HTMLsurface;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_HTMLsurface;
@@ -1327,8 +1337,8 @@ ISteamInventory *Steam_Client::GetISteamInventory( HSteamUser hSteamuser, HSteam
     } else if (steam_interface_version_matches(pchVersion, STEAMINVENTORY_INTERFACE_VERSION)) {
         return (ISteamInventory *)(void *)(ISteamInventory *)steam_inventory_temp;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamInventory *)(void *)(ISteamInventory *)steam_inventory_temp;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_inventory_temp;
@@ -1343,7 +1353,8 @@ ISteamVideo *Steam_Client::GetISteamVideo( HSteamUser hSteamuser, HSteamPipe hSt
     if (steam_interface_version_matches(pchVersion, "STEAMVIDEO_INTERFACE_V007")) {
         return (ISteamVideo *)(void *)(ISteamVideo *)steam_video;
     } else if (!steam_interface_version_matches(pchVersion, STEAMVIDEO_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_video;
@@ -1355,7 +1366,8 @@ ISteamParentalSettings *Steam_Client::GetISteamParentalSettings( HSteamUser hSte
     PRINT_DEBUG("GetISteamParentalSettings %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
     if (!steam_interface_version_matches(pchVersion, STEAMPARENTALSETTINGS_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_parental;
@@ -1379,7 +1391,8 @@ ISteamMasterServerUpdater *Steam_Client::GetISteamMasterServerUpdater( HSteamUse
     PRINT_DEBUG("GetISteamMasterServerUpdater %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
     if (!steam_interface_version_matches(pchVersion, STEAMMASTERSERVERUPDATER_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
     return steam_masterserver_updater;
 }
@@ -1398,7 +1411,8 @@ ISteamGameSearch *Steam_Client::GetISteamGameSearch( HSteamUser hSteamuser, HSte
     PRINT_DEBUG("GetISteamGameSearch %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
     if (!steam_interface_version_matches(pchVersion, "SteamMatchGameSearch001")) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_game_search;
@@ -1421,8 +1435,8 @@ ISteamInput *Steam_Client::GetISteamInput( HSteamUser hSteamUser, HSteamPipe hSt
     } else if (steam_interface_version_matches(pchVersion, STEAMINPUT_INTERFACE_VERSION)) {
         return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
     } else {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
-        return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
     }
 
     return steam_controller;
@@ -1434,7 +1448,8 @@ ISteamParties *Steam_Client::GetISteamParties( HSteamUser hSteamUser, HSteamPipe
     PRINT_DEBUG("GetISteamParties %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
     if (!steam_interface_version_matches(pchVersion, "SteamParties002")) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_parties;
@@ -1453,7 +1468,8 @@ ISteamRemotePlay *Steam_Client::GetISteamRemotePlay( HSteamUser hSteamUser, HSte
     } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION004")) {
         return (ISteamRemotePlay *)(void *)(ISteamRemotePlay *)steam_remoteplay;
     } else if (!steam_interface_version_matches(pchVersion, STEAMREMOTEPLAY_INTERFACE_VERSION)) {
-        PRINT_DEBUG("Unsupported interface version %s, falling back to latest\n", pchVersion ? pchVersion : "(null)");
+        PRINT_DEBUG("Unsupported interface version %s, unsupported; returning NULL\n", pchVersion ? pchVersion : "(null)");
+            return NULL;
     }
 
     return steam_remoteplay;
