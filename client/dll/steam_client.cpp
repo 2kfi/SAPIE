@@ -1137,11 +1137,12 @@ ISteamController *Steam_Client::GetISteamController( HSteamUser hSteamUser, HSte
 
     if (steam_interface_version_matches(pchVersion, "STEAMCONTROLLER_INTERFACE_VERSION")) {
         return (ISteamController *)(void *)(ISteamController001 *)steam_controller;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMCONTROLLER_INTERFACE_VERSION_002")) {
-        //I'm pretty sure this interface is never actually used
-        return (ISteamController *)(void *)(ISteamController003 *)steam_controller;
-    } else if (steam_interface_version_matches(pchVersion, "SteamController002")) { // SKYNET spec coverage: map to ISteamController003 (Steam_Controller inherits it)
-        return (ISteamController *)(void *)(ISteamController003 *)steam_controller;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMCONTROLLER_INTERFACE_VERSION_002") ||
+               steam_interface_version_matches(pchVersion, "SteamController002")) {
+        // The legacy v002 spec puts TriggerHapticPulse at slot 4, while
+        // ISteamController003 puts ShowBindingPanel there.
+        PRINT_DEBUG("SteamController002 is unavailable: slot ordering differs from local v003; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "SteamController003")) {
         return (ISteamController *)(void *)(ISteamController003 *)steam_controller;
     } else if (steam_interface_version_matches(pchVersion, "SteamController004")) {
