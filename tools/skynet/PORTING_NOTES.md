@@ -93,7 +93,7 @@ Additional spec-derived ABI-layout adapters (vtable order from skynet specs, saf
 - `SteamMatchMakingServers003` via `steam_matchmaking_servers_legacy.*`
 - `SteamApps009` via `steam_apps_legacy.*`
 - `SteamRemotePlay002/003/004` via `steam_remoteplay_legacy.*`
-- `SteamTimeline V001-V004` (`STEAMTIMELINE_INTERFACE_V001..V004`) via `steam_timeline_legacy.*` (replaces previous NULL due to missing vendored SDK header; minimal spec-derived headers added)
+- `SteamTimeline V001-V004` (`STEAMTIMELINE_INTERFACE_V001..V004`): spec-derived SDK header declarations exist, but runtime adapter/dispatch remains NULL because required timeline ABI types/enums are not present in the vendored SDK (cannot fabricate).
 - `SteamNetworkingSockets010` via `steam_networkingsockets_legacy.*` (`013` mapped to identical `012`/latest)
 - `SteamUGC011/019/020/021` via `steam_ugc_legacy.*` (`018` mapped to identical `017`/latest)
 

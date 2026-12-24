@@ -187,10 +187,6 @@ public:
     class Steam_RemotePlay_Legacy002 *legacy_remoteplay_002{};
     class Steam_RemotePlay_Legacy003 *legacy_remoteplay_003{};
     class Steam_RemotePlay_Legacy004 *legacy_remoteplay_004{};
-    class Steam_Timeline_Legacy001 *legacy_timeline_001{};
-    class Steam_Timeline_Legacy002 *legacy_timeline_002{};
-    class Steam_Timeline_Legacy003 *legacy_timeline_003{};
-    class Steam_Timeline_Legacy004 *legacy_timeline_004{};
     class Steam_NetworkingSockets_Legacy010 *legacy_networkingsockets_010{};
     class Steam_NetworkingSockets_Legacy013 *legacy_networkingsockets_013{};
     class Steam_UGC_Legacy011 *legacy_ugc_011{};

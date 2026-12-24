@@ -25,7 +25,6 @@
 #include "steam_matchmaking_servers_legacy.h"
 #include "steam_apps_legacy.h"
 #include "steam_remoteplay_legacy.h"
-#include "steam_timeline_legacy.h"
 #include "steam_networkingsockets_legacy.h"
 #include "steam_ugc_legacy.h"
 
@@ -170,10 +169,6 @@ Steam_Client::Steam_Client()
     legacy_remoteplay_002 = new Steam_RemotePlay_Legacy002(steam_remoteplay);
     legacy_remoteplay_003 = new Steam_RemotePlay_Legacy003(steam_remoteplay);
     legacy_remoteplay_004 = new Steam_RemotePlay_Legacy004(steam_remoteplay);
-    legacy_timeline_001 = new Steam_Timeline_Legacy001(steam_timeline);
-    legacy_timeline_002 = new Steam_Timeline_Legacy002(steam_timeline);
-    legacy_timeline_003 = new Steam_Timeline_Legacy003(steam_timeline);
-    legacy_timeline_004 = new Steam_Timeline_Legacy004(steam_timeline);
     legacy_networkingsockets_010 = new Steam_NetworkingSockets_Legacy010(steam_networking_sockets);
     legacy_networkingsockets_013 = new Steam_NetworkingSockets_Legacy013(steam_networking_sockets);
     legacy_ugc_011 = new Steam_UGC_Legacy011(steam_ugc);
@@ -218,10 +213,6 @@ Steam_Client::~Steam_Client()
     delete legacy_remoteplay_002; legacy_remoteplay_002 = NULL;
     delete legacy_remoteplay_003; legacy_remoteplay_003 = NULL;
     delete legacy_remoteplay_004; legacy_remoteplay_004 = NULL;
-    delete legacy_timeline_001; legacy_timeline_001 = NULL;
-    delete legacy_timeline_002; legacy_timeline_002 = NULL;
-    delete legacy_timeline_003; legacy_timeline_003 = NULL;
-    delete legacy_timeline_004; legacy_timeline_004 = NULL;
     delete legacy_networkingsockets_010; legacy_networkingsockets_010 = NULL;
     delete legacy_networkingsockets_013; legacy_networkingsockets_013 = NULL;
     delete legacy_ugc_011; legacy_ugc_011 = NULL;
@@ -1474,24 +1465,14 @@ ISteamParentalSettings *Steam_Client::GetISteamParentalSettings( HSteamUser hSte
 }
 
 // Timeline (SKYNET specs STEAMTIMELINE_INTERFACE_V001..V004)
-// ABI-correct adapters derived from skynet specs (no vendored SDK header existed; we generated minimal ones).
+// Spec-derived vtable types are not safely available in this vendored SDK (timeline handle/enum types undefined).
+// Leave unsupported rather than fabricating ABI types.
 void *Steam_Client::GetISteamTimeline( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )
 {
     PRINT_DEBUG("GetISteamTimeline %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
-
-    if (steam_interface_version_matches(pchVersion, "STEAMTIMELINE_INTERFACE_V001")) {
-        return (void *)legacy_timeline_001;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMTIMELINE_INTERFACE_V002")) {
-        return (void *)legacy_timeline_002;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMTIMELINE_INTERFACE_V003")) {
-        return (void *)legacy_timeline_003;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMTIMELINE_INTERFACE_V004")) {
-        return (void *)legacy_timeline_004;
-    } else {
-        PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
-        return NULL;
-    }
+    PRINT_DEBUG("Steam Timeline unavailable: authoritative SDK ABI types not available in this tree\n");
+    return NULL;
 }
 
 ISteamMasterServerUpdater *Steam_Client::GetISteamMasterServerUpdater( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )
