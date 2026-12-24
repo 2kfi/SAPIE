@@ -439,7 +439,6 @@ pub fn set_appid(path: &str, appid: u32) -> Result<()> {
     Ok(())
 }
 
-
 fn write_launch_token(dir: &Path, token: &str) -> Result<PathBuf> {
     let settings = scoped(dir, "steam_settings")?;
     fs::create_dir_all(&settings)?;

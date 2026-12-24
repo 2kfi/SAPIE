@@ -803,7 +803,10 @@ pub unsafe extern "C" fn sapie_core_unpack_steamstub(
         return Status::InvalidArgument;
     }
     *out_unpacked = ptr::null_mut();
-    core.emit("unpack", "SteamStub unpacking is no longer supported by SAPIE.");
+    core.emit(
+        "unpack",
+        "SteamStub unpacking is no longer supported by SAPIE.",
+    );
     Status::Process
 }
 #[no_mangle]
