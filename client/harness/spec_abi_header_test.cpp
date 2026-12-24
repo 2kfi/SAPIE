@@ -1,13 +1,12 @@
 #include <cassert>
 #include <cctype>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
-#include <filesystem>
 #include <algorithm>
 
-namespace fs = std::filesystem;
 
 struct SpecMethod {
     std::string name;
@@ -134,7 +133,7 @@ static std::string normalize_args(const std::string& args) {
     return out;
 }
 
-static std::vector<SpecMethod> spec_methods(const fs::path& p) {
+static std::vector<SpecMethod> spec_methods(const std::string& p) {
     std::vector<SpecMethod> out;
     std::ifstream in(p);
     std::string line;
@@ -165,7 +164,7 @@ struct HeaderMethod {
     std::string args;
 };
 
-static std::vector<HeaderMethod> header_methods(const fs::path& p) {
+static std::vector<HeaderMethod> header_methods(const std::string& p) {
     std::vector<HeaderMethod> out;
     std::ifstream in(p);
     std::string line;
@@ -192,8 +191,8 @@ static std::vector<HeaderMethod> header_methods(const fs::path& p) {
 }
 
 static void check(const fs::path& root, const std::string& spec, const std::string& header) {
-    auto sm = spec_methods(root / "tools/skynet/specs" / spec);
-    auto hm = header_methods(root / "client/sdk_includes" / header);
+    auto sm = spec_methods(root + "/tools/skynet/specs/" + spec);
+    auto hm = header_methods(root + "/client/sdk_includes/" + header);
     if (sm.empty()) { std::cerr << "empty spec: " << spec << std::endl; std::abort(); }
     if (sm.size() != hm.size()) {
         std::cerr << "COUNT MISMATCH " << spec << " spec=" << sm.size() << " header=" << hm.size() << std::endl;
@@ -247,8 +246,8 @@ static void check(const fs::path& root, const std::string& spec, const std::stri
     }
 }
 
-int main() {
-    fs::path root = SAPIE_SOURCE_ROOT;
+int main(int argc, char** argv) {
+    std::string root = (argc > 1) ? std::string(argv[1]) : std::string(SAPIE_SOURCE_ROOT);
     // SteamClient
     check(root, "SteamClient001.txt", "isteamclient001.h");
     check(root, "SteamClient002.txt", "isteamclient002.h");
