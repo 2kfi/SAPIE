@@ -2,7 +2,7 @@
 
 Source specs: tools/skynet/specs (247)
 Heuristic: interface version string appears anywhere under client/dll.
-Note: most getters also fall back to the latest implementation for unknown versions of a known family (steam_client.cpp), so behavioural coverage exceeds this string-presence count.
+Note: this is only a string-presence heuristic, not ABI or behavioral coverage. Some names are deliberately recognized but return NULL until an ABI-compatible implementation exists; unknown versions fail closed.
 
 ## Summary
 - Total: 247
@@ -10,7 +10,7 @@ Note: most getters also fall back to the latest implementation for unknown versi
 - Missing (name not found): 0
 
 ## Missing
-- (none by literal string; see PORTING_NOTES.md for behavioural caveats, e.g. SteamBilling002 slot signatures are unknown beyond return type/arity, and SteamNetworkingFakeUDPPort001 is recognised but objects are created via CreateFakeUDPPort)
+- (none by literal string; see PORTING_NOTES.md for intentionally unsupported interfaces, including legacy ABI mismatches, SteamBilling002, Timeline, and SteamNetworkingFakeUDPPort001)
 
 ## Present
 
