@@ -175,7 +175,9 @@ Steam_Client::Steam_Client()
     legacy_timeline_003 = new Steam_Timeline_Legacy003(steam_timeline);
     legacy_timeline_004 = new Steam_Timeline_Legacy004(steam_timeline);
     legacy_networkingsockets_010 = new Steam_NetworkingSockets_Legacy010(steam_networking_sockets);
+    legacy_networkingsockets_013 = new Steam_NetworkingSockets_Legacy013(steam_networking_sockets);
     legacy_ugc_011 = new Steam_UGC_Legacy011(steam_ugc);
+    legacy_ugc_018 = new Steam_UGC_Legacy018(steam_ugc);
     legacy_ugc_019 = new Steam_UGC_Legacy019(steam_ugc);
     legacy_ugc_020 = new Steam_UGC_Legacy020(steam_ugc);
     legacy_ugc_021 = new Steam_UGC_Legacy021(steam_ugc);
@@ -221,7 +223,9 @@ Steam_Client::~Steam_Client()
     delete legacy_timeline_003; legacy_timeline_003 = NULL;
     delete legacy_timeline_004; legacy_timeline_004 = NULL;
     delete legacy_networkingsockets_010; legacy_networkingsockets_010 = NULL;
+    delete legacy_networkingsockets_013; legacy_networkingsockets_013 = NULL;
     delete legacy_ugc_011; legacy_ugc_011 = NULL;
+    delete legacy_ugc_018; legacy_ugc_018 = NULL;
     delete legacy_ugc_019; legacy_ugc_019 = NULL;
     delete legacy_ugc_020; legacy_ugc_020 = NULL;
     delete legacy_ugc_021; legacy_ugc_021 = NULL;
@@ -742,8 +746,8 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets010")) {
             return (void *)legacy_networkingsockets_010;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets013")) {
-            // v013 is identical to v012 in spec (47 slots, same order); local latest is v012.
-            return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
+            // v013 differs from v012 at slot 12 (SendMessages adds bDeleteFailedMessages) and slot 19 param naming; use ABI-correct adapter.
+            return (void *)legacy_networkingsockets_013;
         } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGSOCKETS_INTERFACE_VERSION)) {
             return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
         } else {
@@ -1303,8 +1307,8 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION016")) {
         return (ISteamUGC *)(void *)(ISteamUGC016 *)steam_ugc_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION018")) {
-        // v018 is identical to v017 per skynet spec (90 slots, same order/names).
-        return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
+        // v018 differs from v017 at slot 48 (SetItemTags adds bAllowAdminTags); use ABI-correct adapter.
+        return (ISteamUGC *)(void *)legacy_ugc_018;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION019")) {
         return (ISteamUGC *)(void *)legacy_ugc_019;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION020")) {

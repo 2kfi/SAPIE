@@ -2,6 +2,7 @@
 #define SAPIE_UGC_LEGACY_H
 #include "steam_ugc.h"
 #include "../sdk_includes/isteamugc011.h"
+#include "../sdk_includes/isteamugc018.h"
 #include "../sdk_includes/isteamugc019.h"
 #include "../sdk_includes/isteamugc020.h"
 #include "../sdk_includes/isteamugc021.h"
@@ -85,6 +86,102 @@ public:
     SteamAPICall_t RemoveAppDependency( PublishedFileId_t nPublishedFileID, AppId_t nAppID );
     SteamAPICall_t GetAppDependencies( PublishedFileId_t nPublishedFileID );
     SteamAPICall_t DeleteItem( PublishedFileId_t nPublishedFileID );
+};
+
+class Steam_UGC_Legacy018 : public ISteamUGC018 {
+    Steam_UGC *real;
+public:
+    explicit Steam_UGC_Legacy018(Steam_UGC *r) : real(r) {}
+    UGCQueryHandle_t CreateQueryUserUGCRequest( AccountID_t unAccountID, EUserUGCList eListType, EUGCMatchingUGCType eMatchingUGCType, EUserUGCListSortOrder eSortOrder, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage );
+    UGCQueryHandle_t CreateQueryAllUGCRequestCursor( EUGCQuery eQueryType, EUGCMatchingUGCType eMatchingeMatchingUGCTypeFileType, AppId_t nCreatorAppID, AppId_t nConsumerAppID, const char *pchCursor );
+    UGCQueryHandle_t CreateQueryAllUGCRequestPage( EUGCQuery eQueryType, EUGCMatchingUGCType eMatchingeMatchingUGCTypeFileType, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage );
+    UGCQueryHandle_t CreateQueryUGCDetailsRequest( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs );
+    SteamAPICall_t SendQueryUGCRequest( UGCQueryHandle_t handle );
+    bool GetQueryUGCResult( UGCQueryHandle_t handle, uint32 index, SteamUGCDetails_t *pDetails );
+    uint32 GetQueryUGCNumTags( UGCQueryHandle_t handle, uint32 index );
+    bool GetQueryUGCTag( UGCQueryHandle_t handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize );
+    bool GetQueryUGCTagDisplayName( UGCQueryHandle_t handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize );
+    bool GetQueryUGCPreviewURL( UGCQueryHandle_t handle, uint32 index, char *pchURL, uint32 cchURLSize );
+    bool GetQueryUGCMetadata( UGCQueryHandle_t handle, uint32 index, char *pchMetadata, uint32 cchMetadatasize );
+    bool GetQueryUGCChildren( UGCQueryHandle_t handle, uint32 index, PublishedFileId_t* pvecPublishedFileID, uint32 cMaxEntries );
+    bool GetQueryUGCStatistic( UGCQueryHandle_t handle, uint32 index, EItemStatistic eStatType, uint64 *pStatValue );
+    uint32 GetQueryUGCNumAdditionalPreviews( UGCQueryHandle_t handle, uint32 index );
+    bool GetQueryUGCAdditionalPreview( UGCQueryHandle_t handle, uint32 index, uint32 previewIndex, char *pchURLOrVideoID, uint32 cchURLSize, char *pchOriginalFileName, uint32 cchOriginalFileNameSize, EItemPreviewType *pPreviewType );
+    uint32 GetQueryUGCNumKeyValueTags( UGCQueryHandle_t handle, uint32 index );
+    bool GetQueryFirstUGCKeyValueTag( UGCQueryHandle_t handle, uint32 index, const char *pchKey, char *pchValue, uint32 cchValueSize );
+    bool GetQueryUGCKeyValueTag( UGCQueryHandle_t handle, uint32 index, uint32 keyValueTagIndex, char *pchKey, uint32 cchKeySize, char *pchValue, uint32 cchValueSize );
+    uint32 GetQueryUGCContentDescriptors( UGCQueryHandle_t handle, uint32 index, EUGCContentDescriptorID *pvecDescriptors, uint32 cMaxEntries );
+    bool ReleaseQueryUGCRequest( UGCQueryHandle_t handle );
+    bool AddRequiredTag( UGCQueryHandle_t handle, const char *pTagName );
+    bool AddRequiredTagGroup( UGCQueryHandle_t handle, const SteamParamStringArray_t *pTagGroups );
+    bool AddExcludedTag( UGCQueryHandle_t handle, const char *pTagName );
+    bool SetReturnOnlyIDs( UGCQueryHandle_t handle, bool bReturnOnlyIDs );
+    bool SetReturnKeyValueTags( UGCQueryHandle_t handle, bool bReturnKeyValueTags );
+    bool SetReturnLongDescription( UGCQueryHandle_t handle, bool bReturnLongDescription );
+    bool SetReturnMetadata( UGCQueryHandle_t handle, bool bReturnMetadata );
+    bool SetReturnChildren( UGCQueryHandle_t handle, bool bReturnChildren );
+    bool SetReturnAdditionalPreviews( UGCQueryHandle_t handle, bool bReturnAdditionalPreviews );
+    bool SetReturnTotalOnly( UGCQueryHandle_t handle, bool bReturnTotalOnly );
+    bool SetReturnPlaytimeStats( UGCQueryHandle_t handle, uint32 unDays );
+    bool SetLanguage( UGCQueryHandle_t handle, const char *pchLanguage );
+    bool SetAllowCachedResponse( UGCQueryHandle_t handle, uint32 unMaxAgeSeconds );
+    bool SetCloudFileNameFilter( UGCQueryHandle_t handle, const char *pMatchCloudFileName );
+    bool SetMatchAnyTag( UGCQueryHandle_t handle, bool bMatchAnyTag );
+    bool SetSearchText( UGCQueryHandle_t handle, const char *pSearchText );
+    bool SetRankedByTrendDays( UGCQueryHandle_t handle, uint32 unDays );
+    bool SetTimeCreatedDateRange( UGCQueryHandle_t handle, RTime32 rtStart, RTime32 rtEnd );
+    bool SetTimeUpdatedDateRange( UGCQueryHandle_t handle, RTime32 rtStart, RTime32 rtEnd );
+    bool AddRequiredKeyValueTag( UGCQueryHandle_t handle, const char *pKey, const char *pValue );
+    SteamAPICall_t RequestUGCDetails( PublishedFileId_t nPublishedFileID, uint32 unMaxAgeSeconds );
+    SteamAPICall_t CreateItem( AppId_t nConsumerAppId, EWorkshopFileType eFileType );
+    UGCUpdateHandle_t StartItemUpdate( AppId_t nConsumerAppId, PublishedFileId_t nPublishedFileID );
+    bool SetItemTitle( UGCUpdateHandle_t handle, const char *pchTitle );
+    bool SetItemDescription( UGCUpdateHandle_t handle, const char *pchDescription );
+    bool SetItemUpdateLanguage( UGCUpdateHandle_t handle, const char *pchLanguage );
+    bool SetItemMetadata( UGCUpdateHandle_t handle, const char *pchMetaData );
+    bool SetItemVisibility( UGCUpdateHandle_t handle, ERemoteStoragePublishedFileVisibility eVisibility );
+    bool SetItemTags( UGCUpdateHandle_t updateHandle, const SteamParamStringArray_t *pTags, bool bAllowAdminTags );
+    bool SetItemContent( UGCUpdateHandle_t handle, const char *pszContentFolder );
+    bool SetItemPreview( UGCUpdateHandle_t handle, const char *pszPreviewFile );
+    bool SetAllowLegacyUpload( UGCUpdateHandle_t handle, bool bAllowLegacyUpload );
+    bool RemoveAllItemKeyValueTags( UGCUpdateHandle_t handle );
+    bool RemoveItemKeyValueTags( UGCUpdateHandle_t handle, const char *pchKey );
+    bool AddItemKeyValueTag( UGCUpdateHandle_t handle, const char *pchKey, const char *pchValue );
+    bool AddItemPreviewFile( UGCUpdateHandle_t handle, const char *pszPreviewFile, EItemPreviewType type );
+    bool AddItemPreviewVideo( UGCUpdateHandle_t handle, const char *pszVideoID );
+    bool UpdateItemPreviewFile( UGCUpdateHandle_t handle, uint32 index, const char *pszPreviewFile );
+    bool UpdateItemPreviewVideo( UGCUpdateHandle_t handle, uint32 index, const char *pszVideoID );
+    bool RemoveItemPreview( UGCUpdateHandle_t handle, uint32 index );
+    bool AddContentDescriptor( UGCUpdateHandle_t handle, EUGCContentDescriptorID descid );
+    bool RemoveContentDescriptor( UGCUpdateHandle_t handle, EUGCContentDescriptorID descid );
+    SteamAPICall_t SubmitItemUpdate( UGCUpdateHandle_t handle, const char *pchChangeNote );
+    EItemUpdateStatus GetItemUpdateProgress( UGCUpdateHandle_t handle, uint64 *punBytesProcessed, uint64* punBytesTotal );
+    SteamAPICall_t SetUserItemVote( PublishedFileId_t nPublishedFileID, bool bVoteUp );
+    SteamAPICall_t GetUserItemVote( PublishedFileId_t nPublishedFileID );
+    SteamAPICall_t AddItemToFavorites( AppId_t nAppId, PublishedFileId_t nPublishedFileID );
+    SteamAPICall_t RemoveItemFromFavorites( AppId_t nAppId, PublishedFileId_t nPublishedFileID );
+    SteamAPICall_t SubscribeItem( PublishedFileId_t nPublishedFileID );
+    SteamAPICall_t UnsubscribeItem( PublishedFileId_t nPublishedFileID );
+    uint32 GetNumSubscribedItems();
+    uint32 GetSubscribedItems( PublishedFileId_t* pvecPublishedFileID, uint32 cMaxEntries );
+    uint32 GetItemState( PublishedFileId_t nPublishedFileID );
+    bool GetItemInstallInfo( PublishedFileId_t nPublishedFileID, uint64 *punSizeOnDisk, char *pchFolder, uint32 cchFolderSize, uint32 *punTimeStamp );
+    bool GetItemDownloadInfo( PublishedFileId_t nPublishedFileID, uint64 *punBytesDownloaded, uint64 *punBytesTotal );
+    bool DownloadItem( PublishedFileId_t nPublishedFileID, bool bHighPriority );
+    bool BInitWorkshopForGameServer( DepotId_t unWorkshopDepotID, const char *pszFolder );
+    void SuspendDownloads( bool bSuspend );
+    SteamAPICall_t StartPlaytimeTracking( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs );
+    SteamAPICall_t StopPlaytimeTracking( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs );
+    SteamAPICall_t StopPlaytimeTrackingForAllItems();
+    SteamAPICall_t AddDependency( PublishedFileId_t nParentPublishedFileID, PublishedFileId_t nChildPublishedFileID );
+    SteamAPICall_t RemoveDependency( PublishedFileId_t nParentPublishedFileID, PublishedFileId_t nChildPublishedFileID );
+    SteamAPICall_t AddAppDependency( PublishedFileId_t nPublishedFileID, AppId_t nAppID );
+    SteamAPICall_t RemoveAppDependency( PublishedFileId_t nPublishedFileID, AppId_t nAppID );
+    SteamAPICall_t GetAppDependencies( PublishedFileId_t nPublishedFileID );
+    SteamAPICall_t DeleteItem( PublishedFileId_t nPublishedFileID );
+    bool ShowWorkshopEULA();
+    SteamAPICall_t GetWorkshopEULAStatus();
+    uint32 GetUserContentDescriptorPreferences( EUGCContentDescriptorID *pvecDescriptors, uint32 cMaxEntries );
 };
 
 class Steam_UGC_Legacy019 : public ISteamUGC019 {

@@ -76,6 +76,97 @@ SteamAPICall_t Steam_UGC_Legacy011::RemoveAppDependency( PublishedFileId_t nPubl
 SteamAPICall_t Steam_UGC_Legacy011::GetAppDependencies( PublishedFileId_t nPublishedFileID ) { return k_uAPICallInvalid; }
 SteamAPICall_t Steam_UGC_Legacy011::DeleteItem( PublishedFileId_t nPublishedFileID ) { return k_uAPICallInvalid; }
 
+UGCQueryHandle_t Steam_UGC_Legacy018::CreateQueryUserUGCRequest( AccountID_t unAccountID, EUserUGCList eListType, EUGCMatchingUGCType eMatchingUGCType, EUserUGCListSortOrder eSortOrder, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage ) { return 0; }
+UGCQueryHandle_t Steam_UGC_Legacy018::CreateQueryAllUGCRequestCursor( EUGCQuery eQueryType, EUGCMatchingUGCType eMatchingeMatchingUGCTypeFileType, AppId_t nCreatorAppID, AppId_t nConsumerAppID, const char *pchCursor ) { return 0; }
+UGCQueryHandle_t Steam_UGC_Legacy018::CreateQueryAllUGCRequestPage( EUGCQuery eQueryType, EUGCMatchingUGCType eMatchingeMatchingUGCTypeFileType, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage ) { return 0; }
+UGCQueryHandle_t Steam_UGC_Legacy018::CreateQueryUGCDetailsRequest( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs ) { return 0; }
+SteamAPICall_t Steam_UGC_Legacy018::SendQueryUGCRequest( UGCQueryHandle_t handle ) { return k_uAPICallInvalid; }
+bool Steam_UGC_Legacy018::GetQueryUGCResult( UGCQueryHandle_t handle, uint32 index, SteamUGCDetails_t *pDetails ) { return false; }
+uint32 Steam_UGC_Legacy018::GetQueryUGCNumTags( UGCQueryHandle_t handle, uint32 index ) { return 0; }
+bool Steam_UGC_Legacy018::GetQueryUGCTag( UGCQueryHandle_t handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize ) { return false; }
+bool Steam_UGC_Legacy018::GetQueryUGCTagDisplayName( UGCQueryHandle_t handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize ) { return false; }
+bool Steam_UGC_Legacy018::GetQueryUGCPreviewURL( UGCQueryHandle_t handle, uint32 index, char *pchURL, uint32 cchURLSize ) { return false; }
+bool Steam_UGC_Legacy018::GetQueryUGCMetadata( UGCQueryHandle_t handle, uint32 index, char *pchMetadata, uint32 cchMetadatasize ) { return false; }
+bool Steam_UGC_Legacy018::GetQueryUGCChildren( UGCQueryHandle_t handle, uint32 index, PublishedFileId_t* pvecPublishedFileID, uint32 cMaxEntries ) { return false; }
+bool Steam_UGC_Legacy018::GetQueryUGCStatistic( UGCQueryHandle_t handle, uint32 index, EItemStatistic eStatType, uint64 *pStatValue ) { return false; }
+uint32 Steam_UGC_Legacy018::GetQueryUGCNumAdditionalPreviews( UGCQueryHandle_t handle, uint32 index ) { return 0; }
+bool Steam_UGC_Legacy018::GetQueryUGCAdditionalPreview( UGCQueryHandle_t handle, uint32 index, uint32 previewIndex, char *pchURLOrVideoID, uint32 cchURLSize, char *pchOriginalFileName, uint32 cchOriginalFileNameSize, EItemPreviewType *pPreviewType ) { return false; }
+uint32 Steam_UGC_Legacy018::GetQueryUGCNumKeyValueTags( UGCQueryHandle_t handle, uint32 index ) { return 0; }
+bool Steam_UGC_Legacy018::GetQueryFirstUGCKeyValueTag( UGCQueryHandle_t handle, uint32 index, const char *pchKey, char *pchValue, uint32 cchValueSize ) { return false; }
+bool Steam_UGC_Legacy018::GetQueryUGCKeyValueTag( UGCQueryHandle_t handle, uint32 index, uint32 keyValueTagIndex, char *pchKey, uint32 cchKeySize, char *pchValue, uint32 cchValueSize ) { return false; }
+uint32 Steam_UGC_Legacy018::GetQueryUGCContentDescriptors( UGCQueryHandle_t handle, uint32 index, EUGCContentDescriptorID *pvecDescriptors, uint32 cMaxEntries ) { return 0; }
+bool Steam_UGC_Legacy018::ReleaseQueryUGCRequest( UGCQueryHandle_t handle ) { return false; }
+bool Steam_UGC_Legacy018::AddRequiredTag( UGCQueryHandle_t handle, const char *pTagName ) { return false; }
+bool Steam_UGC_Legacy018::AddRequiredTagGroup( UGCQueryHandle_t handle, const SteamParamStringArray_t *pTagGroups ) { return false; }
+bool Steam_UGC_Legacy018::AddExcludedTag( UGCQueryHandle_t handle, const char *pTagName ) { return false; }
+bool Steam_UGC_Legacy018::SetReturnOnlyIDs( UGCQueryHandle_t handle, bool bReturnOnlyIDs ) { return false; }
+bool Steam_UGC_Legacy018::SetReturnKeyValueTags( UGCQueryHandle_t handle, bool bReturnKeyValueTags ) { return false; }
+bool Steam_UGC_Legacy018::SetReturnLongDescription( UGCQueryHandle_t handle, bool bReturnLongDescription ) { return false; }
+bool Steam_UGC_Legacy018::SetReturnMetadata( UGCQueryHandle_t handle, bool bReturnMetadata ) { return false; }
+bool Steam_UGC_Legacy018::SetReturnChildren( UGCQueryHandle_t handle, bool bReturnChildren ) { return false; }
+bool Steam_UGC_Legacy018::SetReturnAdditionalPreviews( UGCQueryHandle_t handle, bool bReturnAdditionalPreviews ) { return false; }
+bool Steam_UGC_Legacy018::SetReturnTotalOnly( UGCQueryHandle_t handle, bool bReturnTotalOnly ) { return false; }
+bool Steam_UGC_Legacy018::SetReturnPlaytimeStats( UGCQueryHandle_t handle, uint32 unDays ) { return false; }
+bool Steam_UGC_Legacy018::SetLanguage( UGCQueryHandle_t handle, const char *pchLanguage ) { return false; }
+bool Steam_UGC_Legacy018::SetAllowCachedResponse( UGCQueryHandle_t handle, uint32 unMaxAgeSeconds ) { return false; }
+bool Steam_UGC_Legacy018::SetCloudFileNameFilter( UGCQueryHandle_t handle, const char *pMatchCloudFileName ) { return false; }
+bool Steam_UGC_Legacy018::SetMatchAnyTag( UGCQueryHandle_t handle, bool bMatchAnyTag ) { return false; }
+bool Steam_UGC_Legacy018::SetSearchText( UGCQueryHandle_t handle, const char *pSearchText ) { return false; }
+bool Steam_UGC_Legacy018::SetRankedByTrendDays( UGCQueryHandle_t handle, uint32 unDays ) { return false; }
+bool Steam_UGC_Legacy018::SetTimeCreatedDateRange( UGCQueryHandle_t handle, RTime32 rtStart, RTime32 rtEnd ) { return false; }
+bool Steam_UGC_Legacy018::SetTimeUpdatedDateRange( UGCQueryHandle_t handle, RTime32 rtStart, RTime32 rtEnd ) { return false; }
+bool Steam_UGC_Legacy018::AddRequiredKeyValueTag( UGCQueryHandle_t handle, const char *pKey, const char *pValue ) { return false; }
+SteamAPICall_t Steam_UGC_Legacy018::RequestUGCDetails( PublishedFileId_t nPublishedFileID, uint32 unMaxAgeSeconds ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::CreateItem( AppId_t nConsumerAppId, EWorkshopFileType eFileType ) { return k_uAPICallInvalid; }
+UGCUpdateHandle_t Steam_UGC_Legacy018::StartItemUpdate( AppId_t nConsumerAppId, PublishedFileId_t nPublishedFileID ) { return 0; }
+bool Steam_UGC_Legacy018::SetItemTitle( UGCUpdateHandle_t handle, const char *pchTitle ) { return false; }
+bool Steam_UGC_Legacy018::SetItemDescription( UGCUpdateHandle_t handle, const char *pchDescription ) { return false; }
+bool Steam_UGC_Legacy018::SetItemUpdateLanguage( UGCUpdateHandle_t handle, const char *pchLanguage ) { return false; }
+bool Steam_UGC_Legacy018::SetItemMetadata( UGCUpdateHandle_t handle, const char *pchMetaData ) { return false; }
+bool Steam_UGC_Legacy018::SetItemVisibility( UGCUpdateHandle_t handle, ERemoteStoragePublishedFileVisibility eVisibility ) { return false; }
+bool Steam_UGC_Legacy018::SetItemTags( UGCUpdateHandle_t updateHandle, const SteamParamStringArray_t *pTags, bool bAllowAdminTags ) { return false; }
+bool Steam_UGC_Legacy018::SetItemContent( UGCUpdateHandle_t handle, const char *pszContentFolder ) { return false; }
+bool Steam_UGC_Legacy018::SetItemPreview( UGCUpdateHandle_t handle, const char *pszPreviewFile ) { return false; }
+bool Steam_UGC_Legacy018::SetAllowLegacyUpload( UGCUpdateHandle_t handle, bool bAllowLegacyUpload ) { return false; }
+bool Steam_UGC_Legacy018::RemoveAllItemKeyValueTags( UGCUpdateHandle_t handle ) { return false; }
+bool Steam_UGC_Legacy018::RemoveItemKeyValueTags( UGCUpdateHandle_t handle, const char *pchKey ) { return false; }
+bool Steam_UGC_Legacy018::AddItemKeyValueTag( UGCUpdateHandle_t handle, const char *pchKey, const char *pchValue ) { return false; }
+bool Steam_UGC_Legacy018::AddItemPreviewFile( UGCUpdateHandle_t handle, const char *pszPreviewFile, EItemPreviewType type ) { return false; }
+bool Steam_UGC_Legacy018::AddItemPreviewVideo( UGCUpdateHandle_t handle, const char *pszVideoID ) { return false; }
+bool Steam_UGC_Legacy018::UpdateItemPreviewFile( UGCUpdateHandle_t handle, uint32 index, const char *pszPreviewFile ) { return false; }
+bool Steam_UGC_Legacy018::UpdateItemPreviewVideo( UGCUpdateHandle_t handle, uint32 index, const char *pszVideoID ) { return false; }
+bool Steam_UGC_Legacy018::RemoveItemPreview( UGCUpdateHandle_t handle, uint32 index ) { return false; }
+bool Steam_UGC_Legacy018::AddContentDescriptor( UGCUpdateHandle_t handle, EUGCContentDescriptorID descid ) { return false; }
+bool Steam_UGC_Legacy018::RemoveContentDescriptor( UGCUpdateHandle_t handle, EUGCContentDescriptorID descid ) { return false; }
+SteamAPICall_t Steam_UGC_Legacy018::SubmitItemUpdate( UGCUpdateHandle_t handle, const char *pchChangeNote ) { return k_uAPICallInvalid; }
+EItemUpdateStatus Steam_UGC_Legacy018::GetItemUpdateProgress( UGCUpdateHandle_t handle, uint64 *punBytesProcessed, uint64* punBytesTotal ) { return (EItemUpdateStatus)0; }
+SteamAPICall_t Steam_UGC_Legacy018::SetUserItemVote( PublishedFileId_t nPublishedFileID, bool bVoteUp ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::GetUserItemVote( PublishedFileId_t nPublishedFileID ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::AddItemToFavorites( AppId_t nAppId, PublishedFileId_t nPublishedFileID ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::RemoveItemFromFavorites( AppId_t nAppId, PublishedFileId_t nPublishedFileID ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::SubscribeItem( PublishedFileId_t nPublishedFileID ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::UnsubscribeItem( PublishedFileId_t nPublishedFileID ) { return k_uAPICallInvalid; }
+uint32 Steam_UGC_Legacy018::GetNumSubscribedItems() { return 0; }
+uint32 Steam_UGC_Legacy018::GetSubscribedItems( PublishedFileId_t* pvecPublishedFileID, uint32 cMaxEntries ) { return 0; }
+uint32 Steam_UGC_Legacy018::GetItemState( PublishedFileId_t nPublishedFileID ) { return 0; }
+bool Steam_UGC_Legacy018::GetItemInstallInfo( PublishedFileId_t nPublishedFileID, uint64 *punSizeOnDisk, char *pchFolder, uint32 cchFolderSize, uint32 *punTimeStamp ) { return false; }
+bool Steam_UGC_Legacy018::GetItemDownloadInfo( PublishedFileId_t nPublishedFileID, uint64 *punBytesDownloaded, uint64 *punBytesTotal ) { return false; }
+bool Steam_UGC_Legacy018::DownloadItem( PublishedFileId_t nPublishedFileID, bool bHighPriority ) { return false; }
+bool Steam_UGC_Legacy018::BInitWorkshopForGameServer( DepotId_t unWorkshopDepotID, const char *pszFolder ) { return false; }
+void Steam_UGC_Legacy018::SuspendDownloads( bool bSuspend ) {  }
+SteamAPICall_t Steam_UGC_Legacy018::StartPlaytimeTracking( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::StopPlaytimeTracking( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::StopPlaytimeTrackingForAllItems() { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::AddDependency( PublishedFileId_t nParentPublishedFileID, PublishedFileId_t nChildPublishedFileID ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::RemoveDependency( PublishedFileId_t nParentPublishedFileID, PublishedFileId_t nChildPublishedFileID ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::AddAppDependency( PublishedFileId_t nPublishedFileID, AppId_t nAppID ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::RemoveAppDependency( PublishedFileId_t nPublishedFileID, AppId_t nAppID ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::GetAppDependencies( PublishedFileId_t nPublishedFileID ) { return k_uAPICallInvalid; }
+SteamAPICall_t Steam_UGC_Legacy018::DeleteItem( PublishedFileId_t nPublishedFileID ) { return k_uAPICallInvalid; }
+bool Steam_UGC_Legacy018::ShowWorkshopEULA() { return false; }
+SteamAPICall_t Steam_UGC_Legacy018::GetWorkshopEULAStatus() { return k_uAPICallInvalid; }
+uint32 Steam_UGC_Legacy018::GetUserContentDescriptorPreferences( EUGCContentDescriptorID *pvecDescriptors, uint32 cMaxEntries ) { return 0; }
+
 UGCQueryHandle_t Steam_UGC_Legacy019::CreateQueryUserUGCRequest( AccountID_t unAccountID, EUserUGCList eListType, EUGCMatchingUGCType eMatchingUGCType, EUserUGCListSortOrder eSortOrder, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage ) { return 0; }
 UGCQueryHandle_t Steam_UGC_Legacy019::CreateQueryAllUGCRequestCursor( EUGCQuery eQueryType, EUGCMatchingUGCType eMatchingeMatchingUGCTypeFileType, AppId_t nCreatorAppID, AppId_t nConsumerAppID, const char *pchCursor ) { return 0; }
 UGCQueryHandle_t Steam_UGC_Legacy019::CreateQueryAllUGCRequestPage( EUGCQuery eQueryType, EUGCMatchingUGCType eMatchingeMatchingUGCTypeFileType, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage ) { return 0; }

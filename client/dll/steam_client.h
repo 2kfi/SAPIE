@@ -192,7 +192,9 @@ public:
     class Steam_Timeline_Legacy003 *legacy_timeline_003{};
     class Steam_Timeline_Legacy004 *legacy_timeline_004{};
     class Steam_NetworkingSockets_Legacy010 *legacy_networkingsockets_010{};
+    class Steam_NetworkingSockets_Legacy013 *legacy_networkingsockets_013{};
     class Steam_UGC_Legacy011 *legacy_ugc_011{};
+    class Steam_UGC_Legacy018 *legacy_ugc_018{};
     class Steam_UGC_Legacy019 *legacy_ugc_019{};
     class Steam_UGC_Legacy020 *legacy_ugc_020{};
     class Steam_UGC_Legacy021 *legacy_ugc_021{};

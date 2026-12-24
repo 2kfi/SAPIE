@@ -157,4 +157,11 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/dll")
   add_test(NAME sapie_auth_ticket_validation_test
     COMMAND sapie_auth_ticket_validation_test)
+
+  add_executable(sapie_spec_abi_header_test
+    harness/spec_abi_header_test.cpp)
+  target_compile_definitions(sapie_spec_abi_header_test PRIVATE
+    SAPIE_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+  add_test(NAME sapie_spec_abi_header_test
+    COMMAND sapie_spec_abi_header_test)
 endif()
