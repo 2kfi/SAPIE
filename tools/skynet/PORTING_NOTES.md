@@ -84,3 +84,20 @@ This pass addresses the unsafe "cast to wrong interface version" pattern identif
 
 ### Verification
 No build/compile/tests were executed in this environment (no MSVC build toolchain invoked). Changes were validated by source inspection and spec cross-checks only. Required before claiming support: Windows x86/x64 and Linux x86/x64 builds, ABI layout/vtable-order tests for each implemented version, dispatch/arg/return tests, and regression of existing interfaces.
+
+### Follow-up 2 (continued)
+
+Additional spec-derived ABI-layout adapters (vtable order from skynet specs, safe-default bodies; wired into dispatch):
+- `SteamUserStats001/002/013` (`STEAMUSERSTATS_INTERFACE_VERSION001/002/013`) via `steam_userstats_legacy.*`
+- `SteamUtils011` via `steam_utils_legacy.*`
+- `SteamMatchMakingServers003` via `steam_matchmaking_servers_legacy.*`
+- `SteamApps009` via `steam_apps_legacy.*`
+- `SteamRemotePlay002/003/004` via `steam_remoteplay_legacy.*`
+- `SteamTimeline V001-V004` (`STEAMTIMELINE_INTERFACE_V001..V004`) via `steam_timeline_legacy.*` (replaces previous NULL due to missing vendored SDK header; minimal spec-derived headers added)
+- `SteamNetworkingSockets010` via `steam_networkingsockets_legacy.*` (`013` mapped to identical `012`/latest)
+- `SteamUGC011/019/020/021` via `steam_ugc_legacy.*` (`018` mapped to identical `017`/latest)
+
+Still blocked (authoritative signatures/spec unavailable; left NULL, not fabricated):
+- `SteamGameServer006-007`: no spec files in `tools/skynet/specs/`.
+- `SteamController002`: existing header/spec contains `unknown_ret` / unnamed params.
+- `SteamBilling002`: spec method names/signatures are unknown (`_unknown_fn_*`).

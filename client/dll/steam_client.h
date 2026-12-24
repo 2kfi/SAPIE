@@ -178,6 +178,24 @@ public:
     class Steam_Friends_Legacy001 *legacy_friends_001{};
     class Steam_Friends_Legacy002 *legacy_friends_002{};
     class Steam_Friends_Legacy018 *legacy_friends_018{};
+    class Steam_UserStats_Legacy001 *legacy_userstats_001{};
+    class Steam_UserStats_Legacy002 *legacy_userstats_002{};
+    class Steam_UserStats_Legacy013 *legacy_userstats_013{};
+    class Steam_Utils_Legacy011 *legacy_utils_011{};
+    class Steam_MatchmakingServers_Legacy003 *legacy_matchmakingservers_003{};
+    class Steam_Apps_Legacy009 *legacy_apps_009{};
+    class Steam_RemotePlay_Legacy002 *legacy_remoteplay_002{};
+    class Steam_RemotePlay_Legacy003 *legacy_remoteplay_003{};
+    class Steam_RemotePlay_Legacy004 *legacy_remoteplay_004{};
+    class Steam_Timeline_Legacy001 *legacy_timeline_001{};
+    class Steam_Timeline_Legacy002 *legacy_timeline_002{};
+    class Steam_Timeline_Legacy003 *legacy_timeline_003{};
+    class Steam_Timeline_Legacy004 *legacy_timeline_004{};
+    class Steam_NetworkingSockets_Legacy010 *legacy_networkingsockets_010{};
+    class Steam_UGC_Legacy011 *legacy_ugc_011{};
+    class Steam_UGC_Legacy019 *legacy_ugc_019{};
+    class Steam_UGC_Legacy020 *legacy_ugc_020{};
+    class Steam_UGC_Legacy021 *legacy_ugc_021{};
 
     Steam_Client();
     ~Steam_Client();

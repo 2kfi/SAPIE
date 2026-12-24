@@ -20,6 +20,15 @@
 #include "steam_user_legacy.h"
 #include "steam_gameserver_legacy.h"
 #include "steam_friends_legacy.h"
+#include "steam_userstats_legacy.h"
+#include "steam_utils_legacy.h"
+#include "steam_matchmaking_servers_legacy.h"
+#include "steam_apps_legacy.h"
+#include "steam_remoteplay_legacy.h"
+#include "steam_timeline_legacy.h"
+#include "steam_networkingsockets_legacy.h"
+#include "steam_ugc_legacy.h"
+
 #include "settings_parser.h"
 #include "interface_version.h"
 
@@ -152,6 +161,24 @@ Steam_Client::Steam_Client()
     legacy_friends_001 = new Steam_Friends_Legacy001(steam_friends);
     legacy_friends_002 = new Steam_Friends_Legacy002(steam_friends);
     legacy_friends_018 = new Steam_Friends_Legacy018(steam_friends);
+    legacy_userstats_001 = new Steam_UserStats_Legacy001(steam_user_stats);
+    legacy_userstats_002 = new Steam_UserStats_Legacy002(steam_user_stats);
+    legacy_userstats_013 = new Steam_UserStats_Legacy013(steam_user_stats);
+    legacy_utils_011 = new Steam_Utils_Legacy011(steam_utils);
+    legacy_matchmakingservers_003 = new Steam_MatchmakingServers_Legacy003(steam_matchmaking_servers);
+    legacy_apps_009 = new Steam_Apps_Legacy009(steam_apps);
+    legacy_remoteplay_002 = new Steam_RemotePlay_Legacy002(steam_remoteplay);
+    legacy_remoteplay_003 = new Steam_RemotePlay_Legacy003(steam_remoteplay);
+    legacy_remoteplay_004 = new Steam_RemotePlay_Legacy004(steam_remoteplay);
+    legacy_timeline_001 = new Steam_Timeline_Legacy001(steam_timeline);
+    legacy_timeline_002 = new Steam_Timeline_Legacy002(steam_timeline);
+    legacy_timeline_003 = new Steam_Timeline_Legacy003(steam_timeline);
+    legacy_timeline_004 = new Steam_Timeline_Legacy004(steam_timeline);
+    legacy_networkingsockets_010 = new Steam_NetworkingSockets_Legacy010(steam_networking_sockets);
+    legacy_ugc_011 = new Steam_UGC_Legacy011(steam_ugc);
+    legacy_ugc_019 = new Steam_UGC_Legacy019(steam_ugc);
+    legacy_ugc_020 = new Steam_UGC_Legacy020(steam_ugc);
+    legacy_ugc_021 = new Steam_UGC_Legacy021(steam_ugc);
 
     PRINT_DEBUG("client init end\n");
 }
@@ -180,6 +207,24 @@ Steam_Client::~Steam_Client()
     delete legacy_friends_001; legacy_friends_001 = NULL;
     delete legacy_friends_002; legacy_friends_002 = NULL;
     delete legacy_friends_018; legacy_friends_018 = NULL;
+    delete legacy_userstats_001; legacy_userstats_001 = NULL;
+    delete legacy_userstats_002; legacy_userstats_002 = NULL;
+    delete legacy_userstats_013; legacy_userstats_013 = NULL;
+    delete legacy_utils_011; legacy_utils_011 = NULL;
+    delete legacy_matchmakingservers_003; legacy_matchmakingservers_003 = NULL;
+    delete legacy_apps_009; legacy_apps_009 = NULL;
+    delete legacy_remoteplay_002; legacy_remoteplay_002 = NULL;
+    delete legacy_remoteplay_003; legacy_remoteplay_003 = NULL;
+    delete legacy_remoteplay_004; legacy_remoteplay_004 = NULL;
+    delete legacy_timeline_001; legacy_timeline_001 = NULL;
+    delete legacy_timeline_002; legacy_timeline_002 = NULL;
+    delete legacy_timeline_003; legacy_timeline_003 = NULL;
+    delete legacy_timeline_004; legacy_timeline_004 = NULL;
+    delete legacy_networkingsockets_010; legacy_networkingsockets_010 = NULL;
+    delete legacy_ugc_011; legacy_ugc_011 = NULL;
+    delete legacy_ugc_019; legacy_ugc_019 = NULL;
+    delete legacy_ugc_020; legacy_ugc_020 = NULL;
+    delete legacy_ugc_021; legacy_ugc_021 = NULL;
 
     delete steam_gameserver;
     delete steam_gameserver_utils;
@@ -572,8 +617,7 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils009")) {
         return (ISteamUtils *)(void *)(ISteamUtils009 *)steam_utils_temp;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils011")) {
-        PRINT_DEBUG("SteamUtils011 is unavailable: its additional SDK slots are not implemented; returning NULL\n");
-        return NULL;
+        return (ISteamUtils *)(void *)legacy_utils_011;
     } else if (steam_interface_version_matches(pchVersion, STEAMUTILS_INTERFACE_VERSION)) {
         return (ISteamUtils *)(void *)(ISteamUtils *)steam_utils_temp;
     } else {
@@ -627,8 +671,7 @@ ISteamMatchmakingServers *Steam_Client::GetISteamMatchmakingServers( HSteamUser 
     if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers001")) {
         return (ISteamMatchmakingServers *)(void *)(ISteamMatchmakingServers001 *)steam_matchmaking_servers;
     } else if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers003")) {
-        PRINT_DEBUG("SteamMatchMakingServers003 is unavailable: slot 16 adds ServerFriends, which the local interface does not implement; returning NULL\n");
-        return NULL;
+        return (ISteamMatchmakingServers *)(void *)legacy_matchmakingservers_003;
     } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION)) {
         return steam_matchmaking_servers;
     } else {
@@ -697,8 +740,7 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets009")) {
             return (void *)(ISteamNetworkingSockets009 *) steam_networking_sockets_temp;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets010")) {
-            PRINT_DEBUG("SteamNetworkingSockets010 is unavailable: its slot ordering differs from the local SDK interface; returning NULL\n");
-            return NULL;
+            return (void *)legacy_networkingsockets_010;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets013")) {
             // v013 is identical to v012 in spec (47 slots, same order); local latest is v012.
             return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
@@ -884,10 +926,10 @@ ISteamUserStats *Steam_Client::GetISteamUserStats( HSteamUser hSteamUser, HSteam
     PRINT_DEBUG("GetISteamUserStats %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION001") ||
-        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION002")) {
-        PRINT_DEBUG("Requested legacy SteamUserStats interface %s is unavailable: legacy per-game slots do not match v003; returning NULL\n", pchVersion);
-        return NULL;
+    if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION001")) {
+        return (ISteamUserStats *)(void *)legacy_userstats_001;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION002")) {
+        return (ISteamUserStats *)(void *)legacy_userstats_002;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION003")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats003 *)steam_user_stats;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION004")) {
@@ -909,8 +951,7 @@ ISteamUserStats *Steam_Client::GetISteamUserStats( HSteamUser hSteamUser, HSteam
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION012")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION013")) {
-        PRINT_DEBUG("STEAMUSERSTATS_INTERFACE_VERSION013 is unavailable: slot 0 differs from local v012; returning NULL\n");
-        return NULL;
+        return (ISteamUserStats *)(void *)legacy_userstats_013;
     } else if (steam_interface_version_matches(pchVersion, STEAMUSERSTATS_INTERFACE_VERSION)) {
         return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
     } else {
@@ -964,8 +1005,7 @@ ISteamApps *Steam_Client::GetISteamApps( HSteamUser hSteamUser, HSteamPipe hStea
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION008")) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION009")) {
-        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION009 is unavailable: methods beyond the local v008 interface are not implemented; returning NULL\n");
-        return NULL;
+        return (ISteamApps *)(void *)legacy_apps_009;
     } else if (steam_interface_version_matches(pchVersion, STEAMAPPS_INTERFACE_VERSION)) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
     } else {
@@ -1251,8 +1291,7 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION010")) {
         return (ISteamUGC *)(void *)(ISteamUGC010 *)steam_ugc_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION011")) {
-        PRINT_DEBUG("STEAMUGC_INTERFACE_VERSION011 is unavailable: its slot order differs from local v012; returning NULL\n");
-        return NULL;
+        return (ISteamUGC *)(void *)legacy_ugc_011;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION012")) {
         return (ISteamUGC *)(void *)(ISteamUGC012 *)steam_ugc_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION013")) {
@@ -1266,11 +1305,12 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION018")) {
         // v018 is identical to v017 per skynet spec (90 slots, same order/names).
         return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION019") ||
-               steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION020") ||
-               steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION021")) {
-        PRINT_DEBUG("Requested SteamUGC interface %s is unavailable: slot layout differs from local v017; returning NULL\n", pchVersion);
-        return NULL;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION019")) {
+        return (ISteamUGC *)(void *)legacy_ugc_019;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION020")) {
+        return (ISteamUGC *)(void *)legacy_ugc_020;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION021")) {
+        return (ISteamUGC *)(void *)legacy_ugc_021;
     } else if (steam_interface_version_matches(pchVersion, STEAMUGC_INTERFACE_VERSION)) {
         return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
     } else {
@@ -1430,16 +1470,24 @@ ISteamParentalSettings *Steam_Client::GetISteamParentalSettings( HSteamUser hSte
 }
 
 // Timeline (SKYNET specs STEAMTIMELINE_INTERFACE_V001..V004)
-// The SDK-backed ISteamTimeline ABI is not available in this tree, so this
-// interface remains unavailable and GetISteamTimeline returns NULL.
+// ABI-correct adapters derived from skynet specs (no vendored SDK header existed; we generated minimal ones).
 void *Steam_Client::GetISteamTimeline( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )
 {
     PRINT_DEBUG("GetISteamTimeline %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
-    // The vendored SDK has no ISteamTimeline ABI declaration. Returning a plain
-    // C++ helper object here would expose an invalid vtable to Steamworks callers.
-    PRINT_DEBUG("Steam Timeline unavailable: SDK-backed interface ABI is not implemented\n");
-    return NULL;
+
+    if (steam_interface_version_matches(pchVersion, "STEAMTIMELINE_INTERFACE_V001")) {
+        return (void *)legacy_timeline_001;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMTIMELINE_INTERFACE_V002")) {
+        return (void *)legacy_timeline_002;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMTIMELINE_INTERFACE_V003")) {
+        return (void *)legacy_timeline_003;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMTIMELINE_INTERFACE_V004")) {
+        return (void *)legacy_timeline_004;
+    } else {
+        PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
+        return NULL;
+    }
 }
 
 ISteamMasterServerUpdater *Steam_Client::GetISteamMasterServerUpdater( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )
@@ -1516,13 +1564,13 @@ ISteamRemotePlay *Steam_Client::GetISteamRemotePlay( HSteamUser hSteamUser, HSte
     PRINT_DEBUG("GetISteamRemotePlay %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    // The local SDK interface is v001. Later versions reorder/add slots and
-    // cannot be represented by returning this older vtable.
-    if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION002") ||
-        steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION003") ||
-        steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION004")) {
-        PRINT_DEBUG("Requested SteamRemotePlay interface %s is unavailable: no matching vtable; returning NULL\n", pchVersion);
-        return NULL;
+    // Later RemotePlay versions reorder/add slots; use ABI-correct adapters.
+    if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION002")) {
+        return (ISteamRemotePlay *)(void *)legacy_remoteplay_002;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION003")) {
+        return (ISteamRemotePlay *)(void *)legacy_remoteplay_003;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION004")) {
+        return (ISteamRemotePlay *)(void *)legacy_remoteplay_004;
     } else if (!steam_interface_version_matches(pchVersion, STEAMREMOTEPLAY_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;
