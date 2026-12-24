@@ -175,6 +175,9 @@ public:
     class Steam_GameServer_Legacy001 *legacy_gameserver_001{};
     class Steam_GameServer_Legacy002 *legacy_gameserver_002{};
     class Steam_GameServer_Legacy003 *legacy_gameserver_003{};
+    class Steam_Friends_Legacy001 *legacy_friends_001{};
+    class Steam_Friends_Legacy002 *legacy_friends_002{};
+    class Steam_Friends_Legacy018 *legacy_friends_018{};
 
     Steam_Client();
     ~Steam_Client();

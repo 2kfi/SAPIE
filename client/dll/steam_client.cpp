@@ -19,6 +19,7 @@
 #include "steam_client_legacy.h"
 #include "steam_user_legacy.h"
 #include "steam_gameserver_legacy.h"
+#include "steam_friends_legacy.h"
 #include "settings_parser.h"
 #include "interface_version.h"
 
@@ -148,6 +149,9 @@ Steam_Client::Steam_Client()
     legacy_gameserver_001 = new Steam_GameServer_Legacy001(steam_gameserver);
     legacy_gameserver_002 = new Steam_GameServer_Legacy002(steam_gameserver);
     legacy_gameserver_003 = new Steam_GameServer_Legacy003(steam_gameserver);
+    legacy_friends_001 = new Steam_Friends_Legacy001(steam_friends);
+    legacy_friends_002 = new Steam_Friends_Legacy002(steam_friends);
+    legacy_friends_018 = new Steam_Friends_Legacy018(steam_friends);
 
     PRINT_DEBUG("client init end\n");
 }
@@ -173,6 +177,9 @@ Steam_Client::~Steam_Client()
     delete legacy_gameserver_001; legacy_gameserver_001 = NULL;
     delete legacy_gameserver_002; legacy_gameserver_002 = NULL;
     delete legacy_gameserver_003; legacy_gameserver_003 = NULL;
+    delete legacy_friends_001; legacy_friends_001 = NULL;
+    delete legacy_friends_002; legacy_friends_002 = NULL;
+    delete legacy_friends_018; legacy_friends_018 = NULL;
 
     delete steam_gameserver;
     delete steam_gameserver_utils;
@@ -486,11 +493,11 @@ ISteamFriends *Steam_Client::GetISteamFriends( HSteamUser hSteamUser, HSteamPipe
     PRINT_DEBUG("GetISteamFriends %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    // SteamFriends001-002 reorder methods relative to ISteamFriends003. No ABI-verified adapter yet.
-    if (steam_interface_version_matches(pchVersion, "SteamFriends001") ||
-        steam_interface_version_matches(pchVersion, "SteamFriends002")) {
-        PRINT_DEBUG("Unsupported legacy interface %s: no ABI-compatible implementation; returning NULL\n", pchVersion);
-        return NULL;
+    // SteamFriends001/002 have different vtable layouts than ISteamFriends003+; use ABI-correct adapters.
+    if (steam_interface_version_matches(pchVersion, "SteamFriends001")) {
+        return (ISteamFriends *)(void *)legacy_friends_001;
+    } else if (steam_interface_version_matches(pchVersion, "SteamFriends002")) {
+        return (ISteamFriends *)(void *)legacy_friends_002;
     } else if (steam_interface_version_matches(pchVersion, "SteamFriends003")) {
         return (ISteamFriends *)(void *)(ISteamFriends003 *)steam_friends;
     } else if (steam_interface_version_matches(pchVersion, "SteamFriends004")) {
@@ -520,8 +527,7 @@ ISteamFriends *Steam_Client::GetISteamFriends( HSteamUser hSteamUser, HSteamPipe
     } else if (steam_interface_version_matches(pchVersion, "SteamFriends016")) {
         return (ISteamFriends *)(void *)(ISteamFriends016 *)steam_friends;
     } else if (steam_interface_version_matches(pchVersion, "SteamFriends018")) {
-        PRINT_DEBUG("SteamFriends018 is unavailable: vtable layout does not match the local SteamFriends017 SDK interface; returning NULL\n");
-        return NULL;
+        return (ISteamFriends *)(void *)legacy_friends_018;
     } else if (steam_interface_version_matches(pchVersion, STEAMFRIENDS_INTERFACE_VERSION)) {
         return (ISteamFriends *)(void *)(ISteamFriends *)steam_friends;
     } else {
@@ -694,8 +700,8 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
             PRINT_DEBUG("SteamNetworkingSockets010 is unavailable: its slot ordering differs from the local SDK interface; returning NULL\n");
             return NULL;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets013")) {
-            PRINT_DEBUG("SteamNetworkingSockets013 is unavailable: its slot signatures/order differ from the local SDK interface; returning NULL\n");
-            return NULL;
+            // v013 is identical to v012 in spec (47 slots, same order); local latest is v012.
+            return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
         } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGSOCKETS_INTERFACE_VERSION)) {
             return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
         } else {
@@ -1257,11 +1263,13 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
         return (ISteamUGC *)(void *)(ISteamUGC015 *)steam_ugc_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION016")) {
         return (ISteamUGC *)(void *)(ISteamUGC016 *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION018") ||
-               steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION019") ||
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION018")) {
+        // v018 is identical to v017 per skynet spec (90 slots, same order/names).
+        return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION019") ||
                steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION020") ||
                steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION021")) {
-        PRINT_DEBUG("Requested SteamUGC interface %s is unavailable: historical slot order differs from local v017; returning NULL\n", pchVersion);
+        PRINT_DEBUG("Requested SteamUGC interface %s is unavailable: slot layout differs from local v017; returning NULL\n", pchVersion);
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMUGC_INTERFACE_VERSION)) {
         return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
