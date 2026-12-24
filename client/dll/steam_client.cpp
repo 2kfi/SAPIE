@@ -501,7 +501,7 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
         steam_utils_temp = steam_utils;
     }
 
-    // SKYNET spec coverage: map to earliest existing ISteamUtils002 (Steam_Utils inherits it)
+    // SteamUtils001/002 match the initial slots of the local ISteamUtils002 vtable.
     if (steam_interface_version_matches(pchVersion, "SteamUtils001")) {
         return (ISteamUtils *)(void *)(ISteamUtils002 *)steam_utils_temp;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils002")) {
@@ -1010,7 +1010,7 @@ ISteamScreenshots *Steam_Client::GetISteamScreenshots( HSteamUser hSteamuser, HS
 {
     PRINT_DEBUG("GetISteamScreenshots %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    // SKYNET spec coverage: V001 maps to latest ISteamScreenshots (Steam_Screenshots inherits it)
+    // The six SteamScreenshots001 slots match the initial six slots of local v003.
     if (steam_interface_version_matches(pchVersion, "STEAMSCREENSHOTS_INTERFACE_VERSION001")) {
         return (ISteamScreenshots *)(void *)(ISteamScreenshots *)steam_screenshots;
     } else if (!steam_interface_version_matches(pchVersion, STEAMSCREENSHOTS_INTERFACE_VERSION)) {
@@ -1352,7 +1352,7 @@ ISteamVideo *Steam_Client::GetISteamVideo( HSteamUser hSteamuser, HSteamPipe hSt
 {
     PRINT_DEBUG("GetISteamVideo %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    // SKYNET spec coverage: V007 maps to latest ISteamVideo (Steam_Video inherits it)
+    // All four SteamVideoV007 slots match the local ISteamVideo v002 layout.
     if (steam_interface_version_matches(pchVersion, "STEAMVIDEO_INTERFACE_V007")) {
         return (ISteamVideo *)(void *)(ISteamVideo *)steam_video;
     } else if (!steam_interface_version_matches(pchVersion, STEAMVIDEO_INTERFACE_VERSION)) {
@@ -1433,7 +1433,7 @@ ISteamInput *Steam_Client::GetISteamInput( HSteamUser hSteamUser, HSteamPipe hSt
         return (ISteamInput *)(void *)(ISteamInput002 *)steam_controller;
     } else if (steam_interface_version_matches(pchVersion, "SteamInput005")) {
         return (ISteamInput *)(void *)(ISteamInput005 *)steam_controller;
-    } else if (steam_interface_version_matches(pchVersion, "SteamInput007")) { // SKYNET spec coverage: map to latest ISteamInput
+    } else if (steam_interface_version_matches(pchVersion, "SteamInput007")) { // All 48 slots match the local ISteamInput v006 layout.
         return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
     } else if (steam_interface_version_matches(pchVersion, STEAMINPUT_INTERFACE_VERSION)) {
         return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
