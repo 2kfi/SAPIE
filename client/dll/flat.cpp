@@ -5552,14 +5552,6 @@ STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v004()
 
 // SKYNET spec coverage: legacy-era families. Types are opaque here (SDK
 // headers live in sdk_includes; dispatch happens in Steam_Client).
-class ISteamGameServerItems001;
-class ISteamGameServerItems002;
-class ISteamGameServerItems003;
-class ISteamGameServerItems;
-class ISteamUserItems001;
-class ISteamUserItems002;
-class ISteamUserItems003;
-class ISteamUserItems;
 class ISteamAppDisableUpdate;
 class ISteamAppTicket;
 class ISteamGameStats;
@@ -5567,22 +5559,22 @@ class ISteamBilling002;
 
 STEAMAPI_API ISteamGameServerItems001 *SteamAPI_SteamGameServerItems_v001()
 {
-    return (ISteamGameServerItems001 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION001");
+    return (ISteamGameServerItems001 *)steam_client_get_generic_interface_with_fallback(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION001");
 }
 
 STEAMAPI_API ISteamGameServerItems002 *SteamAPI_SteamGameServerItems_v002()
 {
-    return (ISteamGameServerItems002 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION002");
+    return (ISteamGameServerItems002 *)steam_client_get_generic_interface_with_fallback(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION002");
 }
 
 STEAMAPI_API ISteamGameServerItems003 *SteamAPI_SteamGameServerItems_v003()
 {
-    return (ISteamGameServerItems003 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION003");
+    return (ISteamGameServerItems003 *)steam_client_get_generic_interface_with_fallback(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION003");
 }
 
 STEAMAPI_API ISteamGameServerItems *SteamAPI_SteamGameServerItems_v004()
 {
-    return (ISteamGameServerItems *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION004");
+    return (ISteamGameServerItems *)steam_client_get_generic_interface_with_fallback(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION004");
 }
 
 STEAMAPI_API ISteamUserItems001 *SteamAPI_SteamUserItems_v001()
