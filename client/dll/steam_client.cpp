@@ -475,7 +475,7 @@ ISteamFriends *Steam_Client::GetISteamFriends( HSteamUser hSteamUser, HSteamPipe
     } else if (steam_interface_version_matches(pchVersion, "SteamFriends016")) {
         return (ISteamFriends *)(void *)(ISteamFriends016 *)steam_friends;
     } else if (steam_interface_version_matches(pchVersion, "SteamFriends018")) {
-        PRINT_DEBUG("SteamFriends018 is unavailable: vtable layout does not match the local SteamFriends017 SDK interface; returning NULL\\n");
+        PRINT_DEBUG("SteamFriends018 is unavailable: vtable layout does not match the local SteamFriends017 SDK interface; returning NULL\n");
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMFRIENDS_INTERFACE_VERSION)) {
         return (ISteamFriends *)(void *)(ISteamFriends *)steam_friends;
@@ -521,7 +521,7 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils009")) {
         return (ISteamUtils *)(void *)(ISteamUtils009 *)steam_utils_temp;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils011")) {
-        PRINT_DEBUG("SteamUtils011 is unavailable: its additional SDK slots are not implemented; returning NULL\\n");
+        PRINT_DEBUG("SteamUtils011 is unavailable: its additional SDK slots are not implemented; returning NULL\n");
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMUTILS_INTERFACE_VERSION)) {
         return (ISteamUtils *)(void *)(ISteamUtils *)steam_utils_temp;
@@ -576,7 +576,7 @@ ISteamMatchmakingServers *Steam_Client::GetISteamMatchmakingServers( HSteamUser 
     if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers001")) {
         return (ISteamMatchmakingServers *)(void *)(ISteamMatchmakingServers001 *)steam_matchmaking_servers;
     } else if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers003")) {
-        PRINT_DEBUG("SteamMatchMakingServers003 is unavailable: slot 16 adds ServerFriends, which the local interface does not implement; returning NULL\\n");
+        PRINT_DEBUG("SteamMatchMakingServers003 is unavailable: slot 16 adds ServerFriends, which the local interface does not implement; returning NULL\n");
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION)) {
         return steam_matchmaking_servers;
@@ -646,10 +646,10 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets009")) {
             return (void *)(ISteamNetworkingSockets009 *) steam_networking_sockets_temp;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets010")) {
-            PRINT_DEBUG("SteamNetworkingSockets010 is unavailable: its slot ordering differs from the local SDK interface; returning NULL\\n");
+            PRINT_DEBUG("SteamNetworkingSockets010 is unavailable: its slot ordering differs from the local SDK interface; returning NULL\n");
             return NULL;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets013")) {
-            PRINT_DEBUG("SteamNetworkingSockets013 is unavailable: its slot signatures/order differ from the local SDK interface; returning NULL\\n");
+            PRINT_DEBUG("SteamNetworkingSockets013 is unavailable: its slot signatures/order differ from the local SDK interface; returning NULL\n");
             return NULL;
         } else if (steam_interface_version_matches(pchVersion, STEAMNETWORKINGSOCKETS_INTERFACE_VERSION)) {
             return (void *)(ISteamNetworkingSockets *) steam_networking_sockets_temp;
@@ -860,7 +860,7 @@ ISteamUserStats *Steam_Client::GetISteamUserStats( HSteamUser hSteamUser, HSteam
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION012")) {
         return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION013")) {
-        PRINT_DEBUG("STEAMUSERSTATS_INTERFACE_VERSION013 is unavailable: slot 0 differs from local v012; returning NULL\\n");
+        PRINT_DEBUG("STEAMUSERSTATS_INTERFACE_VERSION013 is unavailable: slot 0 differs from local v012; returning NULL\n");
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMUSERSTATS_INTERFACE_VERSION)) {
         return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
@@ -915,7 +915,7 @@ ISteamApps *Steam_Client::GetISteamApps( HSteamUser hSteamUser, HSteamPipe hStea
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION008")) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION009")) {
-        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION009 is unavailable: methods beyond the local v008 interface are not implemented; returning NULL\\n");
+        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION009 is unavailable: methods beyond the local v008 interface are not implemented; returning NULL\n");
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMAPPS_INTERFACE_VERSION)) {
         return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
@@ -1217,7 +1217,7 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
                steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION019") ||
                steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION020") ||
                steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION021")) {
-        PRINT_DEBUG("Requested SteamUGC interface %s is unavailable: historical slot order differs from local v017; returning NULL\\n", pchVersion);
+        PRINT_DEBUG("Requested SteamUGC interface %s is unavailable: historical slot order differs from local v017; returning NULL\n", pchVersion);
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMUGC_INTERFACE_VERSION)) {
         return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
@@ -1469,7 +1469,7 @@ ISteamRemotePlay *Steam_Client::GetISteamRemotePlay( HSteamUser hSteamUser, HSte
     if (steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION002") ||
         steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION003") ||
         steam_interface_version_matches(pchVersion, "STEAMREMOTEPLAY_INTERFACE_VERSION004")) {
-        PRINT_DEBUG("Requested SteamRemotePlay interface %s is unavailable: no matching vtable; returning NULL\\n", pchVersion);
+        PRINT_DEBUG("Requested SteamRemotePlay interface %s is unavailable: no matching vtable; returning NULL\n", pchVersion);
         return NULL;
     } else if (!steam_interface_version_matches(pchVersion, STEAMREMOTEPLAY_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
