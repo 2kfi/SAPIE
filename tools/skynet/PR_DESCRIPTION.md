@@ -28,7 +28,8 @@ return type/arity are unknown in the spec and its ABI is unverified, and
   UGC018-021, RemotePlay002-004, Screenshots001, MatchMakingServers003,
   NetworkingSockets010/013, Input007, Controller002, Apps009, Video V007,
   old SteamUser001-008, UserStats012/013, Utils001/011, GameServer001-003).
-  New Timeline branch returning the stub.
+  Timeline requests are recognized but return `NULL` until a verified SDK
+  ABI is available; the previous non-virtual placeholder is not exposed.
 - `client/dll/dll.cpp`: `SteamClient001`-`006` map to `ISteamClient007`,
   `SteamClient021`-`023` map to latest in `create_client_interface`;
   interface-file loader recognises Timeline/RemotePlay/Input/NetworkingSockets
@@ -38,9 +39,9 @@ return type/arity are unknown in the spec and its ABI is unverified, and
   a SAPIE block in the flat header.
 - `client/dll/steam_client_interface_getter.h/.cpp` (new): generic-interface
   fallback helper used by flat.cpp.
-- `client/dll/steam_timeline.h` (new): minimal SteamTimeline stub (SKYNET
-  v001-v004 method names), wired into `Steam_Client`. No vendored
-  `ISteamTimeline` SDK header exists, so it is opaque/primitive-typed.
+- `client/dll/steam_timeline.h` (new): reference-only Timeline placeholder
+  (SKYNET v001-v004 method names). It is not exposed by `Steam_Client`;
+  Timeline accessors return `NULL` until a verified SDK ABI is available.
 - `client/dll/steam_ugc.h`, `steam_remote_storage.h`, `steam_user_stats.h`:
   defensive null/out-param guards (games must never read uninitialized
   buffers); fixes a stack-buffer over-read in `UpdateAvgRateStat`.
@@ -53,7 +54,6 @@ SAPIE client remains LGPLv3 (Goldberg fork); notices preserved.
 
 ## Verification
 
-Not compiled in this pass (explicit constraint). Verified by source
-inspection and the gap matrix only. Before merge, CI must build the full
-client matrix; ABI/layout and in-game smoke checks (legacy + modern) remain
-required per `SAPIE-PLAN.md` gates. No server/proto/schema changes.
+The original source-porting pass was not compiled locally. CI run #771 is
+building the updated client matrix. ABI/layout and in-game smoke checks
+(legacy + modern) remain required per `SAPIE-PLAN.md` gates. No server/proto/schema changes.
