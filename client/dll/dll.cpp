@@ -226,16 +226,16 @@ static void *create_client_interface(const char *ver)
         } else if (strcmp(ver, STEAMCLIENT_INTERFACE_VERSION) == 0) {
             steam_client = (ISteamClient *)get_steam_client();
             steamclient_has_ipv6_functions_flag = true;
-        // SKYNET spec coverage: pre-007 versions map to earliest inherited
-        // interface; post-020 versions map to latest (same as fallback below).
-        } else if (strcmp(ver, "SteamClient001") == 0 || strcmp(ver, "SteamClient002") == 0 || strcmp(ver, "SteamClient003") == 0 || strcmp(ver, "SteamClient004") == 0 || strcmp(ver, "SteamClient005") == 0 || strcmp(ver, "SteamClient006") == 0) {
-            steam_client = (ISteamClient007 *)get_steam_client();
-        } else if (strcmp(ver, "SteamClient021") == 0 || strcmp(ver, "SteamClient022") == 0 || strcmp(ver, "SteamClient023") == 0) {
-            steam_client = (ISteamClient *)get_steam_client();
-            steamclient_has_ipv6_functions_flag = true;
+        // These versions have layouts that do not match the interfaces
+        // exposed by Steam_Client. SteamClient001 starts with CreateGlobalInstance
+        // (not CreateSteamPipe), while 021-023 differ from our current SDK layout.
+        } else if (strcmp(ver, "SteamClient001") == 0 || strcmp(ver, "SteamClient002") == 0 || strcmp(ver, "SteamClient003") == 0 || strcmp(ver, "SteamClient004") == 0 || strcmp(ver, "SteamClient005") == 0 || strcmp(ver, "SteamClient006") == 0 ||
+                   strcmp(ver, "SteamClient021") == 0 || strcmp(ver, "SteamClient022") == 0 || strcmp(ver, "SteamClient023") == 0) {
+            PRINT_DEBUG("Unsupported SteamClient interface %s: no ABI-compatible implementation; returning NULL\n", ver);
+            return NULL;
         } else {
-            steam_client = (ISteamClient *)get_steam_client();
-            steamclient_has_ipv6_functions_flag = true;
+            PRINT_DEBUG("Unsupported SteamClient interface %s; returning NULL\n", ver);
+            return NULL;
         }
 
         return steam_client;
