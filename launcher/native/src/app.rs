@@ -4024,35 +4024,31 @@ fn library_overflow_popover(s: &SapieApp, path: &str, has_app_id: bool) -> El {
             items.push(card(
                 format!("library-game-remove-confirmation-{key}"),
                 "Confirm removal",
-                vec![
-                    body_text(confirmation),
-                    row()
-                        .gap(8.0)
-                        .child(action_button(
-                            format!("library-game-remove-confirm-{key}"),
-                            "Confirm remove",
-                            true,
-                            move |s, _| {
-                                s.pending_remove = None;
-                                s.metadata_menu_open = None;
-                                s.game_action(
-                                    confirm_path.clone(),
-                                    GameCommand::Remove,
-                                    "Removing game",
-                                    Page::Library,
-                                );
-                            },
-                        ))
-                        .child(action_button(
-                            format!("library-game-remove-cancel-{key}"),
-                            "Cancel",
-                            false,
-                            |s, _| {
-                                s.pending_remove = None;
-                                s.metadata_menu_open = None;
-                            },
-                        )),
-                ],
+                vec![body_text(confirmation)],
+            ));
+            items.push(action_button(
+                format!("library-game-remove-confirm-{key}"),
+                "Confirm remove",
+                true,
+                move |s, _| {
+                    s.pending_remove = None;
+                    s.metadata_menu_open = None;
+                    s.game_action(
+                        confirm_path.clone(),
+                        GameCommand::Remove,
+                        "Removing game",
+                        Page::Library,
+                    );
+                },
+            ));
+            items.push(action_button(
+                format!("library-game-remove-cancel-{key}"),
+                "Cancel",
+                false,
+                |s, _| {
+                    s.pending_remove = None;
+                    s.metadata_menu_open = None;
+                },
             ));
         }
     }
