@@ -234,7 +234,7 @@ jobs:
           sed -i "s/^version = .*/version = \"$VERSION\"/" launcher/native/Cargo.toml
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Build native Rust launcher
-        run: cargo build --manifest-path launcher/native/Cargo.toml --release
+        run: cargo build --locked --manifest-path launcher/native/Cargo.toml --release
       - name: Download Windows x86 game libraries
         if: matrix.platform == 'windows'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
