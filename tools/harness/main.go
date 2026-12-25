@@ -419,11 +419,13 @@ func run() error {
 	// Optional: run the C++ Steamworks callback runtime harness against this
 	// same running server (proves GetAuthSessionTicketResponse_t,
 	// ValidateAuthTicketResponse_t, UserStatsStored_t at runtime).
+	var callbackSteamID uint64
 	if bin := os.Getenv("SAPIE_CALLBACK_RUNTIME_TEST_BIN"); bin != "" {
 		cbUser, err := createAccount(client, adminURL, "harness-callback", "callback-pw", "Callback")
 		if err != nil {
 			return err
 		}
+		callbackSteamID = cbUser.SteamID
 		host, port, _ := net.SplitHostPort(gameLn.Addr().String())
 		// Dedicated user so the C++ runtime proof does not conflict with existing
 		// harness TCP sessions. Proves Steamworks callback emission at runtime:
@@ -458,10 +460,15 @@ func run() error {
 	if err := json.Unmarshal(body, &accounts); err != nil {
 		return fmt.Errorf("decode accounts: %w", err)
 	}
-	if len(accounts) != 2 {
-		return fmt.Errorf("got %d accounts, want 2", len(accounts))
-	}
+	wantAccounts := 2
 	seen := map[uint64]bool{alice.SteamID: true, bob.SteamID: true}
+	if callbackSteamID != 0 {
+		wantAccounts = 3
+		seen[callbackSteamID] = true
+	}
+	if len(accounts) != wantAccounts {
+		return fmt.Errorf("got %d accounts, want %d", len(accounts), wantAccounts)
+	}
 	for _, account := range accounts {
 		if !seen[account.SteamID] {
 			return fmt.Errorf("unexpected account %d in list", account.SteamID)
