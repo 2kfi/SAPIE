@@ -10,7 +10,6 @@ use serde::Serialize;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use url::Url;
 
 const GAME_PROTOCOL_PORT: u16 = 47584;
