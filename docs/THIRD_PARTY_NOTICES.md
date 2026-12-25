@@ -15,7 +15,9 @@ The current desktop launcher uses the Rust-native Rune UI framework, pinned to
 upstream revision
 `6e57ad774e94b3409cd24ba138678b43e7e9ff5a`. Its direct dependencies are
 declared in `launcher/native/Cargo.toml`; shared launcher-core dependencies
-are declared in `launcher/core/Cargo.toml`.
+are declared in `launcher/core/Cargo.toml`. Both dependency graphs are pinned
+by the committed `launcher/native/Cargo.lock` and `launcher/Cargo.lock` files;
+release SBOMs include the resolved third-party crates from both lockfiles.
 
 ## Fonts (OFL 1.1)
 
