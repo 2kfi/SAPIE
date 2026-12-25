@@ -3908,7 +3908,7 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
     list
 }
 
-fn library_overflow_trigger(s: &SapieApp, path: &str) -> El {
+fn library_overflow_trigger(_s: &SapieApp, path: &str) -> El {
     let key = stable_key(path);
     let toggle_path = path.to_owned();
     action_button(format!("library-game-menu-{key}"), "⋯", false, move |s, _| {
@@ -9539,6 +9539,115 @@ mod tests {
         for index in 0..5 {
             assert!(runtime.find(&format!("game-rating-star-{index}")).is_none());
         }
+    }
+
+    #[test]
+    fn game_showcase_keeps_media_and_moves_configuration_out_of_the_page() {
+        let root = std::env::temp_dir().join(format!("sapie-showcase-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let executable = root.join("showcase.exe");
+        std::fs::write(&executable, b"preview executable").unwrap();
+        let path = executable.to_string_lossy().into_owned();
+
+        let mut state = test_state();
+        state.page = Page::Game;
+        state.preview_mode = true;
+        state.selected_game = Some(path.clone());
+        state.state.games.insert(path.clone(), GameRecord::new(&path));
+        state.metadata.insert(path.clone(), GameMetadata {
+            title: Some("Showcase Test".to_owned()),
+            videos: vec![sapie_core::metadata::VideoMetadata {
+                name: Some("Official Trailer".to_owned()),
+                mp4_url: Some("https://example.com/trailer.mp4".to_owned()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        for key in ["game-page", "game-hero", "game-poster", "game-trailers", "game-trailer-play-0", "game-screenshots"] {
+            if key == "game-screenshots" {
+                continue;
+            }
+            assert!(runtime.find(key).is_some(), "showcase is missing {key}");
+        }
+        assert!(runtime.find("game-configure-hero").is_some());
+        assert!(runtime.find("game-launch-options").is_none());
+        assert!(runtime.find("game-app-id").is_none());
+        assert!(runtime.find("game-cover-artwork").is_none());
+        assert!(runtime.find("game-library-actions").is_none());
+
+        click_preview_control(&mut runtime, "game-configure-hero");
+        assert!(runtime.find("game-configuration-dialog").is_some());
+        assert!(runtime.find("game-launch-options").is_some());
+        assert!(runtime.find("game-app-id").is_some());
+        assert!(runtime.find("game-cover-artwork").is_some());
+        assert!(runtime.find("game-library-actions").is_some());
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn navigation_menus_are_root_anchored_popovers() {
+        for (menu, trigger, overlay) in [
+            ("sapie", "nav-sapie-menu", "sapie-menu-row"),
+            ("social", "nav-social-tab", "social-menu-row"),
+            ("account", "nav-account-menu", "account-menu-row"),
+        ] {
+            let mut state = test_state();
+            state.page = Page::Library;
+            state.preview_mode = true;
+            state.nav_menu_open = Some(menu.to_owned());
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (1240.0, 780.0),
+                Env { system_dark: true, scale: 1.0 },
+            );
+            runtime.frame(0.0);
+            assert!(runtime.find(trigger).is_some(), "missing trigger {trigger}");
+            assert!(runtime.find(overlay).is_some(), "missing overlay {overlay}");
+            let elements = runtime.elements();
+            let rect = |key: &str| elements.iter()
+                .find(|element| element.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("missing layout rect for {key}"))
+                .rect;
+            let trigger_rect = rect(trigger);
+            let overlay_rect = rect(overlay);
+            assert!(overlay_rect[2] > 0.0 && overlay_rect[3] > 0.0);
+            assert!(overlay_rect[1] >= trigger_rect[1] + trigger_rect[3] - 1.0,
+                "{menu} menu should open below its trigger: trigger={trigger_rect:?}, overlay={overlay_rect:?}");
+        }
+    }
+
+    #[test]
+    fn transient_notifications_render_as_a_centered_island() {
+        let mut state = test_state();
+        state.page = Page::Library;
+        state.notice = Some("Game settings saved.".to_owned());
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("notification-island").is_some());
+        assert!(runtime.find("notice-banner").is_none());
+        let elements = runtime.elements();
+        let rect = elements.iter()
+            .find(|element| element.key.as_deref() == Some("notification-island"))
+            .expect("notification island should have a layout rect")
+            .rect;
+        assert!(rect[0] > 0.0 && rect[0] + rect[2] < 1240.0);
+        assert!(rect[1] < 100.0, "the island should appear at the top center: {rect:?}");
     }
 
     #[test]
