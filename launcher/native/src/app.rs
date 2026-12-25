@@ -1925,6 +1925,9 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
             root = root.child(menu);
         }
     }
+    if let Some(path) = s.pending_remove.as_deref() {
+        root = root.child(library_remove_dialog(s, path));
+    }
     if s.notice.is_some() || s.error.is_some() {
         root = root.child(notification_island(s, window_width));
     }
@@ -4008,49 +4011,10 @@ fn library_overflow_popover(s: &SapieApp, path: &str, has_app_id: bool) -> El {
             false,
             move |s, _| {
                 s.pending_remove = Some(remove_path.clone());
+                s.metadata_menu_open = None;
             },
         ));
 
-        if s.pending_remove.as_deref() == Some(path) {
-            let restore_sapie_library = s.state.games.get(path).is_some_and(|record| {
-                !record.is_remote() && (record.configured || record.library.is_some())
-            });
-            let confirmation = if restore_sapie_library {
-                "Remove this game from SAPIE and restore the original Steam API library when possible. The game itself will not be uninstalled."
-            } else {
-                "Remove this game from the SAPIE library? Its installed files will remain on disk."
-            };
-            let confirm_path = path.to_owned();
-            items.push(card(
-                format!("library-game-remove-confirmation-{key}"),
-                "Confirm removal",
-                vec![body_text(confirmation)],
-            ));
-            items.push(action_button(
-                format!("library-game-remove-confirm-{key}"),
-                "Confirm remove",
-                true,
-                move |s, _| {
-                    s.pending_remove = None;
-                    s.metadata_menu_open = None;
-                    s.game_action(
-                        confirm_path.clone(),
-                        GameCommand::Remove,
-                        "Removing game",
-                        Page::Library,
-                    );
-                },
-            ));
-            items.push(action_button(
-                format!("library-game-remove-cancel-{key}"),
-                "Cancel",
-                false,
-                |s, _| {
-                    s.pending_remove = None;
-                    s.metadata_menu_open = None;
-                },
-            ));
-        }
     }
 
     col()
@@ -4062,6 +4026,70 @@ fn library_overflow_popover(s: &SapieApp, path: &str, has_app_id: bool) -> El {
         .fill(tokens::elevated())
         .border(1.0, tokens::border())
         .children(items.into_iter().map(|item| item.w_full()).collect::<Vec<_>>())
+}
+
+fn library_remove_dialog(s: &SapieApp, path: &str) -> El {
+    let Some(record) = s.state.games.get(path) else {
+        return el().key("library-game-remove-confirmation-empty");
+    };
+    let confirmation = if !record.is_remote() && (record.configured || record.library.is_some()) {
+        "Remove this game from SAPIE and restore the original Steam API library when possible? The game itself will not be uninstalled."
+    } else {
+        "Remove this game from the SAPIE library? Its installed files will remain on disk."
+    };
+    let confirm_path = path.to_owned();
+    let key = stable_key(path);
+
+    el()
+        .key("library-remove-scrim")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .fill(Color::BLACK.alpha(0.62))
+        .center()
+        .child(
+            col()
+                .key(format!("library-game-remove-confirmation-{key}"))
+                .w(440.0)
+                .padding(20.0)
+                .gap(12.0)
+                .radius(12.0)
+                .fill(tokens::elevated())
+                .border(1.0, tokens::border())
+                .role("dialog")
+                .label("Confirm removal")
+                .modal(true, |s: &mut SapieApp| {
+                    s.pending_remove = None;
+                })
+                .child(text("Remove game from library?").font(section_heading_style()).color(tokens::text_color()))
+                .child(body_muted(confirmation))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .child(action_button(
+                            format!("library-game-remove-cancel-{key}"),
+                            "Cancel",
+                            false,
+                            |s, _| {
+                                s.pending_remove = None;
+                            },
+                        ))
+                        .child(action_button(
+                            format!("library-game-remove-confirm-{key}"),
+                            "Remove game",
+                            true,
+                            move |s, _| {
+                                s.pending_remove = None;
+                                s.metadata_menu_open = None;
+                                s.game_action(
+                                    confirm_path.clone(),
+                                    GameCommand::Remove,
+                                    "Removing game",
+                                    Page::Library,
+                                );
+                            },
+                        )),
+                ),
+        )
 }
 
 fn library_filter_matches(record: &GameRecord, filter: LibraryFilter, is_installed: bool) -> bool {
