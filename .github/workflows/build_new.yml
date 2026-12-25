@@ -1,0 +1,429 @@
+name: build_new
+
+on:
+  push:
+    tags: ['0.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Output release tag (for example, 0.6.1)'
+        required: true
+        type: string
+
+run-name: "Build SAPIE ${{ inputs.tag || github.ref_name }} (source: ${{ github.ref_name }})"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  resolve:
+    name: Resolve output tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Validate and normalize output tag
+        id: resolve
+        env:
+          REQUESTED_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$REQUESTED_TAG" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "not a numeric release tag: $REQUESTED_TAG" >&2; exit 1; }
+          version="$REQUESTED_TAG"
+          [[ "$version" == *.*.* ]] || version="$version.0"
+          echo "tag=$REQUESTED_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: resolve
+    uses: ./.github/workflows/ci.yml
+    # The reusable CI workflow contains a conditional README screenshot publisher
+    # that requires contents: write. The job is skipped for tag builds, but the
+    # caller must still grant the maximum permission requested by the callee.
+    permissions:
+      contents: write
+
+  proto-sync:
+    needs: [resolve, ci]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Proto copies in sync
+        run: bash tools/check-proto-sync.sh
+
+  client:
+    needs: [resolve, ci]
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPILERCHECK: content
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows-x86, windows-x64, linux-x86, linux-x64, linux-arm64]
+        era: [legacy, modern]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Restore C++ compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-${{ hashFiles('tools/build-protobuf.sh', 'client/cmake/toolchains/*.cmake') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-${{ hashFiles('tools/build-protobuf.sh', 'client/cmake/toolchains/*.cmake') }}-
+            ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-
+      - name: Toolchain
+        run: |
+          pacman -Syu --noconfirm cmake ninja git go python protobuf ccache mingw-w64-gcc aarch64-linux-gnu-gcc lib32-glibc lib32-gcc-libs
+          ccache --max-size=150M
+          ccache --zero-stats
+      - name: Protobuf for target
+        run: bash tools/build-protobuf.sh ${{ matrix.target }}
+      - name: Configure and build
+        run: |
+          set -euo pipefail
+          protoc="$PWD/third_party/protobuf/host/bin/protoc"
+          if [[ "${{ matrix.target }}" == "linux-x64" ]]; then
+            # The host target uses the system protoc and system protobuf runtime as a matched pair.
+            protoc="$(command -v protoc)"
+          elif [[ ! -x "$protoc" ]]; then
+            echo "Pinned Protobuf v36.1 host protoc is missing: $protoc" >&2
+            exit 1
+          fi
+          cmake -S client -B build/${{ matrix.target }}-${{ matrix.era }} -G Ninja \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/client/cmake/toolchains/${{ matrix.target }}.cmake" \
+            -DSAPIE_PROTOC="$protoc" \
+            -DSAPIE_INTERFACE_ERA=${{ matrix.era }} \
+            -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/out/${{ matrix.target }}-${{ matrix.era }}" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/${{ matrix.target }}-${{ matrix.era }} --parallel
+      - name: Prove callbacks (Go harness + native C++ Steamworks callback runtime)
+        run: |
+          set -euo pipefail
+          # Harness starts a SAPIE server in-process and runs two clients through
+          # TicketRequest/Response + TicketValidate/Response + StatsSet/StatsSetResponse
+          # flows, proving callback-driving frames and ack semantics.
+          # On native linux-x64 it also runs the compiled C++ callback_runtime_test
+          # which asserts GetAuthSessionTicketResponse_t, ValidateAuthTicketResponse_t,
+          # and UserStatsStored_t are emitted at runtime by the Steamworks client code.
+          if [ "${{ matrix.target }}" = "linux-x64" ]; then
+            OUTDIR="$PWD/out/${{ matrix.target }}-${{ matrix.era }}"
+            export SAPIE_CALLBACK_RUNTIME_TEST_BIN="$OUTDIR/sapie_callback_runtime_test"
+            export LD_LIBRARY_PATH="$OUTDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            test -x "$SAPIE_CALLBACK_RUNTIME_TEST_BIN"
+          fi
+          cd tools/harness
+          go run .
+      - name: C++ compiler cache statistics
+        if: always()
+        run: ccache --show-stats
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: client-${{ matrix.target }}-${{ matrix.era }}
+          path: out/${{ matrix.target }}-${{ matrix.era }}
+          if-no-files-found: error
+
+  server:
+    needs: [resolve, ci]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: 386 }
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+          - { goos: windows, goarch: 386 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: windows, goarch: arm64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: server/go.sum
+      - name: Test
+        run: cd server && go test ./...
+      - name: Build
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          cd server
+          suffix=""
+          if [[ "${GOOS}" == "windows" ]]; then suffix=".exe"; fi
+          go build -o "../out/server-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-server
+          go build -o "../out/SAPIE-package-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: server-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: |
+            out/server-${{ matrix.goos }}-${{ matrix.goarch }}*
+            out/SAPIE-package-${{ matrix.goos }}-${{ matrix.goarch }}*
+          if-no-files-found: error
+
+  web:
+    needs: [resolve, ci]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Restore npm package cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-sapie-npm-v1-${{ hashFiles('web/package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-sapie-npm-v1-${{ hashFiles('web/package-lock.json') }}-
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - name: Stamp version from output tag
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION\"/" web/package.json
+          echo "stamped $VERSION"
+      - name: Build web UI
+        run: cd web && npm ci && npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+
+  launcher-native:
+    needs: [resolve, ci, client]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, platform: windows, arch: x64 }
+          - { os: ubuntu-24.04, platform: linux, arch: x64 }
+          - { os: ubuntu-24.04-arm, platform: linux, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - name: Cache native launcher and Rune Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: sapie-launcher-native-${{ runner.os }}-${{ runner.arch }}
+          workspaces: |
+            launcher/native -> target
+      - name: Install Linux native-window and portal dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libudev-dev libdbus-1-dev libglib2.0-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-randr0-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
+            libxcb-xkb-dev libxcb-cursor-dev libxi-dev libxrandr-dev \
+            libxcursor-dev libxinerama-dev libegl1-mesa-dev libgl1-mesa-dev
+          echo "Verifying libudev development files on $(uname -m)..."
+          pkg-config --modversion libudev
+          pkg-config --cflags --libs libudev
+      - name: Stamp app version
+        shell: bash
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          sed -i "s/^version = .*/version = \"$VERSION\"/" launcher/native/Cargo.toml
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Build native Rust launcher
+        # The release version is stamped above; allow Cargo to refresh the local
+        # launcher package entry while retaining the committed dependency versions.
+        run: cargo build --manifest-path launcher/native/Cargo.toml --release
+      - name: Download Windows x86 game libraries
+        if: matrix.platform == 'windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-windows-x86-legacy
+          path: launcher/native/target/release/resources/steam_api/windows-legacy-x86
+      - name: Download Windows x86 modern game library
+        if: matrix.platform == 'windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-windows-x86-modern
+          path: launcher/native/target/release/resources/steam_api/windows-modern-x86
+      - name: Download Windows x64 legacy game library
+        if: matrix.platform == 'windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-windows-x64-legacy
+          path: launcher/native/target/release/resources/steam_api/windows-legacy-x64
+      - name: Download Windows x64 modern game library
+        if: matrix.platform == 'windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-windows-x64-modern
+          path: launcher/native/target/release/resources/steam_api/windows-modern-x64
+      - name: Download Linux x86 legacy game library
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-x86-legacy
+          path: launcher/native/target/release/resources/steam_api/linux-legacy-x86
+      - name: Download Linux x86 modern game library
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-x86-modern
+          path: launcher/native/target/release/resources/steam_api/linux-modern-x86
+      - name: Download Linux x64 legacy game library
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-x64-legacy
+          path: launcher/native/target/release/resources/steam_api/linux-legacy-x64
+      - name: Download Linux x64 modern game library
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-x64-modern
+          path: launcher/native/target/release/resources/steam_api/linux-modern-x64
+      - name: Download Linux arm64 legacy game library
+        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-arm64-legacy
+          path: launcher/native/target/release/resources/steam_api/linux-legacy-arm64
+      - name: Download Linux arm64 modern game library
+        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: client-linux-arm64-modern
+          path: launcher/native/target/release/resources/steam_api/linux-modern-arm64
+      - name: Stage portable launcher payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact="launcher-${{ matrix.platform }}-${{ matrix.arch }}"
+          stage="out/$artifact"
+          mkdir -p "$stage/resources"
+          cp "launcher/native/target/release/sapie-launcher${{ matrix.platform == 'windows' && '.exe' || '' }}" "$stage/"
+          cp -a launcher/native/target/release/resources/steam_api "$stage/resources/"
+          cp LICENSE "$stage/"
+          cp docs/BUILD.md "$stage/BUILD.md"
+          if [[ "${{ matrix.platform }}" == "linux" ]]; then
+            install -Dm644 design/app-icon.svg "$stage/sapie-app.svg"
+            install -Dm755 launcher/linux/install.sh "$stage/install.sh"
+            install -Dm755 launcher/linux/uninstall.sh "$stage/uninstall.sh"
+          fi
+      - name: Verify Linux user install and desktop integration
+        if: matrix.platform == 'linux'
+        run: |
+          stage="out/launcher-${{ matrix.platform }}-${{ matrix.arch }}"
+          bash launcher/linux/test-install.sh "$stage"
+      - name: Create portable archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/installers
+          stage="out/launcher-${{ matrix.platform }}-${{ matrix.arch }}"
+          archive="sapie-launcher-$VERSION-${{ matrix.platform }}-${{ matrix.arch }}"
+          if [[ "${{ matrix.platform }}" == windows ]]; then
+            powershell -NoProfile -Command "Compress-Archive -Path 'out/launcher-windows-x64/*' -DestinationPath 'out/installers/$archive.zip' -Force"
+          else
+            tar -C "$stage" -czf "out/installers/$archive.tar.gz" .
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: launcher-${{ matrix.platform }}-${{ matrix.arch }}
+          path: out/launcher-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: installer-native-${{ matrix.platform }}-${{ matrix.arch }}
+          path: out/installers/*
+          if-no-files-found: error
+
+  release:
+    needs: [resolve, proto-sync, client, server, web, launcher-native]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: release-artifacts
+          pattern: '{client,launcher,server,web}-*'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: installers
+          pattern: installer-native-*
+      - name: Build release bundles
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+          SAPIE_UPDATE_SIGNING_KEY: ${{ secrets.SAPIE_UPDATE_SIGNING_KEY }}
+        run: bash tools/release-bundle.sh "$TAG" release-artifacts release-dist
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mapfile -t installers < <(find installers -type f \( -name '*.zip' -o -name '*.tar.gz' \) -print)
+          (("${#installers[@]}" > 0)) || { echo "no native launcher archives found" >&2; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; replacing its build assets."
+            gh release upload "$TAG" release-dist/* "${installers[@]}" --clobber
+          else
+            gh release create "$TAG" release-dist/* "${installers[@]}" --generate-notes --title "$TAG" --target "$GITHUB_SHA"
+          fi
+
+  docker:
+    needs: [resolve, proto-sync]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare image tags
+        id: image-tags
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          {
+            echo 'tags<<EOF'
+            echo "ghcr.io/2kfi/sapie-server:$TAG"
+            if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+              echo "ghcr.io/2kfi/sapie-server:latest"
+            fi
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.image-tags.outputs.tags }}

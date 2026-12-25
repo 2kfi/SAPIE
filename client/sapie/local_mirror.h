@@ -34,6 +34,7 @@ class LocalMirror {
     std::map<std::tuple<uint64, uint32, std::string>, int64> achievement_unlocks;
     std::map<std::tuple<uint64, uint32, std::string>, std::vector<char>> stat_values;
     bool stats_store_pending = false;
+    int stats_store_result = 0; // 0 = no ack yet, 1 = ok, -1 = rejected
 
     void extract_meta(Friend &f, uint64 id)
     {
@@ -272,6 +273,28 @@ public:
     {
         std::lock_guard<std::recursive_mutex> lock(mutex);
         stats_store_pending = true;
+        stats_store_result = 0;
+    }
+
+    // Records the server's StatsSet acknowledgement. Frames are ordered, so
+    // this arrives before the StatsGet reply that completes StoreStats.
+    void apply_stats_set_response(bool ok)
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex);
+        if (stats_store_pending) stats_store_result = ok ? 1 : -1;
+    }
+
+    // Returns the pending StoreStats outcome (1 ok, -1 rejected, 0 nothing
+    // pending) and clears it. Missing ack is treated as failure so the client
+    // never reports UserStatsStored_t success without an explicit server ack.
+    int consume_stats_store_result()
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex);
+        if (!stats_store_pending) return 0;
+        int result = stats_store_result == 0 ? -1 : stats_store_result;
+        stats_store_pending = false;
+        stats_store_result = 0;
+        return result;
     }
 
     bool consume_stats_store()
@@ -279,6 +302,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex);
         bool pending = stats_store_pending;
         stats_store_pending = false;
+        stats_store_result = 0;
         return pending;
     }
 

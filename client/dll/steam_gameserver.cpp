@@ -536,6 +536,15 @@ void Steam_GameServer::CancelAuthTicket( HAuthTicket hAuthTicket )
 EUserHasLicenseForAppResult Steam_GameServer::UserHasLicenseForApp( CSteamID steamID, AppId_t appID )
 {
     PRINT_DEBUG("Steam_GameServer::UserHasLicenseForApp\n");
+    // SAPIE default ownership policy is OWNING (not Steam-verified ownership).
+    // Auth/identity is server-backed in SAPIE mode and local in non-SAPIE mode.
+    // We never claim Valve/Steam ownership.
+    if (ticket_manager && !ticket_manager->sapie_mode_enabled()) {
+        return k_EUserHasLicenseResultHasLicense;
+    }
+    // Default SAPIE policy: OWNING.
+    (void)appID;
+    (void)steamID;
     return k_EUserHasLicenseResultHasLicense;
 }
 

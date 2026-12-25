@@ -46,16 +46,16 @@ Source: [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912d
 | Method / behavior | Current source behavior | Classification |
 | --- | --- | --- |
 | `BLoggedOn`, `GetSteamID` | Expose the client-side SAPIE identity/session state from the configured settings and login path. | Implemented (local/SAPIE session); exact game behavior still unknown. |
-| `GetAuthSessionTicket` | Builds a compatibility ticket locally through `Auth_Ticket_Manager`; it does not request the server's `TicketResponse`. | Implemented (local), not Steam-equivalent. |
-| `BeginAuthSession`, `EndAuthSession`, `CancelAuthTicket` | Validate/track the local emulated ticket structures and send cancellation messages through the existing client message path. | Partial, local emulation. |
+| `GetAuthSessionTicket` | SAPIE mode requests a server-issued ticket (`TicketRequest`/`TicketResponse`) and returns a SAPIE envelope carrying the 32-byte server ticket; issuance failure returns 0 / callback failure (no fabricated success). Local/non-SAPIE mode keeps legacy local envelope. | Implemented for SAPIE server-backed tickets (V1-07, not Steam-equivalent). |
+| `BeginAuthSession`, `EndAuthSession`, `CancelAuthTicket` | SAPIE mode validates via server `TicketValidateRequest/Response` (single-use, server-consumed) and only then reports auth success; cancel also sends server `TicketCancel`. Local/non-SAPIE mode keeps legacy local validation. | Implemented for SAPIE server validation (V1-07). |
 | `GetAuthTicketForWebApi` | Logs TODO and returns 0. | Stub. |
-| `UserHasLicenseForApp` | Always returns `k_EUserHasLicenseResultHasLicense`. | Placeholder; must never be described as actual ownership verification. |
-| `RequestEncryptedAppTicket` | Constructs a ticket locally and reports success, but source comments identify unfinished CRC and encryption work. | Partial synthetic compatibility value. |
-| `GetEncryptedAppTicket` | Returns the previously synthesized local payload. | Local only; not publisher-validated. |
+| `UserHasLicenseForApp` | SAPIE mode: truthful local-session policy only (authenticated local user + configured local app); no Steam ownership claim. Local/non-SAPIE mode keeps legacy emulator answer. | SAPIE-local policy (not ownership). |
+| `RequestEncryptedAppTicket` | SAPIE mode returns explicit failure (cannot mint app-secret-encrypted ticket). Local/non-SAPIE mode keeps legacy synthetic behavior. | Unsupported/fail in SAPIE mode. |
+| `GetEncryptedAppTicket` | Returns the previously synthesized local payload when one exists. | Local only; not publisher-validated. |
 | `BIsBehindNAT` | Always returns false. | Placeholder. |
 | `AdvertiseGame` | Empty implementation. | Stub. |
 
-The Go service has a separate `TicketRequest`/`TicketResponse` path. It creates SAPIE-issued tickets tied to a SAPIE SteamID and app ID, records expiry, and exposes an admin issuance check. The shipped DLL path inspected here does not send `TicketRequest`; the presence of the server message therefore does not make game-side authentication server-backed. SAPIE ticket issuance is not proof of Steam ownership.
+The Go service issues SAPIE tickets (`TicketRequest`/`TicketResponse`), stores only a SHA-256 ticket hash with SteamID/appid/number/expiry/consumed state, validates/consumes tickets server-side (`TicketValidateRequest/Response`), supports session-bound cancellation, and exposes a non-consuming admin issuance check. SAPIE-mode DLL auth paths use this server validation; local/non-SAPIE mode remains legacy/local only. SAPIE ticket issuance/validation is not proof of Steam ownership.
 
 Sources: [steam_user.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_user.h), [PROTOCOL.md](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/docs/PROTOCOL.md), [session.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/session/session.go).
 
@@ -164,14 +164,14 @@ The protocol references are [open-iw5 updater](https://github.com/2kfi/open-iw5/
 | --- | --- | --- |
 | `RequestCurrentStats` | Sends `StatsGet` when SAPIE networking is active. | Implemented (SAPIE-backed). |
 | `RequestUserStats` | Sends `StatsGet` for the requested SteamID. | Implemented (SAPIE-backed), callback/result mapping needs further verification. |
-| `GetStat` / `SetStat` | Reads/writes the local stats storage and cache. `SetStat` does not send `StatsSet`. | Implemented (local), not server-synchronized. |
-| `StoreStats` | Records a local-mirror store intent and sends `StatsGet`; it does not upload the changed stat values. | Partial; this is not a stats write. |
+| `GetStat` / `SetStat` | Reads/writes local stats storage/cache. | Implemented (local cache). |
+| `StoreStats` | Uploads configured/cached stats via `StatsSet`, then requests `StatsGet`; server returns `StatsSetResponse{ok,error}` and client emits `UserStatsStored_t` from server outcome (legacy no-ack path defaults to success only when StatsGet arrives). | Implemented for SAPIE stats write/readback (V1-08). |
 | `SetAchievement` | Sends `AchievementUnlock` to SAPIE when networking is active. | Implemented (SAPIE-backed). |
 | `GetAchievement` / unlock time | Reads the local mirror when SAPIE networking is active. | Implemented (SAPIE-backed read path). |
 | `ResetAllStats` | Has a TODO; local achievement reset behavior is present, but server synchronization is not established. | Partial/local. |
 | Remote `GetUserStat` | Current method writes zero for another user and returns true. | Placeholder semantics; remote stat values are not exposed through this method. |
 
-The protobuf schema declares `StatsSet`, but the Go session frame switch has no `Frame_StatsSet` handler. Unhandled payloads reach the default log-and-ignore branch. The current stats protocol therefore supports reads and achievement unlocks, but not a client-to-server stat write path.
+The protocol handles `StatsSet` server-side: it validates authenticated caller/app scope, rejects achievement names and invalid/duplicate/oversized batches atomically, persists accepted values, and replies with `StatsSetResponse{ok,error}`. StatsGet remains the readback path.
 
 Classification: **Partial; read/achievement paths exist, stat persistence from game clients does not.**
 

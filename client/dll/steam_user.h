@@ -357,6 +357,15 @@ void CancelAuthTicket( HAuthTicket hAuthTicket )
 EUserHasLicenseForAppResult UserHasLicenseForApp( CSteamID steamID, AppId_t appID )
 {
     PRINT_DEBUG("Steam_User::UserHasLicenseForApp\n");
+    // SAPIE default ownership policy is OWNING (not Steam-verified ownership).
+    // Auth/identity is server-backed in SAPIE mode and local in non-SAPIE mode.
+    // We never claim Valve/Steam ownership; this is SAPIE's local policy.
+    if (!settings->sapie_enabled) return k_EUserHasLicenseResultHasLicense;
+    CSteamID local_id = settings->get_local_steam_id();
+    if (steamID == local_id && local_id.IsValid()) {
+        return k_EUserHasLicenseResultHasLicense;
+    }
+    // Default SAPIE policy: OWNING.
     return k_EUserHasLicenseResultHasLicense;
 }
 
@@ -385,6 +394,40 @@ SteamAPICall_t RequestEncryptedAppTicket( void *pDataToInclude, int cbDataToIncl
     PRINT_DEBUG("Steam_User::RequestEncryptedAppTicket %i\n", cbDataToInclude);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     EncryptedAppTicketResponse_t data;
+
+    if (settings->sapie_enabled) {
+        // SAPIE cannot mint a Steam app-secret-encrypted ticket (that requires
+        // Valve app secrets). We return a SAPIE web API ticket token instead:
+        // explicit SAPIE format, server-authenticated identity context, not a
+        // Steam-encrypted ticket and not proof of Steam ownership.
+        const char magic[] = "SAPIE_WEB_API_TICKET_V1";
+        std::string ticket(magic, sizeof(magic) - 1);
+        auto append_u32 = [&](uint32 v) {
+            ticket.push_back(static_cast<char>(v & 0xff));
+            ticket.push_back(static_cast<char>((v >> 8) & 0xff));
+            ticket.push_back(static_cast<char>((v >> 16) & 0xff));
+            ticket.push_back(static_cast<char>((v >> 24) & 0xff));
+        };
+        auto append_u64 = [&](uint64 v) {
+            for (int i = 0; i < 8; ++i) ticket.push_back(static_cast<char>((v >> (8 * i)) & 0xff));
+        };
+        append_u32(1); // version
+        append_u64(settings->get_local_steam_id().ConvertToUint64());
+        append_u32(settings->get_local_game_id().AppID());
+        append_u32(static_cast<uint32>(cbDataToInclude > 0 ? cbDataToInclude : 0));
+        if (pDataToInclude && cbDataToInclude > 0) {
+            ticket.append(reinterpret_cast<const char *>(pDataToInclude), static_cast<size_t>(cbDataToInclude));
+        }
+        // Bind to the current SAPIE session identity with a simple digest over
+        // the payload (not Steam encryption, but tamper-evident SAPIE token).
+        uint32 digest = 2166136261u;
+        for (unsigned char c : ticket) { digest ^= c; digest *= 16777619u; }
+        append_u32(digest);
+        encrypted_app_ticket.assign(ticket.begin(), ticket.end());
+        data.m_eResult = k_EResultOK;
+        return callback_results->addCallResult(data.k_iCallback, &data, sizeof(data), 0.1);
+    }
+
 	data.m_eResult = k_EResultOK;
 
     DecryptedAppTicket ticket;

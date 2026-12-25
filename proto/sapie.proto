@@ -95,6 +95,39 @@ message TicketResponse {
   uint32 number = 2;
 }
 
+// Asks the server whether a SAPIE-issued ticket is valid for the claimed
+// identity/app. A successful validation consumes the ticket (single-use):
+// later validations of the same ticket bytes fail.
+message TicketValidateRequest {
+  bytes ticket = 1;
+  uint64 steam_id = 2;
+  uint32 appid = 3;
+  uint32 number = 4;
+}
+
+message TicketValidateResponse {
+  bool valid = 1;
+  uint32 number = 2;
+  uint64 steam_id = 3;
+}
+
+// Revokes a ticket issued to the authenticated session's own account. The
+// server stamps the sender's identity; steam_id is accepted only when it
+// matches that identity.
+message TicketCancel {
+  bytes ticket = 1;
+  uint64 steam_id = 2;
+  uint32 appid = 3;
+  uint32 number = 4;
+}
+
+// Acknowledgement for StatsSet. ok=false means nothing from the batch was
+// persisted; error carries the server's validation reason.
+message StatsSetResponse {
+  bool ok = 1;
+  string error = 2;
+}
+
 message StatValue {
   string name = 1;
   bytes value = 2;
@@ -152,5 +185,9 @@ message Frame {
     EndpointSignal endpoint_signal = 15;
     LobbyListRequest lobby_list_request = 16;
     LobbyListResponse lobby_list_response = 17;
+    TicketValidateRequest ticket_validate = 18;
+    TicketValidateResponse ticket_validate_response = 19;
+    TicketCancel ticket_cancel = 20;
+    StatsSetResponse stats_set_response = 21;
   }
 }

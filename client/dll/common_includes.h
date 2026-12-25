@@ -71,7 +71,7 @@
     #undef SystemFunction036
 
     #ifndef EMU_RELEASE_BUILD
-        #define PRINT_DEBUG(a, ...) do {FILE *t = fopen("STEAM_LOG.txt", "a"); fprintf(t, "%u " a, GetCurrentThreadId(), __VA_ARGS__); fclose(t); WSASetLastError(0);} while (0)
+        #define PRINT_DEBUG(a, ...) do {FILE *t = fopen("STEAM_LOG.txt", "a"); fprintf(t, "%u " a, GetCurrentThreadId(), ##__VA_ARGS__); fclose(t); WSASetLastError(0);} while (0)
     #endif
 
     EXTERN_C IMAGE_DOS_HEADER __ImageBase;

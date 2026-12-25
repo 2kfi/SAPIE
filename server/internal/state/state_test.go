@@ -1015,3 +1015,218 @@ func TestSearchLobbiesFiltersMetadataAndBlocks(t *testing.T) {
 		t.Fatalf("blocked join = %v, want ErrPairBlocked", err)
 	}
 }
+
+func issueTicketForTest(t *testing.T, store *Store, steamID uint64, appid, number uint32, expiresAt time.Time) []byte {
+	t.Helper()
+	nonce := make([]byte, ticketNonceSize)
+	for i := range nonce {
+		nonce[i] = byte(i + 1)
+	}
+	if err := store.IssueTicket(steamID, appid, number, nonce, expiresAt); err != nil {
+		t.Fatal(err)
+	}
+	return TicketHash(steamID, appid, nonce)
+}
+
+func TestValidateTicketConsumesSingleUse(t *testing.T) {
+	store, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	alice, err := store.CreateAccount("alice", "h", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob, err := store.CreateAccount("bob", "h", "Bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket := issueTicketForTest(t, store, alice, 480, 1, time.Now().Add(10*time.Minute))
+
+	if valid, err := store.VerifyTicket(ticket, alice, 480, 1); err != nil || !valid {
+		t.Fatalf("fresh ticket verify = %v, %v; want true", valid, err)
+	}
+	for _, tc := range []struct {
+		name       string
+		ticket     []byte
+		steamID    uint64
+		appid      uint32
+		number     uint32
+	}{
+		{"wrong user", ticket, bob, 480, 1},
+		{"wrong app", ticket, alice, 900, 1},
+		{"wrong number", ticket, alice, 480, 2},
+		{"zero app", ticket, alice, 0, 1},
+		{"empty ticket", nil, alice, 480, 1},
+		{"short ticket", ticket[:31], alice, 480, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if valid, err := store.VerifyTicket(tc.ticket, tc.steamID, tc.appid, tc.number); err != nil || valid {
+				t.Fatalf("verify = %v, %v; want false", valid, err)
+			}
+		})
+	}
+	tampered := append([]byte(nil), ticket...)
+	tampered[10] ^= 0xff
+	if valid, err := store.VerifyTicket(tampered, alice, 480, 1); err != nil || valid {
+		t.Fatalf("tampered verify = %v, %v; want false", valid, err)
+	}
+
+	if valid, err := store.ValidateTicket(ticket, alice, 480, 1); err != nil || !valid {
+		t.Fatalf("first validate = %v, %v; want true", valid, err)
+	}
+	if valid, err := store.ValidateTicket(ticket, alice, 480, 1); err != nil || valid {
+		t.Fatalf("replay validate = %v, %v; want false", valid, err)
+	}
+	if valid, err := store.VerifyTicket(ticket, alice, 480, 1); err != nil || valid {
+		t.Fatalf("consumed verify = %v, %v; want false", valid, err)
+	}
+	if cancelled, err := store.CancelTicket(ticket, alice, 480, 1); err != nil || cancelled {
+		t.Fatalf("cancel consumed ticket = %v, %v; want false", cancelled, err)
+	}
+}
+
+func TestValidateTicketRejectsExpiredAndCancelled(t *testing.T) {
+	store, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	alice, err := store.CreateAccount("alice", "h", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expired := issueTicketForTest(t, store, alice, 480, 1, time.Now().Add(-time.Minute))
+	if valid, err := store.ValidateTicket(expired, alice, 480, 1); err != nil || valid {
+		t.Fatalf("expired validate = %v, %v; want false", valid, err)
+	}
+	if valid, err := store.VerifyTicket(expired, alice, 480, 1); err != nil || valid {
+		t.Fatalf("expired verify = %v, %v; want false", valid, err)
+	}
+
+	cancelledTicket := issueTicketForTest(t, store, alice, 480, 2, time.Now().Add(10*time.Minute))
+	if cancelled, err := store.CancelTicket(cancelledTicket, alice, 480, 2); err != nil || !cancelled {
+		t.Fatalf("cancel = %v, %v; want true", cancelled, err)
+	}
+	if valid, err := store.ValidateTicket(cancelledTicket, alice, 480, 2); err != nil || valid {
+		t.Fatalf("cancelled validate = %v, %v; want false", valid, err)
+	}
+
+	// Cancelling with the wrong identity must not revoke the real owner's ticket.
+	other := issueTicketForTest(t, store, alice, 480, 3, time.Now().Add(10*time.Minute))
+	if cancelled, err := store.CancelTicket(other, alice+1, 480, 3); err != nil || cancelled {
+		t.Fatalf("foreign cancel = %v, %v; want false", cancelled, err)
+	}
+	if valid, err := store.ValidateTicket(other, alice, 480, 3); err != nil || !valid {
+		t.Fatalf("ticket after foreign cancel = %v, %v; want true", valid, err)
+	}
+}
+
+func TestTicketStorageDoesNotKeepRawNonce(t *testing.T) {
+	store, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	alice, err := store.CreateAccount("alice", "h", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonce := make([]byte, ticketNonceSize)
+	for i := range nonce {
+		nonce[i] = 0xAB
+	}
+	if err := store.IssueTicket(alice, 480, 1, nonce, time.Now().Add(10*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	var data []byte
+	if err := store.db.QueryRow(`SELECT data FROM auth_tickets WHERE steam_id = ?`, alice).Scan(&data); err != nil {
+		t.Fatal(err)
+	}
+	if len(data) != 4+1+32 || data[4] != ticketDataVersion {
+		t.Fatalf("stored ticket record = %d bytes, want versioned hash record", len(data))
+	}
+	if string(data[5:]) == string(nonce) {
+		t.Fatal("stored ticket record contains the raw nonce")
+	}
+}
+
+func TestSetStatsRejectsOversizedAndEmptyValues(t *testing.T) {
+	store, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	id, err := store.CreateAccount("alice", "h", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetStats(id, 480, []Stat{{Name: "kills", Value: []byte{1, 0, 0, 0}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		stats []Stat
+	}{
+		{"empty value", []Stat{{Name: "deaths", Value: nil}}},
+		{"long name", []Stat{{Name: strings.Repeat("x", 129), Value: []byte{1}}}},
+		{"long value", []Stat{{Name: "deaths", Value: make([]byte, 1025)}}},
+		{"oversized batch", func() []Stat {
+			batch := make([]Stat, 2049)
+			for i := range batch {
+				batch[i] = Stat{Name: "s", Value: []byte{1}}
+			}
+			return batch
+		}()},
+		{"valid then invalid poisons nothing", []Stat{
+			{Name: "deaths", Value: []byte{2, 0, 0, 0}},
+			{Name: "kills", Value: nil},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := store.SetStats(id, 480, tc.stats); err == nil {
+				t.Fatal("SetStats accepted invalid batch")
+			}
+		})
+	}
+	got, err := store.StatsOf(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Stats) != 1 || got.Stats[0].Name != "kills" || len(got.Stats[0].Value) != 4 || got.Stats[0].Value[0] != 1 {
+		t.Fatalf("invalid batches changed stored stats: %+v", got.Stats)
+	}
+}
+
+func TestIssueTicketRejectsInvalidArguments(t *testing.T) {
+	store, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	alice, err := store.CreateAccount("alice", "h", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonce := make([]byte, ticketNonceSize)
+	for _, tc := range []struct {
+		name   string
+		steam  uint64
+		appid  uint32
+		number uint32
+		nonce  []byte
+	}{
+		{"zero steam", 0, 480, 1, nonce},
+		{"zero app", alice, 0, 1, nonce},
+		{"zero number", alice, 480, 0, nonce},
+		{"short nonce", alice, 480, 1, nonce[:16]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := store.IssueTicket(tc.steam, tc.appid, tc.number, tc.nonce, time.Now().Add(time.Minute)); err == nil {
+				t.Fatal("IssueTicket accepted invalid arguments")
+			}
+		})
+	}
+}
