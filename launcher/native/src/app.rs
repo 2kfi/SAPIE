@@ -6744,6 +6744,7 @@ fn activity_empty_panel(
     icon: &'static str,
     title: &'static str,
     description: impl Into<String>,
+    button_key: &'static str,
     button_label: &'static str,
     button_action: impl Fn(&mut SapieApp, &mut Tx) + 'static,
 ) -> El {
