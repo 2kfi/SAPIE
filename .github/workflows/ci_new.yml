@@ -16,7 +16,7 @@ permissions:
 concurrency:
   # Reusable workflows inherit the caller's github.workflow value. Keep this
   # group distinct from the top-level build workflow to avoid tag-build deadlocks.
-  group: sapie-ci-${{ github.ref }}
+  group: sapie-ci-new-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
