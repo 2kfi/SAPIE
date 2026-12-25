@@ -10,8 +10,7 @@ extern "C" {
 
 /*
  * UI-to-core contract. A caller with a different major version is rejected by
- * sapie_core_create with SAPIE_ERR_ABI_VERSION. Only this header is visible to
- * the Qt side. There is no socket, no JSON command channel and no Qt type here.
+ * sapie_core_create with SAPIE_ERR_ABI_VERSION. Only this header is visible across the launcher/core ABI boundary. There is no socket, no JSON command channel and no Qt type here.
  */
 #define SAPIE_CORE_ABI_VERSION 1u
 
@@ -131,7 +130,7 @@ SapieStatus sapie_core_restore_library(SapieCore *core, const char *path,
 SapieStatus sapie_core_configure_game(SapieCore *core, const char *path, uint32_t appid,
                                        SapieConfigureResult **out_result);
 SapieStatus sapie_core_launch_game(SapieCore *core, const char *path, uint32_t *out_pid);
-/* Deprecated: retained for ABI v1 compatibility; always returns SAPIE_STATUS_PROCESS. */
+/* Deprecated: retained for ABI v1 compatibility; always returns SAPIE_ERR_PROCESS. */
 SapieStatus sapie_core_unpack_steamstub(SapieCore *core, const char *path,
                                          char **out_unpacked);
 SapieStatus sapie_core_library_list(SapieCore *core, SapieGameRecord **out_records,
