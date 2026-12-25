@@ -6537,7 +6537,7 @@ fn activity_empty_panel(
     key: &'static str,
     icon: &'static str,
     title: &'static str,
-    description: &'static str,
+    description: impl Into<String>,
     button_key: &'static str,
     button_label: &'static str,
     button_action: impl Fn(&mut SapieApp, &mut Tx) + 'static,
@@ -6556,7 +6556,7 @@ fn activity_empty_panel(
         .border(1.0, tokens::border())
         .child(text(icon).font(TextStyle::new(24.0, 600.0)).color(tokens::accent()))
         .child(text(title).font(card_heading_style()).color(tokens::text_color()))
-        .child(body_muted(description.to_owned()).max_lines(3))
+        .child(body_muted(description.into()).max_lines(3))
         .child(spacer())
         .child(action_button(button_key, button_label, button_label == "Go to Library", button_action))
 }
