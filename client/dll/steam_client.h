@@ -166,11 +166,6 @@ public:
     class Steam_Client_Legacy023 *legacy_client_023{};
 
     class Steam_User_Legacy001 *legacy_user_001{};
-    class Steam_User_Legacy002 *legacy_user_002{};
-    class Steam_User_Legacy004 *legacy_user_004{};
-    class Steam_User_Legacy005 *legacy_user_005{};
-    class Steam_User_Legacy006 *legacy_user_006{};
-    class Steam_User_Legacy007 *legacy_user_007{};
     class Steam_User_Legacy008 *legacy_user_008{};
 
     class Steam_GameServer_Legacy001 *legacy_gameserver_001{};
@@ -182,8 +177,6 @@ public:
     class Steam_UserStats_Legacy001 *legacy_userstats_001{};
     class Steam_UserStats_Legacy002 *legacy_userstats_002{};
     class Steam_UserStats_Legacy013 *legacy_userstats_013{};
-    class Steam_Utils_Legacy011 *legacy_utils_011{};
-    class Steam_MatchmakingServers_Legacy003 *legacy_matchmakingservers_003{};
     class Steam_RemotePlay_Legacy002 *legacy_remoteplay_002{};
     class Steam_NetworkingSockets_Legacy010 *legacy_networkingsockets_010{};
     class Steam_NetworkingSockets_Legacy013 *legacy_networkingsockets_013{};

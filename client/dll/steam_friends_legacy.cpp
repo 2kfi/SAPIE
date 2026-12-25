@@ -1,11 +1,11 @@
-#include "steam_friends.h"
+﻿#include "steam_friends.h"
 #include "../sdk_includes/steam_api.h"
 #include "steam_friends_legacy.h"
 
 const char * Steam_Friends_Legacy001::GetPersonaName() { return real->GetPersonaName(); }
 void Steam_Friends_Legacy001::SetPersonaName_old( const char *pchPersonaName ) { real->SetPersonaName_old(pchPersonaName); }
 EPersonaState Steam_Friends_Legacy001::GetPersonaState() { return real->GetPersonaState(); }
-void Steam_Friends_Legacy001::SetPersonaState( EPersonaState ePersonaState ) { real->SetPersonaState(ePersonaState); }
+void Steam_Friends_Legacy001::SetPersonaState( EPersonaState ePersonaState ) { (void)ePersonaState; /* no-op: modern Steam_Friends has no setter */ }
 bool Steam_Friends_Legacy001::AddFriend( CSteamID steamIDFriend ) { return false; }
 bool Steam_Friends_Legacy001::RemoveFriend( CSteamID steamIDFriend ) { return false; }
 bool Steam_Friends_Legacy001::HasFriend( CSteamID steamIDFriend ) { return false; }
@@ -14,8 +14,8 @@ EPersonaState Steam_Friends_Legacy001::GetFriendPersonaState( CSteamID steamIDFr
 bool Steam_Friends_Legacy001::Deprecated_GetFriendGamePlayed( CSteamID steamIDFriend, int32 *pnGameID, uint32 *punGameIP, uint16 *pusGamePort ) { return false; }
 const char * Steam_Friends_Legacy001::GetFriendPersonaName( CSteamID steamIDFriend ) { return real->GetFriendPersonaName(steamIDFriend); }
 int32 Steam_Friends_Legacy001::AddFriendByName( const char *pchEmailOrAccountName ) { return 0; }
-int Steam_Friends_Legacy001::GetFriendCount() { return real->GetFriendCount(); }
-CSteamID Steam_Friends_Legacy001::GetFriendByIndex( int iFriend ) { return real->GetFriendByIndex(iFriend,); }
+int Steam_Friends_Legacy001::GetFriendCount() { return real->GetFriendCount((int)k_EFriendFlagImmediate); }
+CSteamID Steam_Friends_Legacy001::GetFriendByIndex( int iFriend ) { return real->GetFriendByIndex(iFriend, (int)k_EFriendFlagImmediate); }
 bool Steam_Friends_Legacy001::SendMsgToFriend( CSteamID steamIDFriend, EChatEntryType eChatEntryType, const void *pvMsgBody, int cubMsgBody ) { return false; }
 void Steam_Friends_Legacy001::SendMsgToFriend( CSteamID steamIDFriend, EChatEntryType eChatEntryType, const char *pchMsgBody ) {  }
 void Steam_Friends_Legacy001::SetFriendRegValue( CSteamID steamIDFriend, const char *pchKey, const char *pchValue ) {  }
@@ -27,13 +27,13 @@ void Steam_Friends_Legacy001::SetChatHistoryStart( CSteamID steamIDFriend, int i
 void Steam_Friends_Legacy001::ClearChatHistory( CSteamID steamIDFriend ) {  }
 bool Steam_Friends_Legacy001::InviteFriendByEmail( const char *pchEmailAccount ) { return false; }
 int Steam_Friends_Legacy001::GetBlockedFriendCount() { return 0; }
-bool Steam_Friends_Legacy001::GetFriendGamePlayed( CSteamID steamIDFriend, uint64 *pulGameID, uint32 *punGameIP, uint16 *pusGamePort ) { return real->GetFriendGamePlayed(steamIDFriend,pulGameID); }
+bool Steam_Friends_Legacy001::GetFriendGamePlayed( CSteamID steamIDFriend, uint64 *pulGameID, uint32 *punGameIP, uint16 *pusGamePort ) { uint16 usQueryPort = 0; return real->GetFriendGamePlayed(steamIDFriend, pulGameID, punGameIP, pusGamePort, &usQueryPort); }
 bool Steam_Friends_Legacy001::GetFriendGamePlayed2( CSteamID steamIDFriend, uint64 *pulGameID, uint32 *punGameIP, uint16 *pusGamePort, uint16 *pusQueryPort ) { return false; }
 
 const char * Steam_Friends_Legacy002::GetPersonaName() { return real->GetPersonaName(); }
 void Steam_Friends_Legacy002::SetPersonaName_old( const char *pchPersonaName ) { real->SetPersonaName_old(pchPersonaName); }
 EPersonaState Steam_Friends_Legacy002::GetPersonaState() { return real->GetPersonaState(); }
-void Steam_Friends_Legacy002::SetPersonaState( EPersonaState ePersonaState ) { real->SetPersonaState(ePersonaState); }
+void Steam_Friends_Legacy002::SetPersonaState( EPersonaState ePersonaState ) { (void)ePersonaState; /* no-op: modern Steam_Friends has no setter */ }
 int Steam_Friends_Legacy002::GetFriendCount( int iFriendFlags ) { return real->GetFriendCount(iFriendFlags); }
 CSteamID Steam_Friends_Legacy002::GetFriendByIndex( int iFriend, int iFriendFlags ) { return real->GetFriendByIndex(iFriend,iFriendFlags); }
 EFriendRelationship Steam_Friends_Legacy002::GetFriendRelationship( CSteamID steamIDFriend ) { return real->GetFriendRelationship(steamIDFriend); }
@@ -41,7 +41,7 @@ EPersonaState Steam_Friends_Legacy002::GetFriendPersonaState( CSteamID steamIDFr
 const char * Steam_Friends_Legacy002::GetFriendPersonaName( CSteamID steamIDFriend ) { return real->GetFriendPersonaName(steamIDFriend); }
 void Steam_Friends_Legacy002::SetFriendRegValue( CSteamID steamIDFriend, const char *pchKey, const char *pchValue ) {  }
 const char * Steam_Friends_Legacy002::GetFriendRegValue( CSteamID steamIDFriend, const char *pchKey ) { return NULL; }
-bool Steam_Friends_Legacy002::GetFriendGamePlayed( CSteamID steamIDFriend, uint64 *pulGameID, uint32 *punGameIP, uint16 *pusGamePort, uint16 *pusQueryPort ) { return real->GetFriendGamePlayed(steamIDFriend,pulGameID); }
+bool Steam_Friends_Legacy002::GetFriendGamePlayed( CSteamID steamIDFriend, uint64 *pulGameID, uint32 *punGameIP, uint16 *pusGamePort, uint16 *pusQueryPort ) { return real->GetFriendGamePlayed(steamIDFriend, pulGameID, punGameIP, pusGamePort, pusQueryPort); }
 const char * Steam_Friends_Legacy002::GetFriendPersonaNameHistory( CSteamID steamIDFriend, int iPersonaName ) { return real->GetFriendPersonaNameHistory(steamIDFriend,iPersonaName); }
 bool Steam_Friends_Legacy002::AddFriend( CSteamID steamIDFriend ) { return false; }
 bool Steam_Friends_Legacy002::RemoveFriend( CSteamID steamIDFriend ) { return false; }

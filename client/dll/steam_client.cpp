@@ -21,8 +21,6 @@
 #include "steam_gameserver_legacy.h"
 #include "steam_friends_legacy.h"
 #include "steam_userstats_legacy.h"
-#include "steam_utils_legacy.h"
-#include "steam_matchmaking_servers_legacy.h"
 #include "steam_remoteplay_legacy.h"
 #include "steam_networkingsockets_legacy.h"
 #include "steam_ugc_legacy.h"
@@ -147,11 +145,6 @@ Steam_Client::Steam_Client()
     legacy_client_022 = new Steam_Client_Legacy022(this);
     legacy_client_023 = new Steam_Client_Legacy023(this);
     legacy_user_001 = new Steam_User_Legacy001(steam_user);
-    legacy_user_002 = new Steam_User_Legacy002(steam_user);
-    legacy_user_004 = new Steam_User_Legacy004(steam_user);
-    legacy_user_005 = new Steam_User_Legacy005(steam_user);
-    legacy_user_006 = new Steam_User_Legacy006(steam_user);
-    legacy_user_007 = new Steam_User_Legacy007(steam_user);
     legacy_user_008 = new Steam_User_Legacy008(steam_user);
     legacy_gameserver_001 = new Steam_GameServer_Legacy001(steam_gameserver);
     legacy_gameserver_002 = new Steam_GameServer_Legacy002(steam_gameserver);
@@ -162,8 +155,6 @@ Steam_Client::Steam_Client()
     legacy_userstats_001 = new Steam_UserStats_Legacy001(steam_user_stats);
     legacy_userstats_002 = new Steam_UserStats_Legacy002(steam_user_stats);
     legacy_userstats_013 = new Steam_UserStats_Legacy013(steam_user_stats);
-    legacy_utils_011 = new Steam_Utils_Legacy011(steam_utils);
-    legacy_matchmakingservers_003 = new Steam_MatchmakingServers_Legacy003(steam_matchmaking_servers);
     legacy_remoteplay_002 = new Steam_RemotePlay_Legacy002(steam_remoteplay);
     legacy_networkingsockets_010 = new Steam_NetworkingSockets_Legacy010(steam_networking_sockets);
     legacy_networkingsockets_013 = new Steam_NetworkingSockets_Legacy013(steam_networking_sockets);
@@ -188,11 +179,6 @@ Steam_Client::~Steam_Client()
     delete legacy_client_022; legacy_client_022 = NULL;
     delete legacy_client_023; legacy_client_023 = NULL;
     delete legacy_user_001; legacy_user_001 = NULL;
-    delete legacy_user_002; legacy_user_002 = NULL;
-    delete legacy_user_004; legacy_user_004 = NULL;
-    delete legacy_user_005; legacy_user_005 = NULL;
-    delete legacy_user_006; legacy_user_006 = NULL;
-    delete legacy_user_007; legacy_user_007 = NULL;
     delete legacy_user_008; legacy_user_008 = NULL;
     delete legacy_gameserver_001; legacy_gameserver_001 = NULL;
     delete legacy_gameserver_002; legacy_gameserver_002 = NULL;
@@ -203,8 +189,6 @@ Steam_Client::~Steam_Client()
     delete legacy_userstats_001; legacy_userstats_001 = NULL;
     delete legacy_userstats_002; legacy_userstats_002 = NULL;
     delete legacy_userstats_013; legacy_userstats_013 = NULL;
-    delete legacy_utils_011; legacy_utils_011 = NULL;
-    delete legacy_matchmakingservers_003; legacy_matchmakingservers_003 = NULL;
     delete legacy_remoteplay_002; legacy_remoteplay_002 = NULL;
     delete legacy_networkingsockets_010; legacy_networkingsockets_010 = NULL;
     delete legacy_networkingsockets_013; legacy_networkingsockets_013 = NULL;
@@ -409,16 +393,13 @@ ISteamUser *Steam_Client::GetISteamUser( HSteamUser hSteamUser, HSteamPipe hStea
     // Old SteamUser versions have different vtable layouts than ISteamUser009+. Return ABI-correct adapters.
     if (steam_interface_version_matches(pchVersion, "SteamUser001")) {
         return (ISteamUser *)(void *)legacy_user_001;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser002")) {
-        return (ISteamUser *)(void *)legacy_user_002;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser004")) {
-        return (ISteamUser *)(void *)legacy_user_004;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser005")) {
-        return (ISteamUser *)(void *)legacy_user_005;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser006")) {
-        return (ISteamUser *)(void *)legacy_user_006;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUser007")) {
-        return (ISteamUser *)(void *)legacy_user_007;
+    } else if (steam_interface_version_matches(pchVersion, "SteamUser002") ||
+               steam_interface_version_matches(pchVersion, "SteamUser004") ||
+               steam_interface_version_matches(pchVersion, "SteamUser005") ||
+               steam_interface_version_matches(pchVersion, "SteamUser006") ||
+               steam_interface_version_matches(pchVersion, "SteamUser007")) {
+        PRINT_DEBUG("SteamUser %s unavailable: vendored SDK missing authoritative ELogonState/ERegistrySubTree type declarations\n", pchVersion);
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "SteamUser008")) {
         return (ISteamUser *)(void *)legacy_user_008;
     } else if (steam_interface_version_matches(pchVersion, "SteamUser009")) {
@@ -605,7 +586,8 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils009")) {
         return (ISteamUtils *)(void *)(ISteamUtils009 *)steam_utils_temp;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils011")) {
-        return (ISteamUtils *)(void *)legacy_utils_011;
+        PRINT_DEBUG("SteamUtils011 unavailable: vendored SDK missing authoritative ESteamHardwareType/ESteamHardwareDefaultConfig type declarations\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMUTILS_INTERFACE_VERSION)) {
         return (ISteamUtils *)(void *)(ISteamUtils *)steam_utils_temp;
     } else {
@@ -659,7 +641,8 @@ ISteamMatchmakingServers *Steam_Client::GetISteamMatchmakingServers( HSteamUser 
     if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers001")) {
         return (ISteamMatchmakingServers *)(void *)(ISteamMatchmakingServers001 *)steam_matchmaking_servers;
     } else if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers003")) {
-        return (ISteamMatchmakingServers *)(void *)legacy_matchmakingservers_003;
+        PRINT_DEBUG("SteamMatchMakingServers003 unavailable: vendored SDK missing authoritative ISteamMatchmakingServerFriendsResponse type declaration\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION)) {
         return steam_matchmaking_servers;
     } else {
