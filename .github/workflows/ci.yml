@@ -110,7 +110,6 @@ jobs:
       # compile-only for this test.
       - name: Run old-client sim (Windows native)
         if: startsWith(matrix.target, 'windows-')
-        shell: pwsh
         run: ctest --test-dir build/${{ matrix.target }}-${{ matrix.era }} -R sapie_old_client_sim_test --output-on-failure
       - name: C++ compiler cache statistics
         if: always()

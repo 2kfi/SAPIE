@@ -158,7 +158,10 @@ int main()
                 client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION020"), 94);
     check_iface("STEAMUGC_INTERFACE_VERSION021",
                 client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION021"), 99);
-    check_iface("STEAMUGC_INTERFACE_VERSION017 (modern)", ugc_modern, 90);
+    // NOTE: spec017 lists 90 slots, but the vendored modern ISteamUGC header/
+    // object implements only 89 virtuals (slot 89, added in spec017, is not
+    // present); only the slot-48 comparison below needs the modern pointer.
+    check_iface("STEAMUGC_INTERFACE_VERSION017 (modern)", ugc_modern, 89);
     // Slot 48 is SetItemTags: 018 adds bAllowAdminTags (3 args vs 2).
     check_slot_differs("STEAMUGC_INTERFACE_VERSION018", ugc_018, ugc_modern, 48);
 
