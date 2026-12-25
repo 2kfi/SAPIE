@@ -3819,6 +3819,7 @@ fn library_overflow_menu(s: &SapieApp, path: &str, has_app_id: bool) -> El {
             "⋯",
             false,
             move |s, _| {
+                s.pending_remove = None;
                 s.metadata_menu_open = if s.metadata_menu_open.as_deref() == Some(toggle_path.as_str()) {
                     None
                 } else {
@@ -3882,6 +3883,61 @@ fn library_overflow_menu(s: &SapieApp, path: &str, has_app_id: bool) -> El {
                 s.navigate(Page::Game);
             },
         ));
+        if !s.preview_mode {
+            let remove_path = path.to_owned();
+            menu = menu.child(action_button(
+                format!("library-game-remove-{key}"),
+                "Remove from library",
+                false,
+                move |s, _| {
+                    s.pending_remove = Some(remove_path.clone());
+                },
+            ));
+
+            if s.pending_remove.as_deref() == Some(path) {
+                let restore_sapie_library = s.state.games.get(path).is_some_and(|record| {
+                    !record.is_remote() && (record.configured || record.library.is_some())
+                });
+                let confirmation = if restore_sapie_library {
+                    "Remove this game from SAPIE and restore the original Steam API library when possible. The game itself will not be uninstalled."
+                } else {
+                    "Remove this game from the SAPIE library? Its installed files will remain on disk."
+                };
+                let confirm_path = path.to_owned();
+                menu = menu.child(card(
+                    format!("library-game-remove-confirmation-{key}"),
+                    "Confirm removal",
+                    vec![
+                        body_text(confirmation),
+                        row()
+                            .gap(8.0)
+                            .child(action_button(
+                                format!("library-game-remove-confirm-{key}"),
+                                "Confirm remove",
+                                true,
+                                move |s, _| {
+                                    s.pending_remove = None;
+                                    s.metadata_menu_open = None;
+                                    s.game_action(
+                                        confirm_path.clone(),
+                                        GameCommand::Remove,
+                                        "Removing game",
+                                        Page::Library,
+                                    );
+                                },
+                            ))
+                            .child(action_button(
+                                format!("library-game-remove-cancel-{key}"),
+                                "Cancel",
+                                false,
+                                |s, _| {
+                                    s.pending_remove = None;
+                                },
+                            )),
+                    ],
+                ));
+            }
+        }
         if s.preview_mode {
             menu = menu.child(body_muted(
                 "Preview metadata is loaded from the isolated cache; recache is disabled.",
@@ -8743,6 +8799,37 @@ mod tests {
             runtime.frame(0.0);
             assert!(runtime.find(&format!("library-game-menu-{key}")).is_some());
             assert!(runtime.find(&format!("library-game-recache-{key}")).is_some());
+        }
+    }
+
+    #[test]
+    fn library_overflow_menu_exposes_remove_confirmation_in_grid_and_list() {
+        for layout in [LibraryLayout::Grid, LibraryLayout::List] {
+            let mut state = test_state();
+            state.page = Page::Library;
+            state.preview_mode = false;
+            state.library_layout = layout;
+            let mut record = GameRecord::new("/preview/quake.exe");
+            record.appid = Some(220);
+            state.state.games.insert(record.exe_path.clone(), record.clone());
+            state.metadata_menu_open = Some(record.exe_path.clone());
+            let key = stable_key(&record.exe_path);
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (1240.0, 780.0),
+                Env { system_dark: true, scale: 1.0 },
+            );
+            runtime.frame(0.0);
+
+            assert!(runtime.find(&format!("library-game-remove-{key}")).is_some());
+            click_preview_control(&mut runtime, &format!("library-game-remove-{key}"));
+            assert!(runtime.find(&format!("library-game-remove-confirm-{key}")).is_some());
+            assert!(runtime.find(&format!("library-game-remove-cancel-{key}")).is_some());
+
+            click_preview_control(&mut runtime, &format!("library-game-remove-cancel-{key}"));
+            runtime.update(|state, _| assert!(state.pending_remove.is_none()));
+            assert!(runtime.find(&format!("library-game-remove-{key}")).is_some());
         }
     }
 
