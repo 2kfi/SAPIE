@@ -1784,6 +1784,9 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         if s.licenses_open {
             root = root.child(about_licenses_dialog());
         }
+        if s.notice.is_some() || s.error.is_some() {
+            root = root.child(notification_island(s, cx.core.window_size.0));
+        }
         return root;
     }
 
@@ -1822,20 +1825,6 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
             tokens::warning(),
         ));
     }
-    if let Some(error) = &s.error {
-        content.push(banner("error-banner", "Operation failed", error, tokens::danger()));
-    }
-    if let Some(notice) = &s.notice {
-        if !(s.preview_mode && notice == PREVIEW_NOTICE) {
-            content.push(banner(
-                "notice-banner",
-                "Status",
-                notice,
-                if s.preview_mode { tokens::accent() } else { tokens::success() },
-            ));
-        }
-    }
-
     let page = page_view(s, page_width);
     if narrow_page || library_page || add_game_page {
         content.push(
@@ -1912,7 +1901,70 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     if let Some((path, index)) = s.screenshot_open.as_ref() {
         root = root.child(screenshot_lightbox(s, path, *index));
     }
+    if s.game_config_open {
+        root = root.child(game_configuration_dialog(s));
+    }
+    if let Some(path) = s.metadata_menu_open.as_deref() {
+        if let Some(record) = s.state.games.get(path) {
+            root = root.child(
+                library_overflow_popover(s, path, record.appid.is_some_and(|id| id > 0))
+                    .anchored_fit(
+                        format!("library-game-menu-{}", stable_key(path)),
+                        Side::Bottom,
+                        Align::End,
+                        5.0,
+                    ),
+            );
+        }
+    }
+    if s.nav_menu_open.is_some() {
+        if let Some(menu) = nav_menu_overlay(s) {
+            root = root.child(menu);
+        }
+    }
+    if s.notice.is_some() || s.error.is_some() {
+        root = root.child(notification_island(s, window_width));
+    }
     root
+}
+
+fn notification_island(s: &SapieApp, window_width: f32) -> El {
+    let is_error = s.error.is_some();
+    let title = if is_error { s.error_title.as_deref().unwrap_or("Operation failed") } else { "SAPIE" };
+    let message = s.error.as_deref().or(s.notice.as_deref()).unwrap_or_default();
+    let tone = if is_error { tokens::danger() } else { tokens::success() };
+    el()
+        .key("notification-island-overlay")
+        .pin(Some(0.0), Some(12.0), Some(0.0), None)
+        .center_x()
+        .child(
+            row()
+                .key("notification-island")
+                .w((window_width - 32.0).clamp(280.0, 560.0))
+                .min_h(58.0)
+                .padding(13.0)
+                .center_y()
+                .gap(11.0)
+                .radius(29.0)
+                .fill(tokens::elevated())
+                .border(1.0, tone.alpha(0.55))
+                .child(
+                    row()
+                        .size(30.0, 30.0)
+                        .center()
+                        .radius(15.0)
+                        .fill(tone.alpha(0.16))
+                        .child(text(if is_error { "!" } else { "✓" }).font(TextStyle::new(15.0, 700.0)).color(tone)),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(text(title).font(TextStyle::new(13.0, 650.0)).color(tokens::text_color()))
+                        .child(text(message.to_owned()).font(TextStyle::new(12.0, 400.0)).color(tokens::secondary()).wrap().max_lines(2)),
+                ),
+        )
 }
 
 fn brand_mark(s: &SapieApp, size: f32) -> El {
