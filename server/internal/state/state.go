@@ -366,8 +366,17 @@ func (s *Store) ValidateTicket(ticket []byte, steamID uint64, appid, number uint
 	if err != nil || !ok {
 		return ok, err
 	}
-	if _, err := tx.Exec(`UPDATE auth_tickets SET consumed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE number = ?`, rowID); err != nil {
+	res, err := tx.Exec(`UPDATE auth_tickets SET consumed_at = CAST(strftime('%s', 'now') AS INTEGER)
+		WHERE number = ? AND consumed_at = 0 AND expires_at > CAST(strftime('%s', 'now') AS INTEGER)`, rowID)
+	if err != nil {
 		return false, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if affected == 0 {
+		return false, nil
 	}
 	if err := tx.Commit(); err != nil {
 		return false, err
@@ -377,15 +386,20 @@ func (s *Store) ValidateTicket(ticket []byte, steamID uint64, appid, number uint
 
 // CancelTicket revokes a live ticket so later verification fails.
 func (s *Store) CancelTicket(ticket []byte, steamID uint64, appid, number uint32) (bool, error) {
-	rowID, ok, err := s.findTicket(nil, ticket, steamID, appid, number, false)
+	rowID, ok, err := s.findTicket(nil, ticket, steamID, appid, number, true)
 	if err != nil || !ok {
 		return ok, err
 	}
-	_, err = s.db.Exec(`UPDATE auth_tickets SET consumed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE number = ?`, rowID)
+	res, err := s.db.Exec(`UPDATE auth_tickets SET consumed_at = CAST(strftime('%s', 'now') AS INTEGER)
+		WHERE number = ? AND consumed_at = 0 AND expires_at > CAST(strftime('%s', 'now') AS INTEGER)`, rowID)
 	if err != nil {
 		return false, err
 	}
-	return true, nil
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected > 0, nil
 }
 
 const (
@@ -1153,7 +1167,6 @@ func (s *Store) SetStats(steamID uint64, appid uint32, stats []Stat) error {
 	}
 	return tx.Commit()
 }
-
 
 type UserStats struct {
 	SteamID      uint64        `json:"steam_id"`
