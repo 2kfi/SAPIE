@@ -2146,10 +2146,16 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
                 text("⌄").font(meta_text_style()).color(tokens::secondary())
             }),
     );
-    let mut items = vec![bar];
-    match s.nav_menu_open.as_deref() {
-        Some("sapie") => {
-            items.push(nav_menu_row("sapie-menu-row", vec![
+    col().key("launcher-shell-header").w_full().gap(0.0).child(bar)
+}
+
+fn nav_menu_overlay(s: &SapieApp) -> Option<El> {
+    let (trigger, align, key, entries) = match s.nav_menu_open.as_deref()? {
+        "sapie" => (
+            "nav-sapie-menu",
+            Align::Start,
+            "sapie-menu-row",
+            vec![
                 menu_page_item("nav-remote-store", "Server Library", Page::RemoteStore),
                 menu_page_item("nav-downloads", "Downloads", Page::Downloads),
                 menu_page_item("nav-settings", "Settings", Page::Settings),
@@ -2167,26 +2173,32 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
                     });
                 }),
                 menu_page_item("nav-about", "About", Page::About),
-            ]));
-        }
-        Some("social") => {
-            items.push(nav_menu_row("social-menu-row", vec![
+            ],
+        ),
+        "social" => (
+            "nav-social-tab",
+            Align::Start,
+            "social-menu-row",
+            vec![
                 menu_page_item("nav-friends", "Friends", Page::Friends),
                 menu_page_item("nav-requests", "Requests", Page::Requests),
                 menu_page_item("nav-blocked", "Blocked", Page::Blocked),
                 menu_page_item("nav-lobbies", "Lobbies", Page::Lobbies),
                 menu_page_item("nav-activity", "Activity", Page::Activity),
-            ]));
-        }
-        Some("account") => {
-            items.push(nav_menu_row("account-menu-row", vec![
+            ],
+        ),
+        "account" => (
+            "nav-account-menu",
+            Align::End,
+            "account-menu-row",
+            vec![
                 menu_page_item("nav-account-settings", "Account", Page::Settings),
                 destructive_button("nav-sign-out", "Sign out", |s, _| perform_sign_out(s)),
-            ]));
-        }
-        _ => {}
-    }
-    col().key("launcher-shell-header").w_full().gap(0.0).children(items)
+            ],
+        ),
+        _ => return None,
+    };
+    Some(nav_menu_row(key, entries).anchored_fit(trigger, Side::Bottom, align, 6.0))
 }
 
 fn nav_header_pill(key: &'static str, glyph: &'static str, label: impl Into<String>, page: Page, glyph_color: Color) -> El {
@@ -2311,15 +2323,15 @@ fn nav_social_tab(s: &SapieApp, selected: bool) -> El {
 }
 
 fn nav_menu_row(key: &'static str, children: Vec<El>) -> El {
-    row()
+    col()
         .key(key)
-        .w_full()
-        .h(43.0)
-        .px(18.0)
-        .center_y()
-        .gap(7.0)
-        .fill(tokens::panel())
-        .children(children)
+        .w(252.0)
+        .padding(8.0)
+        .gap(4.0)
+        .radius(12.0)
+        .fill(tokens::elevated())
+        .border(1.0, tokens::border())
+        .children(children.into_iter().map(|child| child.w_full()).collect::<Vec<_>>())
 }
 
 fn nav_tab(s: &SapieApp, page: Page, label: &'static str) -> El {
