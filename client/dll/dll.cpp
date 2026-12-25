@@ -43,6 +43,16 @@ static char old_html_surface[128] = "STEAMHTMLSURFACE_INTERFACE_VERSION_003";
 static char old_inventory[128] = "STEAMINVENTORY_INTERFACE_V001";
 static char old_video[128] = "STEAMVIDEO_INTERFACE_V001";
 static char old_masterserver_updater[128] = "SteamMasterServerUpdater001";
+static char old_timeline[128] = "STEAMTIMELINE_INTERFACE_V004";
+static char old_remoteplay[128] = "STEAMREMOTEPLAY_INTERFACE_VERSION001";
+static char old_input[128] = "SteamInput006";
+static char old_networking_sockets[128] = "SteamNetworkingSockets012";
+static char old_gameserveritems[128] = "STEAMGAMESERVERITEMS_INTERFACE_VERSION001";
+static char old_useritems[128] = "STEAMUSERITEMS_INTERFACE_VERSION001";
+static char old_appdisableupdate[128] = "SteamAppDisableUpdate001";
+static char old_appticket[128] = "STEAMAPPTICKET_INTERFACE_VERSION001";
+static char old_gamestats[128] = "SteamGameStats001";
+static char old_billing[128] = "SteamBilling002";
 
 static bool try_load_steam_interfaces(std::string interfaces_path)
 {
@@ -76,7 +86,17 @@ static bool try_load_steam_interfaces(std::string interfaces_path)
         REPLACE_WITH_FILE("STEAMUSERSTATS_INTERFACE_VERSION", old_userstats);
         REPLACE_WITH_FILE("STEAMAPPS_INTERFACE_VERSION", old_apps);
         REPLACE_WITH_FILE("STEAMHTMLSURFACE_INTERFACE_VERSION", old_html_surface);
+        REPLACE_WITH_FILE("STEAMTIMELINE_INTERFACE", old_timeline);
+        REPLACE_WITH_FILE("STEAMREMOTEPLAY_INTERFACE_VERSION", old_remoteplay);
+        REPLACE_WITH_FILE("SteamInput", old_input);
+        REPLACE_WITH_FILE("SteamNetworkingSockets", old_networking_sockets);
         REPLACE_WITH_FILE("SteamNetworking", old_networking);
+        REPLACE_WITH_FILE("STEAMGAMESERVERITEMS_INTERFACE_VERSION", old_gameserveritems);
+        REPLACE_WITH_FILE("STEAMUSERITEMS_INTERFACE_VERSION", old_useritems);
+        REPLACE_WITH_FILE("SteamAppDisableUpdate", old_appdisableupdate);
+        REPLACE_WITH_FILE("STEAMAPPTICKET_INTERFACE_VERSION", old_appticket);
+        REPLACE_WITH_FILE("SteamGameStats", old_gamestats);
+        REPLACE_WITH_FILE("SteamBilling", old_billing);
         REPLACE_WITH_FILE("SteamUser", old_user);
         REPLACE_WITH_FILE("SteamUtils", old_utils);
         REPLACE_WITH_FILE("SteamGameServer", old_gameserver);
@@ -112,6 +132,10 @@ static void load_old_interface_versions()
     PRINT_DEBUG("networking: %s\n", old_networking);
     PRINT_DEBUG("html surface: %s\n", old_html_surface);
     PRINT_DEBUG("utils: %s\n", old_utils);
+    PRINT_DEBUG("timeline: %s\n", old_timeline);
+    PRINT_DEBUG("remoteplay: %s\n", old_remoteplay);
+    PRINT_DEBUG("input: %s\n", old_input);
+    PRINT_DEBUG("networking sockets: %s\n", old_networking_sockets);
     reset_LastError();
     loaded = true;
 }
@@ -196,12 +220,40 @@ static void *create_client_interface(const char *ver)
             steam_client = (ISteamClient018 *)get_steam_client();
         } else if (strcmp(ver, "SteamClient019") == 0) {
             steam_client = (ISteamClient019 *)get_steam_client();
+        } else if (strcmp(ver, "SteamClient020") == 0) {
+            steam_client = (ISteamClient *)get_steam_client();
+            steamclient_has_ipv6_functions_flag = true;
         } else if (strcmp(ver, STEAMCLIENT_INTERFACE_VERSION) == 0) {
             steam_client = (ISteamClient *)get_steam_client();
             steamclient_has_ipv6_functions_flag = true;
-        } else {
-            steam_client = (ISteamClient *)get_steam_client();
+        // Pre-007: distinct historical ABIs (vtable layouts differ from 007+). Return ABI-correct adapters.
+        } else if (strcmp(ver, "SteamClient001") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_001;
+        } else if (strcmp(ver, "SteamClient002") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_002;
+        } else if (strcmp(ver, "SteamClient003") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_003;
+        } else if (strcmp(ver, "SteamClient004") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_004;
+        } else if (strcmp(ver, "SteamClient005") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_005;
+        } else if (strcmp(ver, "SteamClient006") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_006;
+        // 021-023: modern pipe API but different vtable layout from 020 (slots removed). ABI-correct adapters.
+        } else if (strcmp(ver, "SteamClient021") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_021;
             steamclient_has_ipv6_functions_flag = true;
+        } else if (strcmp(ver, "SteamClient022") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_022;
+            steamclient_has_ipv6_functions_flag = true;
+        } else if (strcmp(ver, "SteamClient023") == 0) {
+            steam_client = (void *)get_steam_client()->legacy_client_023;
+            steamclient_has_ipv6_functions_flag = true;
+        } else {
+            // Unknown SteamClient version: do not guess an ABI-incompatible layout.
+            PRINT_DEBUG("SteamClient version %s not implemented, returning NULL\n", ver);
+            steam_client = NULL;
+
         }
 
         return steam_client;

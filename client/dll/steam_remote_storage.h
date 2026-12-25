@@ -1,3 +1,4 @@
+#pragma once
 /* Copyright (C) 2019 Mr Goldberg
    This file is part of the Goldberg Emulator
 
@@ -70,7 +71,7 @@ Steam_Remote_Storage(class Settings *settings, Local_Storage *local_storage, cla
     this->local_storage = local_storage;
     this->callback_results = callback_results;
     steam_cloud_enabled = true;
-    local_storage->update_save_filenames(Local_Storage::remote_storage_folder);
+    if (local_storage) local_storage->update_save_filenames(Local_Storage::remote_storage_folder);
 }
 
 // NOTE
@@ -83,10 +84,10 @@ Steam_Remote_Storage(class Settings *settings, Local_Storage *local_storage, cla
 // file operations
 bool	FileWrite( const char *pchFile, const void *pvData, int32 cubData )
 {
-    PRINT_DEBUG("Steam_Remote_Storage::FileWrite %s %u\n", pchFile, cubData);
     if (!pchFile || cubData <= 0 || cubData > k_unMaxCloudFileChunkSize || !pvData) {
         return false;
     }
+    PRINT_DEBUG("Steam_Remote_Storage::FileWrite %s %u\n", pchFile, cubData);
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     int data_stored = local_storage->store_data(Local_Storage::remote_storage_folder, pchFile, (char* )pvData, cubData);
@@ -96,8 +97,8 @@ bool	FileWrite( const char *pchFile, const void *pvData, int32 cubData )
 
 int32	FileRead( const char *pchFile, void *pvData, int32 cubDataToRead )
 {
+    if (!pchFile || !pvData || cubDataToRead <= 0) return 0;
     PRINT_DEBUG("Steam_Remote_Storage::FileRead %s %i\n", pchFile, cubDataToRead);
-    if (!pchFile || !pvData || !cubDataToRead) return 0;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     int read_data = local_storage->get_data(Local_Storage::remote_storage_folder, pchFile, (char* )pvData, cubDataToRead);
     if (read_data < 0) read_data = 0;
@@ -126,7 +127,7 @@ STEAM_CALL_RESULT( RemoteStorageFileReadAsyncComplete_t )
 SteamAPICall_t FileReadAsync( const char *pchFile, uint32 nOffset, uint32 cubToRead )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FileReadAsync\n");
-    if (!pchFile) return k_uAPICallInvalid;
+    if (!pchFile || cubToRead == 0) return k_uAPICallInvalid;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     unsigned int size = local_storage->file_size(Local_Storage::remote_storage_folder, pchFile);
@@ -164,6 +165,9 @@ bool	FileReadAsyncComplete( SteamAPICall_t hReadCall, void *pvBuffer, uint32 cub
     if (cubToRead < a_read->to_read)
         return false;
 
+    if (a_read->size == 0 || a_read->offset + a_read->to_read > a_read->size)
+        return false;
+
     char *temp = new char[a_read->size];
     int read_data = local_storage->get_data(Local_Storage::remote_storage_folder, a_read->file_name, (char* )temp, a_read->size);
     if (read_data < a_read->to_read + a_read->offset) {
@@ -181,12 +185,14 @@ bool	FileReadAsyncComplete( SteamAPICall_t hReadCall, void *pvBuffer, uint32 cub
 bool	FileForget( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FileForget\n");
+    if (!pchFile) return false;
     return true;
 }
 
 bool	FileDelete( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FileDelete\n");
+    if (!pchFile || !local_storage) return false;
     return local_storage->file_delete(Local_Storage::remote_storage_folder, pchFile);
 }
 
@@ -212,6 +218,7 @@ SteamAPICall_t FileShare( const char *pchFile )
 bool	SetSyncPlatforms( const char *pchFile, ERemoteStoragePlatform eRemoteStoragePlatform )
 {
     PRINT_DEBUG("Steam_Remote_Storage::SetSyncPlatforms\n");
+    if (!pchFile) return false;
     return true;
 }
 
@@ -220,6 +227,7 @@ bool	SetSyncPlatforms( const char *pchFile, ERemoteStoragePlatform eRemoteStorag
 UGCFileWriteStreamHandle_t FileWriteStreamOpen( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FileWriteStreamOpen\n");
+    if (!pchFile) return 0;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     static UGCFileWriteStreamHandle_t handle;
     ++handle;
@@ -233,6 +241,7 @@ UGCFileWriteStreamHandle_t FileWriteStreamOpen( const char *pchFile )
 bool FileWriteStreamWriteChunk( UGCFileWriteStreamHandle_t writeHandle, const void *pvData, int32 cubData )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FileWriteStreamWriteChunk\n");
+    if (!pvData || cubData <= 0) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     auto request = std::find_if(stream_writes.begin(), stream_writes.end(), [&writeHandle](struct Stream_Write const& item) { return item.write_stream_handle == writeHandle; });
     if (stream_writes.end() == request)
@@ -270,6 +279,7 @@ bool FileWriteStreamCancel( UGCFileWriteStreamHandle_t writeHandle )
 // file information
 bool	FileExists( const char *pchFile )
 {
+    if (!pchFile || !local_storage) return false;
     PRINT_DEBUG("Steam_Remote_Storage::FileExists %s\n", pchFile);
     return local_storage->file_exists(Local_Storage::remote_storage_folder, pchFile);
 }
@@ -277,11 +287,13 @@ bool	FileExists( const char *pchFile )
 bool	FilePersisted( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FilePersisted\n");
+    if (!pchFile || !local_storage) return false;
     return local_storage->file_exists(Local_Storage::remote_storage_folder, pchFile);
 }
 
 int32	GetFileSize( const char *pchFile )
 {
+    if (!pchFile || !local_storage) return 0;
     PRINT_DEBUG("Steam_Remote_Storage::GetFileSize %s\n", pchFile);
     return local_storage->file_size(Local_Storage::remote_storage_folder, pchFile);
 }
@@ -289,6 +301,7 @@ int32	GetFileSize( const char *pchFile )
 int64	GetFileTimestamp( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetFileTimestamp\n");
+    if (!pchFile || !local_storage) return 0;
     return local_storage->file_timestamp(Local_Storage::remote_storage_folder, pchFile);
 }
 
@@ -303,6 +316,7 @@ ERemoteStoragePlatform GetSyncPlatforms( const char *pchFile )
 int32 GetFileCount()
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetFileCount\n");
+    if (!local_storage) return 0;
     int32 num = local_storage->count_files(Local_Storage::remote_storage_folder);
     PRINT_DEBUG("Steam_Remote_Storage::File count: %i\n", num);
     return num;
@@ -311,6 +325,10 @@ int32 GetFileCount()
 const char *GetFileNameAndSize( int iFile, int32 *pnFileSizeInBytes )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetFileNameAndSize %i\n", iFile);
+    if (!local_storage || iFile < 0) {
+        if (pnFileSizeInBytes) *pnFileSizeInBytes = 0;
+        return "";
+    }
     static char output_filename[MAX_FILENAME_LENGTH];
     if (local_storage->iterate_file(Local_Storage::remote_storage_folder, iFile, output_filename, pnFileSizeInBytes)) {
         PRINT_DEBUG("Steam_Remote_Storage::Name: |%s|, size: %i\n", output_filename, pnFileSizeInBytes ? *pnFileSizeInBytes : 0);
@@ -326,8 +344,8 @@ bool GetQuota( uint64 *pnTotalBytes, uint64 *puAvailableBytes )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetQuota\n");
     uint64 quota = 2 << 26;
-    *pnTotalBytes = quota;
-    *puAvailableBytes = (quota);
+    if (pnTotalBytes) *pnTotalBytes = quota;
+    if (puAvailableBytes) *puAvailableBytes = (quota);
     return true;
 }
 
@@ -335,8 +353,8 @@ bool GetQuota( int32 *pnTotalBytes, int32 *puAvailableBytes )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetQuota\n");
     uint64 quota = 2 << 26;
-    *pnTotalBytes = quota;
-    *puAvailableBytes = (quota);
+    if (pnTotalBytes) *pnTotalBytes = quota;
+    if (puAvailableBytes) *puAvailableBytes = (quota);
     return true;
 }
 
@@ -410,12 +428,16 @@ SteamAPICall_t UGCDownload( UGCHandle_t hContent )
 bool	GetUGCDownloadProgress( UGCHandle_t hContent, int32 *pnBytesDownloaded, int32 *pnBytesExpected )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetUGCDownloadProgress\n");
+    if (pnBytesDownloaded) *pnBytesDownloaded = 0;
+    if (pnBytesExpected) *pnBytesExpected = 0;
     return false;
 }
 
 bool	GetUGCDownloadProgress( UGCHandle_t hContent, uint32 *pnBytesDownloaded, uint32 *pnBytesExpected )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetUGCDownloadProgress old\n");
+    if (pnBytesDownloaded) *pnBytesDownloaded = 0;
+    if (pnBytesExpected) *pnBytesExpected = 0;
     return false;
 }
 
@@ -424,6 +446,10 @@ bool	GetUGCDownloadProgress( UGCHandle_t hContent, uint32 *pnBytesDownloaded, ui
 bool	GetUGCDetails( UGCHandle_t hContent, AppId_t *pnAppID, STEAM_OUT_STRING() char **ppchName, int32 *pnFileSizeInBytes, STEAM_OUT_STRUCT() CSteamID *pSteamIDOwner )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetUGCDetails\n");
+    if (pnAppID) *pnAppID = 0;
+    if (ppchName) *ppchName = nullptr;
+    if (pnFileSizeInBytes) *pnFileSizeInBytes = 0;
+    if (pSteamIDOwner) *pSteamIDOwner = CSteamID();
     return false;
 }
 
@@ -437,7 +463,7 @@ bool	GetUGCDetails( UGCHandle_t hContent, AppId_t *pnAppID, STEAM_OUT_STRING() c
 int32	UGCRead( UGCHandle_t hContent, void *pvData, int32 cubDataToRead, uint32 cOffset, EUGCReadAction eAction )
 {
     PRINT_DEBUG("Steam_Remote_Storage::UGCRead\n");
-    if (!downloaded_files.count(hContent) || cubDataToRead < 0) {
+    if (!pvData || cubDataToRead <= 0 || !downloaded_files.count(hContent)) {
         return -1; //TODO: is this the right return value?
     }
 

@@ -1,3 +1,4 @@
+#pragma once
 /* Copyright (C) 2019 Mr Goldberg
    This file is part of the Goldberg Emulator
 
@@ -46,6 +47,12 @@
 #include "steam_parties.h"
 #include "steam_remoteplay.h"
 #include "steam_tv.h"
+#include "steam_gameserveritems.h"
+#include "steam_useritems.h"
+#include "steam_appdisableupdate.h"
+#include "steam_appticket_interface.h"
+#include "steam_gamestats.h"
+#include "steam_billing.h"
 
 #include "steam_gameserver.h"
 #include "steam_gameserverstats.h"
@@ -113,6 +120,12 @@ public:
     Steam_Parties *steam_parties;
     Steam_RemotePlay *steam_remoteplay;
     Steam_TV *steam_tv;
+    Steam_GameServerItems *steam_gameserveritems;
+    Steam_UserItems *steam_useritems;
+    Steam_AppDisableUpdate *steam_appdisableupdate;
+    Steam_AppTicket *steam_appticket;
+    Steam_GameStats *steam_gamestats;
+    Steam_Billing *steam_billing;
 
     Steam_GameServer *steam_gameserver;
     Steam_Utils *steam_gameserver_utils;
@@ -140,6 +153,38 @@ public:
     std::map<HSteamPipe, enum Steam_Pipe> steam_pipes;
 
     bool gameserver_has_ipv6_functions;
+
+    // ABI-correct legacy SteamClient adapters (vtable layout differs from modern ISteamClient)
+    class Steam_Client_Legacy001 *legacy_client_001{};
+    class Steam_Client_Legacy002 *legacy_client_002{};
+    class Steam_Client_Legacy003 *legacy_client_003{};
+    class Steam_Client_Legacy004 *legacy_client_004{};
+    class Steam_Client_Legacy005 *legacy_client_005{};
+    class Steam_Client_Legacy006 *legacy_client_006{};
+    class Steam_Client_Legacy021 *legacy_client_021{};
+    class Steam_Client_Legacy022 *legacy_client_022{};
+    class Steam_Client_Legacy023 *legacy_client_023{};
+
+    class Steam_User_Legacy001 *legacy_user_001{};
+    class Steam_User_Legacy008 *legacy_user_008{};
+
+    class Steam_GameServer_Legacy001 *legacy_gameserver_001{};
+    class Steam_GameServer_Legacy002 *legacy_gameserver_002{};
+    class Steam_GameServer_Legacy003 *legacy_gameserver_003{};
+    class Steam_Friends_Legacy001 *legacy_friends_001{};
+    class Steam_Friends_Legacy002 *legacy_friends_002{};
+    class Steam_Friends_Legacy018 *legacy_friends_018{};
+    class Steam_UserStats_Legacy001 *legacy_userstats_001{};
+    class Steam_UserStats_Legacy002 *legacy_userstats_002{};
+    class Steam_UserStats_Legacy013 *legacy_userstats_013{};
+    class Steam_RemotePlay_Legacy002 *legacy_remoteplay_002{};
+    class Steam_NetworkingSockets_Legacy010 *legacy_networkingsockets_010{};
+    class Steam_NetworkingSockets_Legacy013 *legacy_networkingsockets_013{};
+    class Steam_UGC_Legacy011 *legacy_ugc_011{};
+    class Steam_UGC_Legacy018 *legacy_ugc_018{};
+    class Steam_UGC_Legacy019 *legacy_ugc_019{};
+    class Steam_UGC_Legacy020 *legacy_ugc_020{};
+    class Steam_UGC_Legacy021 *legacy_ugc_021{};
 
     Steam_Client();
     ~Steam_Client();
@@ -285,6 +330,9 @@ public:
     // Steam Remote Play interface
     ISteamRemotePlay *GetISteamRemotePlay( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion );
 
+    // Steam Timeline is unavailable until an SDK-backed ABI definition is vendored.
+    void *GetISteamTimeline( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion );
+
     void RegisterCallback( class CCallbackBase *pCallback, int iCallback);
     void UnregisterCallback( class CCallbackBase *pCallback);
 
@@ -302,3 +350,4 @@ public:
 
     void DestroyAllInterfaces();
 };
+

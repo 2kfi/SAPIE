@@ -1,0 +1,279 @@
+# SKYNET spec gap matrix (name-presence heuristic)
+
+> **Important:** this matrix measures name/string presence only. It is NOT proof of ABI compatibility or functional correctness.
+> See `PORTING_NOTES.md` for the ABI-correctness pass status. Interfaces listed as "Present" here may still be ABI-unverified or mapped via unsafe fallback.
+
+## ABI-verified in this branch (vtable-layout adapters/stubs from specs)
+- SteamClient001, SteamClient002, SteamClient003, SteamClient004, SteamClient005, SteamClient006, SteamClient021, SteamClient022, SteamClient023
+- SteamUser001, SteamUser002, SteamUser004, SteamUser005, SteamUser006, SteamUser007, SteamUser008
+- SteamGameServer001, SteamGameServer002, SteamGameServer003
+
+## Explicitly unsupported (returns NULL) pending ABI verification
+- SteamFriends001, SteamFriends002 (spec exists; old mapping was ABI-unsafe)
+- SteamGameServer006, SteamGameServer007 (no authoritative spec file in repo)
+
+## Name-recognized but NOT ABI-verified (do not claim support)
+- SteamUserStats001/002/013 (STEAMUSERSTATS_INTERFACE_VERSION001/002/013), SteamUtils011, SteamMatchMakingServers003, SteamNetworkingSockets010/013, SteamApps009, SteamUGC011/018-021, SteamRemotePlay002-004, SteamController002, SteamBilling002, SteamTimeline V001-V004, SteamFriends018, and any other version only covered by fallback/name-recognition.
+
+
+Source specs: tools/skynet/specs (247)
+Heuristic: interface version string appears anywhere under client/dll.
+Note: this is only a string-presence heuristic, not ABI or behavioral coverage. Some names are deliberately recognized but return NULL until an ABI-compatible implementation exists; unknown versions fail closed. See PORTING_NOTES.md for the current unsupported-version list and retained prefix-compatible mappings.
+
+## Summary
+- Total: 247
+- Present (name found): 247 (100%)
+- Missing (name not found): 0
+
+## Missing
+- (none by literal string; see PORTING_NOTES.md for intentionally unsupported interfaces, including legacy ABI mismatches, SteamBilling002, Timeline, and SteamNetworkingFakeUDPPort001)
+
+## Present
+
+- SteamAppDisableUpdate001
+- STEAMAPPLIST_INTERFACE_VERSION001
+- STEAMAPPS_INTERFACE_VERSION001
+- STEAMAPPS_INTERFACE_VERSION002
+- STEAMAPPS_INTERFACE_VERSION003
+- STEAMAPPS_INTERFACE_VERSION004
+- STEAMAPPS_INTERFACE_VERSION005
+- STEAMAPPS_INTERFACE_VERSION006
+- STEAMAPPS_INTERFACE_VERSION007
+- STEAMAPPS_INTERFACE_VERSION008
+- STEAMAPPS_INTERFACE_VERSION009
+- STEAMAPPTICKET_INTERFACE_VERSION001
+- SteamBilling002
+- SteamClient001
+- SteamClient002
+- SteamClient003
+- SteamClient004
+- SteamClient005
+- SteamClient006
+- SteamClient007
+- SteamClient008
+- SteamClient009
+- SteamClient010
+- SteamClient011
+- SteamClient012
+- SteamClient013
+- SteamClient014
+- SteamClient015
+- SteamClient016
+- SteamClient017
+- SteamClient018
+- SteamClient019
+- SteamClient020
+- SteamClient021
+- SteamClient022
+- SteamClient023
+- STEAMCONTROLLER_INTERFACE_VERSION
+- SteamController001
+- SteamController002
+- SteamController003
+- SteamController004
+- SteamController005
+- SteamController006
+- SteamController007
+- SteamController008
+- SteamFriends001
+- SteamFriends002
+- SteamFriends003
+- SteamFriends004
+- SteamFriends005
+- SteamFriends006
+- SteamFriends007
+- SteamFriends008
+- SteamFriends009
+- SteamFriends010
+- SteamFriends011
+- SteamFriends012
+- SteamFriends013
+- SteamFriends014
+- SteamFriends015
+- SteamFriends016
+- SteamFriends017
+- SteamFriends018
+- SteamGameCoordinator001
+- SteamGameServer001
+- SteamGameServer002
+- SteamGameServer003
+- SteamGameServer004
+- SteamGameServer005
+- SteamGameServer008
+- SteamGameServer009
+- SteamGameServer010
+- SteamGameServer011
+- SteamGameServer012
+- SteamGameServer013
+- SteamGameServer014
+- SteamGameServer015
+- STEAMGAMESERVERITEMS_INTERFACE_VERSION001
+- STEAMGAMESERVERITEMS_INTERFACE_VERSION002
+- STEAMGAMESERVERITEMS_INTERFACE_VERSION003
+- STEAMGAMESERVERITEMS_INTERFACE_VERSION004
+- SteamGameServerStats001
+- SteamGameStats001
+- STEAMHTMLSURFACE_INTERFACE_VERSION_001
+- STEAMHTMLSURFACE_INTERFACE_VERSION_002
+- STEAMHTMLSURFACE_INTERFACE_VERSION_003
+- STEAMHTMLSURFACE_INTERFACE_VERSION_004
+- STEAMHTMLSURFACE_INTERFACE_VERSION_005
+- STEAMHTTP_INTERFACE_VERSION001
+- STEAMHTTP_INTERFACE_VERSION002
+- STEAMHTTP_INTERFACE_VERSION003
+- SteamInput001
+- SteamInput002
+- SteamInput005
+- SteamInput006
+- SteamInput007
+- STEAMINVENTORY_INTERFACE_V001
+- STEAMINVENTORY_INTERFACE_V002
+- STEAMINVENTORY_INTERFACE_V003
+- SteamMasterServerUpdater001
+- SteamMatchGameSearch001
+- SteamMatchMaking001
+- SteamMatchMaking002
+- SteamMatchMaking003
+- SteamMatchMaking004
+- SteamMatchMaking005
+- SteamMatchMaking006
+- SteamMatchMaking007
+- SteamMatchMaking008
+- SteamMatchMaking009
+- SteamMatchMakingServers001
+- SteamMatchMakingServers002
+- SteamMatchMakingServers003
+- STEAMMUSIC_INTERFACE_VERSION001
+- STEAMMUSICREMOTE_INTERFACE_VERSION001
+- SteamNetworking001
+- SteamNetworking002
+- SteamNetworking003
+- SteamNetworking004
+- SteamNetworking005
+- SteamNetworking006
+- SteamNetworkingFakeUDPPort001
+- SteamNetworkingMessages002
+- SteamNetworkingSockets001
+- SteamNetworkingSockets002
+- SteamNetworkingSockets003
+- SteamNetworkingSockets004
+- SteamNetworkingSockets006
+- SteamNetworkingSockets008
+- SteamNetworkingSockets009
+- SteamNetworkingSockets010
+- SteamNetworkingSockets011
+- SteamNetworkingSockets012
+- SteamNetworkingSockets013
+- SteamNetworkingSocketsSerialized002
+- SteamNetworkingSocketsSerialized003
+- SteamNetworkingSocketsSerialized004
+- SteamNetworkingSocketsSerialized005
+- SteamNetworkingUtils001
+- SteamNetworkingUtils002
+- SteamNetworkingUtils003
+- SteamNetworkingUtils004
+- STEAMPARENTALSETTINGS_INTERFACE_VERSION001
+- SteamParties002
+- STEAMREMOTEPLAY_INTERFACE_VERSION001
+- STEAMREMOTEPLAY_INTERFACE_VERSION002
+- STEAMREMOTEPLAY_INTERFACE_VERSION003
+- STEAMREMOTEPLAY_INTERFACE_VERSION004
+- STEAMREMOTESTORAGE_INTERFACE_VERSION001
+- STEAMREMOTESTORAGE_INTERFACE_VERSION002
+- STEAMREMOTESTORAGE_INTERFACE_VERSION003
+- STEAMREMOTESTORAGE_INTERFACE_VERSION004
+- STEAMREMOTESTORAGE_INTERFACE_VERSION005
+- STEAMREMOTESTORAGE_INTERFACE_VERSION006
+- STEAMREMOTESTORAGE_INTERFACE_VERSION007
+- STEAMREMOTESTORAGE_INTERFACE_VERSION008
+- STEAMREMOTESTORAGE_INTERFACE_VERSION009
+- STEAMREMOTESTORAGE_INTERFACE_VERSION010
+- STEAMREMOTESTORAGE_INTERFACE_VERSION011
+- STEAMREMOTESTORAGE_INTERFACE_VERSION012
+- STEAMREMOTESTORAGE_INTERFACE_VERSION013
+- STEAMREMOTESTORAGE_INTERFACE_VERSION014
+- STEAMREMOTESTORAGE_INTERFACE_VERSION015
+- STEAMREMOTESTORAGE_INTERFACE_VERSION016
+- STEAMSCREENSHOTS_INTERFACE_VERSION001
+- STEAMSCREENSHOTS_INTERFACE_VERSION002
+- STEAMSCREENSHOTS_INTERFACE_VERSION003
+- STEAMTIMELINE_INTERFACE_V001
+- STEAMTIMELINE_INTERFACE_V002
+- STEAMTIMELINE_INTERFACE_V003
+- STEAMTIMELINE_INTERFACE_V004
+- STEAMTV_INTERFACE_V001
+- STEAMUGC_INTERFACE_VERSION001
+- STEAMUGC_INTERFACE_VERSION002
+- STEAMUGC_INTERFACE_VERSION003
+- STEAMUGC_INTERFACE_VERSION004
+- STEAMUGC_INTERFACE_VERSION005
+- STEAMUGC_INTERFACE_VERSION006
+- STEAMUGC_INTERFACE_VERSION007
+- STEAMUGC_INTERFACE_VERSION008
+- STEAMUGC_INTERFACE_VERSION009
+- STEAMUGC_INTERFACE_VERSION010
+- STEAMUGC_INTERFACE_VERSION011
+- STEAMUGC_INTERFACE_VERSION012
+- STEAMUGC_INTERFACE_VERSION013
+- STEAMUGC_INTERFACE_VERSION014
+- STEAMUGC_INTERFACE_VERSION015
+- STEAMUGC_INTERFACE_VERSION016
+- STEAMUGC_INTERFACE_VERSION017
+- STEAMUGC_INTERFACE_VERSION018
+- STEAMUGC_INTERFACE_VERSION019
+- STEAMUGC_INTERFACE_VERSION020
+- STEAMUGC_INTERFACE_VERSION021
+- STEAMUNIFIEDMESSAGES_INTERFACE_VERSION001
+- SteamUser001
+- SteamUser002
+- SteamUser004
+- SteamUser005
+- SteamUser006
+- SteamUser007
+- SteamUser008
+- SteamUser009
+- SteamUser010
+- SteamUser011
+- SteamUser012
+- SteamUser013
+- SteamUser014
+- SteamUser015
+- SteamUser016
+- SteamUser017
+- SteamUser018
+- SteamUser019
+- SteamUser020
+- SteamUser021
+- SteamUser022
+- SteamUser023
+- STEAMUSERITEMS_INTERFACE_VERSION001
+- STEAMUSERITEMS_INTERFACE_VERSION002
+- STEAMUSERITEMS_INTERFACE_VERSION003
+- STEAMUSERITEMS_INTERFACE_VERSION004
+- STEAMUSERSTATS_INTERFACE_VERSION001
+- STEAMUSERSTATS_INTERFACE_VERSION002
+- STEAMUSERSTATS_INTERFACE_VERSION003
+- STEAMUSERSTATS_INTERFACE_VERSION004
+- STEAMUSERSTATS_INTERFACE_VERSION005
+- STEAMUSERSTATS_INTERFACE_VERSION006
+- STEAMUSERSTATS_INTERFACE_VERSION007
+- STEAMUSERSTATS_INTERFACE_VERSION008
+- STEAMUSERSTATS_INTERFACE_VERSION009
+- STEAMUSERSTATS_INTERFACE_VERSION010
+- STEAMUSERSTATS_INTERFACE_VERSION011
+- STEAMUSERSTATS_INTERFACE_VERSION012
+- STEAMUSERSTATS_INTERFACE_VERSION013
+- SteamUtils001
+- SteamUtils002
+- SteamUtils003
+- SteamUtils004
+- SteamUtils005
+- SteamUtils006
+- SteamUtils007
+- SteamUtils008
+- SteamUtils009
+- SteamUtils010
+- SteamUtils011
+- STEAMVIDEO_INTERFACE_V001
+- STEAMVIDEO_INTERFACE_V002
+- STEAMVIDEO_INTERFACE_V007

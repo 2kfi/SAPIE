@@ -1,3 +1,4 @@
+#pragma once
 /* Copyright (C) 2019 Mr Goldberg
    This file is part of the Goldberg Emulator
 
@@ -108,6 +109,7 @@ unsigned int find_leaderboard(std::string name)
 nlohmann::detail::iter_impl<nlohmann::json> defined_achievements_find(std::string key)
 {
     return std::find_if(defined_achievements.begin(), defined_achievements.end(), [key](nlohmann::json& item) {
+            if (!item.is_object() || !item.contains("name") || !item["name"].is_string()) return false;
             std::string name = static_cast<std::string const&>(item["name"]);
             return key.size() == name.size() && std::equal(name.begin(), name.end(), key.begin(),
                                                             [](char a, char b) {
@@ -118,22 +120,26 @@ nlohmann::detail::iter_impl<nlohmann::json> defined_achievements_find(std::strin
 
 void load_achievements_db()
 {
+    if (!local_storage) return;
     std::string file_path = Local_Storage::get_game_settings_path() + achievements_user_file;
     local_storage->load_json(file_path, defined_achievements);
 }
 
 void load_achievements()
 {
+    if (!local_storage) return;
     local_storage->load_json_file("", achievements_user_file, user_achievements);
 }
 
 void save_achievements()
 {
+    if (!local_storage) return;
     local_storage->write_json_file("", achievements_user_file, user_achievements);
 }
 
 void save_leaderboard_score(Steam_Leaderboard *leaderboard)
 {
+    if (!leaderboard || !local_storage) return;
     std::vector<uint32_t> output;
     uint64_t steam_id = leaderboard->self_score.steam_id.ConvertToUint64();
     output.push_back(steam_id & 0xFFFFFFFF);
@@ -194,28 +200,28 @@ std::string get_value_for_language(nlohmann::json &json, std::string key, std::s
         return x.value().get<std::string>();
     } else if (x.value().is_object()) {
         auto l = x.value().find(language);
-        if (l != x.value().end()) {
+        if (l != x.value().end() && l.value().is_string()) {
             return l.value().get<std::string>();
         }
 
         l = x.value().find("english");
-        if (l != x.value().end()) {
+        if (l != x.value().end() && l.value().is_string()) {
             return l.value().get<std::string>();
         }
 
         l = x.value().begin();
         if (l != x.value().end()) {
             if (l.key() == "token") {
-                std::string token_value = l.value().get<std::string>();
+                std::string token_value = l.value().is_string() ? l.value().get<std::string>() : std::string();
                 l++;
-                if (l != x.value().end()) {
+                if (l != x.value().end() && l.value().is_string()) {
                     return l.value().get<std::string>();
                 }
 
                 return token_value;
             }
 
-            return l.value().get<std::string>();
+            if (l.value().is_string()) return l.value().get<std::string>();
         }
     }
 
@@ -224,12 +230,12 @@ std::string get_value_for_language(nlohmann::json &json, std::string key, std::s
 
 bool sapie_active() const
 {
-    return settings->sapie_enabled && network != nullptr;
+    return settings && settings->sapie_enabled && network != nullptr;
 }
 
 uint32 appid() const
 {
-    return settings->get_local_game_id().AppID();
+    return settings ? settings->get_local_game_id().AppID() : 0;
 }
 
 bool send_stats_get(uint64 steam_id = 0)
@@ -378,8 +384,8 @@ Steam_User_Stats(Settings *settings, Local_Storage *local_storage, class SteamCa
             it["hidden"] = std::to_string(it["hidden"].get<int>());
         } catch (...) {}
 
-        it["displayName"] = get_value_for_language(it, "displayName", settings->get_language());
-        it["description"] = get_value_for_language(it, "description", settings->get_language());
+        it["displayName"] = get_value_for_language(it, "displayName", settings ? settings->get_language() : "english");
+        it["description"] = get_value_for_language(it, "description", settings ? settings->get_language() : "english");
     }
 
     //TODO: not sure if the sort is actually case insensitive, ach names seem to be treated by steam as case insensitive so I assume they are.
@@ -411,8 +417,9 @@ bool RequestCurrentStats()
 // Data accessors
 bool GetStat( const char *pchName, int32 *pData )
 {
-    PRINT_DEBUG("GetStat int32 %s\n", pchName);
     if (!pchName || !pData) return false;
+    *pData = 0;
+    PRINT_DEBUG("GetStat int32 %s\n", pchName);
     std::string stat_name = ascii_to_lowercase(pchName);
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
@@ -459,8 +466,9 @@ bool GetStat( const char *pchName, int32 *pData )
 
 bool GetStat( const char *pchName, float *pData )
 {
-    PRINT_DEBUG("GetStat float %s\n", pchName);
     if (!pchName || !pData) return false;
+    *pData = 0.0f;
+    PRINT_DEBUG("GetStat float %s\n", pchName);
     std::string stat_name = ascii_to_lowercase(pchName);
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
@@ -576,18 +584,18 @@ bool UpdateAvgRateStat( const char *pchName, float flCountThisSession, double dS
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     char data[sizeof(float) + sizeof(float) + sizeof(double)];
-    int read_data = local_storage->get_data(Local_Storage::stats_storage_folder, stat_name, (char* )data, sizeof(*data));
+    int read_data = local_storage->get_data(Local_Storage::stats_storage_folder, stat_name, (char* )data, sizeof(data));
     float oldcount = 0;
     double oldsessionlength = 0;
     if (read_data == sizeof(data)) {
         memcpy(&oldcount, data + sizeof(float), sizeof(oldcount));
-        memcpy(&oldsessionlength, data + sizeof(float) + sizeof(double), sizeof(oldsessionlength));
+        memcpy(&oldsessionlength, data + sizeof(float) * 2, sizeof(oldsessionlength));
     }
 
     oldcount += flCountThisSession;
     oldsessionlength += dSessionLength;
 
-    float average = oldcount / oldsessionlength;
+    float average = oldsessionlength > 0 ? static_cast<float>(oldcount / oldsessionlength) : 0.0f;
     memcpy(data, &average, sizeof(average));
     memcpy(data + sizeof(float), &oldcount, sizeof(oldcount));
     memcpy(data + sizeof(float) * 2, &oldsessionlength, sizeof(oldsessionlength));
@@ -605,8 +613,9 @@ bool UpdateAvgRateStat( const char *pchName, float flCountThisSession, double dS
 // Achievement flag accessors
 bool GetAchievement( const char *pchName, bool *pbAchieved )
 {
-    PRINT_DEBUG("GetAchievement %s\n", pchName);
     if (pchName == nullptr) return false;
+    if (pbAchieved != nullptr) *pbAchieved = false;
+    PRINT_DEBUG("GetAchievement %s\n", pchName);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     try {
@@ -636,8 +645,8 @@ bool GetAchievement( const char *pchName, bool *pbAchieved )
 
 bool SetAchievement( const char *pchName )
 {
-    PRINT_DEBUG("SetAchievement %s\n", pchName);
     if (pchName == nullptr) return false;
+    PRINT_DEBUG("SetAchievement %s\n", pchName);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     try {
@@ -660,7 +669,7 @@ bool SetAchievement( const char *pchName )
                 user_achievements[pch_name]["earned"] = true;
                 user_achievements[pch_name]["earned_time"] = std::chrono::duration_cast<std::chrono::duration<uint32>>(std::chrono::system_clock::now().time_since_epoch()).count();
 #ifdef EMU_OVERLAY
-                overlay->AddAchievementNotification(it.value());
+                if (overlay) overlay->AddAchievementNotification(it.value());
 #endif
                 save_achievements();
             }
@@ -674,8 +683,8 @@ bool SetAchievement( const char *pchName )
 
 bool ClearAchievement( const char *pchName )
 {
-    PRINT_DEBUG("ClearAchievement %s\n", pchName);
     if (pchName == nullptr) return false;
+    PRINT_DEBUG("ClearAchievement %s\n", pchName);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     try {
@@ -700,8 +709,10 @@ bool ClearAchievement( const char *pchName )
 // began tracking achievement unlock times (December 2009). Time is seconds since January 1, 1970.
 bool GetAchievementAndUnlockTime( const char *pchName, bool *pbAchieved, uint32 *punUnlockTime )
 {
-    PRINT_DEBUG("GetAchievementAndUnlockTime\n");
     if (pchName == nullptr) return false;
+    if (pbAchieved != nullptr) *pbAchieved = false;
+    if (punUnlockTime != nullptr) *punUnlockTime = 0;
+    PRINT_DEBUG("GetAchievementAndUnlockTime\n");
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     try {
@@ -791,7 +802,8 @@ const char * GetAchievementDisplayAttribute( const char *pchName, const char *pc
         try {
             auto it = defined_achievements_find(pchName);
             if (it != defined_achievements.end()) {
-                return it.value()["displayName"].get_ptr<std::string*>()->c_str();
+                auto *value = it.value()["displayName"].get_ptr<std::string*>();
+                if (value) return value->c_str();
             }
         } catch (...) {}
     }
@@ -800,7 +812,8 @@ const char * GetAchievementDisplayAttribute( const char *pchName, const char *pc
         try {
             auto it = defined_achievements_find(pchName);
             if (it != defined_achievements.end()) {
-                return it.value()["description"].get_ptr<std::string*>()->c_str();
+                auto *value = it.value()["description"].get_ptr<std::string*>();
+                if (value) return value->c_str();
             }
         } catch (...) {}
     }
@@ -809,7 +822,8 @@ const char * GetAchievementDisplayAttribute( const char *pchName, const char *pc
         try {
             auto it = defined_achievements_find(pchName);
             if (it != defined_achievements.end()) {
-                return it.value()["hidden"].get_ptr<std::string*>()->c_str();
+                auto *value = it.value()["hidden"].get_ptr<std::string*>();
+                if (value) return value->c_str();
             }
         } catch (...) {}
     }
@@ -842,7 +856,7 @@ bool IndicateAchievementProgress( const char *pchName, uint32 nCurProgress, uint
             UserAchievementStored_t data = {};
             data.m_nGameID = settings->get_local_game_id().ToUint64();
             data.m_bGroupAchievement = false;
-            strncpy(data.m_rgchAchievementName, pch_name.c_str(), k_cchStatNameMax);
+            strncpy(data.m_rgchAchievementName, pch_name.c_str(), sizeof(data.m_rgchAchievementName) - 1);
 
             if (achieved) {
                 data.m_nCurProgress = 0;
@@ -918,8 +932,9 @@ SteamAPICall_t RequestUserStats( CSteamID steamIDUser )
 // requests stat information for a user, usable after a successful call to RequestUserStats()
 bool GetUserStat( CSteamID steamIDUser, const char *pchName, int32 *pData )
 {
+    if (pchName == nullptr || pData == nullptr) return false;
+    *pData = 0;
     PRINT_DEBUG("GetUserStat %s %llu\n", pchName, steamIDUser.ConvertToUint64());
-    if (pchName == nullptr) return false;
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
@@ -934,8 +949,9 @@ bool GetUserStat( CSteamID steamIDUser, const char *pchName, int32 *pData )
 
 bool GetUserStat( CSteamID steamIDUser, const char *pchName, float *pData )
 {
+    if (pchName == nullptr || pData == nullptr) return false;
+    *pData = 0.0f;
     PRINT_DEBUG("GetUserStat %s %llu\n", pchName, steamIDUser.ConvertToUint64());
-    if (pchName == nullptr) return false;
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
@@ -950,8 +966,9 @@ bool GetUserStat( CSteamID steamIDUser, const char *pchName, float *pData )
 
 bool GetUserAchievement( CSteamID steamIDUser, const char *pchName, bool *pbAchieved )
 {
-    PRINT_DEBUG("GetUserAchievement %s\n", pchName);
     if (pchName == nullptr) return false;
+    if (pbAchieved != nullptr) *pbAchieved = false;
+    PRINT_DEBUG("GetUserAchievement %s\n", pchName);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     if (sapie_active()) {
@@ -974,8 +991,10 @@ bool GetUserAchievement( CSteamID steamIDUser, const char *pchName, bool *pbAchi
 // See notes for GetAchievementAndUnlockTime above
 bool GetUserAchievementAndUnlockTime( CSteamID steamIDUser, const char *pchName, bool *pbAchieved, uint32 *punUnlockTime )
 {
-    PRINT_DEBUG("GetUserAchievementAndUnlockTime %s\n", pchName);
     if (pchName == nullptr) return false;
+    if (pbAchieved != nullptr) *pbAchieved = false;
+    if (punUnlockTime != nullptr) *punUnlockTime = 0;
+    PRINT_DEBUG("GetUserAchievementAndUnlockTime %s\n", pchName);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     if (sapie_active()) {
@@ -1151,9 +1170,10 @@ STEAM_METHOD_DESC(Downloads leaderboard entries for an arbitrary set of users - 
 SteamAPICall_t DownloadLeaderboardEntriesForUsers( SteamLeaderboard_t hSteamLeaderboard,
                                                             STEAM_ARRAY_COUNT_D(cUsers, Array of users to retrieve) CSteamID *prgUsers, int cUsers )
 {
-    PRINT_DEBUG("DownloadLeaderboardEntriesForUsers %i %llu\n", cUsers, cUsers > 0 ? prgUsers[0].ConvertToUint64() : 0);
+    PRINT_DEBUG("DownloadLeaderboardEntriesForUsers %i %llu\n", cUsers, cUsers > 0 && prgUsers ? prgUsers[0].ConvertToUint64() : 0);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (hSteamLeaderboard > leaderboards.size() || hSteamLeaderboard <= 0) return k_uAPICallInvalid; //might return callresult even if hSteamLeaderboard is invalid
+    if (!prgUsers || cUsers <= 0) return k_uAPICallInvalid;
 
     bool get_for_current_id = false;
     for (int i = 0; i < cUsers; ++i) {
@@ -1189,15 +1209,20 @@ bool GetDownloadedLeaderboardEntry( SteamLeaderboardEntries_t hSteamLeaderboardE
     PRINT_DEBUG("GetDownloadedLeaderboardEntry\n");
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (hSteamLeaderboardEntries > leaderboards.size() || hSteamLeaderboardEntries <= 0) return false;
-    if (index > 0) return false;
+    if (index != 0) return false;
+    if (!pLeaderboardEntry) return false;
+    if (cDetailsMax > 0 && !pDetails) return false;
 
     LeaderboardEntry_t entry = {};
     entry.m_steamIDUser = leaderboards[hSteamLeaderboardEntries - 1].self_score.steam_id;
     entry.m_nGlobalRank = 1;
     entry.m_nScore = leaderboards[hSteamLeaderboardEntries - 1].self_score.score;
+    int copied_details = 0;
     for (int i = 0; i < leaderboards[hSteamLeaderboardEntries - 1].self_score.score_details.size() && i < cDetailsMax; ++i) {
         pDetails[i] = leaderboards[hSteamLeaderboardEntries - 1].self_score.score_details[i];
+        ++copied_details;
     }
+    entry.m_cDetails = copied_details;
 
     *pLeaderboardEntry = entry;
     return true;
@@ -1214,6 +1239,7 @@ SteamAPICall_t UploadLeaderboardScore( SteamLeaderboard_t hSteamLeaderboard, ELe
     PRINT_DEBUG("UploadLeaderboardScore %i\n", nScore);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (hSteamLeaderboard > leaderboards.size() || hSteamLeaderboard <= 0) return k_uAPICallInvalid; //TODO: might return callresult even if hSteamLeaderboard is invalid
+    if (cScoreDetailsCount < 0 || (cScoreDetailsCount > 0 && !pScoreDetails)) return k_uAPICallInvalid;
 
     Steam_Leaderboard_Score score;
     score.score = nScore;
@@ -1306,6 +1332,9 @@ SteamAPICall_t RequestGlobalAchievementPercentages()
 int GetMostAchievedAchievementInfo( char *pchName, uint32 unNameBufLen, float *pflPercent, bool *pbAchieved )
 {
     PRINT_DEBUG("GetMostAchievedAchievementInfo\n");
+    if (pchName && unNameBufLen) pchName[0] = '\0';
+    if (pflPercent) *pflPercent = 0.0f;
+    if (pbAchieved) *pbAchieved = false;
     return -1;
 }
 
@@ -1316,6 +1345,9 @@ int GetMostAchievedAchievementInfo( char *pchName, uint32 unNameBufLen, float *p
 int GetNextMostAchievedAchievementInfo( int iIteratorPrevious, char *pchName, uint32 unNameBufLen, float *pflPercent, bool *pbAchieved )
 {
     PRINT_DEBUG("GetNextMostAchievedAchievementInfo\n");
+    if (pchName && unNameBufLen) pchName[0] = '\0';
+    if (pflPercent) *pflPercent = 0.0f;
+    if (pbAchieved) *pbAchieved = false;
     return -1;
 }
 
@@ -1324,6 +1356,7 @@ int GetNextMostAchievedAchievementInfo( int iIteratorPrevious, char *pchName, ui
 bool GetAchievementAchievedPercent( const char *pchName, float *pflPercent )
 {
     PRINT_DEBUG("GetAchievementAchievedPercent\n");
+    if (pflPercent) *pflPercent = 0.0f;
     return false;
 }
 
@@ -1347,13 +1380,15 @@ SteamAPICall_t RequestGlobalStats( int nHistoryDays )
 // Gets the lifetime totals for an aggregated stat
 bool GetGlobalStat( const char *pchStatName, int64 *pData )
 {
-    PRINT_DEBUG("GetGlobalStat %s\n", pchStatName);
+    if (pData) *pData = 0;
+    PRINT_DEBUG("GetGlobalStat %s\n", pchStatName ? pchStatName : "");
     return false;
 }
 
 bool GetGlobalStat( const char *pchStatName, double *pData )
 {
-    PRINT_DEBUG("GetGlobalStat %s\n", pchStatName);
+    if (pData) *pData = 0.0;
+    PRINT_DEBUG("GetGlobalStat %s\n", pchStatName ? pchStatName : "");
     return false;
 }
 
@@ -1380,12 +1415,16 @@ int32 GetGlobalStatHistory( const char *pchStatName, STEAM_ARRAY_COUNT(cubData) 
 bool GetAchievementProgressLimits( const char *pchName, int32 *pnMinProgress, int32 *pnMaxProgress )
 {
     PRINT_DEBUG("GetAchievementProgressLimits int\n");
+    if (pnMinProgress) *pnMinProgress = 0;
+    if (pnMaxProgress) *pnMaxProgress = 0;
     return false;
 }
 
 bool GetAchievementProgressLimits( const char *pchName, float *pfMinProgress, float *pfMaxProgress )
 {
     PRINT_DEBUG("GetAchievementProgressLimits float\n");
+    if (pfMinProgress) *pfMinProgress = 0.0f;
+    if (pfMaxProgress) *pfMaxProgress = 0.0f;
     return false;
 }
 

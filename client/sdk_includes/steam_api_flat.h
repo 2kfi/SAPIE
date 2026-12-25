@@ -11,6 +11,14 @@
 #include "steam_api.h"
 #include "isteamgameserver.h"
 #include "isteamgameserverstats.h"
+#include "isteamgameserveritems001.h"
+#include "isteamgameserveritems002.h"
+#include "isteamgameserveritems003.h"
+#include "isteamgameserveritems004.h"
+#include "isteamuseritems001.h"
+#include "isteamuseritems002.h"
+#include "isteamuseritems003.h"
+#include "isteamuseritems004.h"
 
 typedef uint64 uint64_steamid; // Used when passing or returning CSteamID
 typedef uint64 uint64_gameid; // Used when passing or return CGameID
@@ -1207,4 +1215,62 @@ STEAMAPI_API const char * SteamAPI_SteamNetworkingIPAddrRender_c_str( SteamNetwo
 STEAMAPI_API void SteamAPI_SteamDatagramHostedAddress_Clear( SteamDatagramHostedAddress* self );
 STEAMAPI_API SteamNetworkingPOPID SteamAPI_SteamDatagramHostedAddress_GetPopID( SteamDatagramHostedAddress* self );
 STEAMAPI_API void SteamAPI_SteamDatagramHostedAddress_SetDevAddress( SteamDatagramHostedAddress* self, uint32 nIP, uint16 nPort, SteamNetworkingPOPID popid );
+
+// SAPIE (SKYNET spec coverage): flat accessors for interface versions newer
+// than this vendored header, implemented in client/dll/flat.cpp. ISteamTimeline
+// has no vendored SDK definition, so it is forward-declared (opaque).
+class ISteamTimeline;
+STEAMAPI_API ISteamFriends *SteamAPI_SteamFriends_v018();
+STEAMAPI_API ISteamMatchmakingServers *SteamAPI_SteamMatchmakingServers_v003();
+STEAMAPI_API ISteamRemoteStorage *SteamAPI_SteamRemoteStorage_v015();
+STEAMAPI_API ISteamScreenshots *SteamAPI_SteamScreenshots_v001();
+STEAMAPI_API ISteamInput *SteamAPI_SteamInput_v007();
+STEAMAPI_API ISteamController *SteamAPI_SteamController_v002();
+STEAMAPI_API ISteamApps *SteamAPI_SteamApps_v009();
+STEAMAPI_API ISteamApps *SteamAPI_SteamGameServerApps_v009();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v018();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v019();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v020();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v021();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v018();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v019();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v020();
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v021();
+STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v002();
+STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v003();
+STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v004();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_SteamAPI_v010();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_SteamAPI_v010();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_v010();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_v010();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_SteamAPI_v013();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_SteamAPI_v013();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_v013();
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_v013();
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v001();
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v002();
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v003();
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v004();
+// Legacy-era families (SKYNET spec coverage, implemented in flat.cpp).
+class ISteamGameServerItems001;
+class ISteamGameServerItems002;
+class ISteamGameServerItems003;
+class ISteamUserItems001;
+class ISteamUserItems002;
+class ISteamUserItems003;
+class ISteamAppDisableUpdate;
+class ISteamGameStats;
+class ISteamBilling002;
+STEAMAPI_API ISteamGameServerItems001 *SteamAPI_SteamGameServerItems_v001();
+STEAMAPI_API ISteamGameServerItems002 *SteamAPI_SteamGameServerItems_v002();
+STEAMAPI_API ISteamGameServerItems003 *SteamAPI_SteamGameServerItems_v003();
+STEAMAPI_API ISteamGameServerItems *SteamAPI_SteamGameServerItems_v004();
+STEAMAPI_API ISteamUserItems001 *SteamAPI_SteamUserItems_v001();
+STEAMAPI_API ISteamUserItems002 *SteamAPI_SteamUserItems_v002();
+STEAMAPI_API ISteamUserItems003 *SteamAPI_SteamUserItems_v003();
+STEAMAPI_API ISteamUserItems *SteamAPI_SteamUserItems_v004();
+STEAMAPI_API ISteamAppDisableUpdate *SteamAPI_SteamAppDisableUpdate_v001();
+STEAMAPI_API ISteamAppTicket *SteamAPI_SteamAppTicket_v001();
+STEAMAPI_API ISteamGameStats *SteamAPI_SteamGameStats_v001();
+STEAMAPI_API ISteamBilling002 *SteamAPI_SteamBilling_v002();
 #endif // STEAMAPIFLAT_H

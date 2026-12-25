@@ -18,6 +18,7 @@
 #ifndef STEAMCLIENT_DLL
 #define STEAM_API_FUNCTIONS_IMPL
 #include "dll.h"
+#include "steam_client_interface_getter.h"
 #include "../sdk_includes/steam_api_flat.h"
 
 STEAMAPI_API HSteamPipe SteamAPI_ISteamClient_CreateSteamPipe( ISteamClient* self )
@@ -84,7 +85,7 @@ STEAMAPI_API ISteamMatchmakingServers * SteamAPI_ISteamClient_GetISteamMatchmaki
 
 STEAMAPI_API void * SteamAPI_ISteamClient_GetISteamGenericInterface( ISteamClient* self, HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char * pchVersion )
 {
-    return get_steam_client()->GetISteamGenericInterface(hSteamUser, hSteamPipe, pchVersion);
+    return steam_client_get_generic_interface_with_fallback(hSteamUser, hSteamPipe, pchVersion);
 }
 
 STEAMAPI_API ISteamUserStats * SteamAPI_ISteamClient_GetISteamUserStats( ISteamClient* self, HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char * pchVersion )
@@ -405,6 +406,11 @@ STEAMAPI_API steam_bool SteamAPI_ISteamUser_BSetDurationControlOnlineState( ISte
 STEAMAPI_API ISteamFriends *SteamAPI_SteamFriends_v017()
 {
     return get_steam_client()->GetISteamFriends(flat_hsteamuser(), flat_hsteampipe(), "SteamFriends017");
+}
+
+STEAMAPI_API ISteamFriends *SteamAPI_SteamFriends_v018()
+{
+    return get_steam_client()->GetISteamFriends(flat_hsteamuser(), flat_hsteampipe(), "SteamFriends018");
 }
 
 STEAMAPI_API const char * SteamAPI_ISteamFriends_GetPersonaName( ISteamFriends* self )
@@ -1542,6 +1548,11 @@ STEAMAPI_API ISteamMatchmakingServers *SteamAPI_SteamMatchmakingServers_v002()
     return get_steam_client()->GetISteamMatchmakingServers(flat_hsteamuser(), flat_hsteampipe(), "SteamMatchMakingServers002");
 }
 
+STEAMAPI_API ISteamMatchmakingServers *SteamAPI_SteamMatchmakingServers_v003()
+{
+    return get_steam_client()->GetISteamMatchmakingServers(flat_hsteamuser(), flat_hsteampipe(), "SteamMatchMakingServers003");
+}
+
 STEAMAPI_API HServerListRequest SteamAPI_ISteamMatchmakingServers_RequestInternetServerList( ISteamMatchmakingServers* self, AppId_t iApp, MatchMakingKeyValuePair_t ** ppchFilters, uint32 nFilters, ISteamMatchmakingServerListResponse * pRequestServersResponse )
 {
     return (get_steam_client()->steam_matchmaking_servers)->RequestInternetServerList(iApp, ppchFilters, nFilters, pRequestServersResponse);
@@ -1770,6 +1781,11 @@ STEAMAPI_API steam_bool SteamAPI_ISteamParties_GetBeaconLocationData( ISteamPart
 STEAMAPI_API ISteamRemoteStorage *SteamAPI_SteamRemoteStorage_v014()
 {
     return get_steam_client()->GetISteamRemoteStorage(flat_hsteamuser(), flat_hsteampipe(), "STEAMREMOTESTORAGE_INTERFACE_VERSION014");
+}
+
+STEAMAPI_API ISteamRemoteStorage *SteamAPI_SteamRemoteStorage_v015()
+{
+    return get_steam_client()->GetISteamRemoteStorage(flat_hsteamuser(), flat_hsteampipe(), "STEAMREMOTESTORAGE_INTERFACE_VERSION015");
 }
 
 STEAMAPI_API ISteamRemoteStorage *SteamAPI_SteamRemoteStorage_v016()
@@ -2367,6 +2383,16 @@ STEAMAPI_API ISteamApps *SteamAPI_SteamGameServerApps_v008()
     return get_steam_client()->GetISteamApps(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMAPPS_INTERFACE_VERSION008");
 }
 
+STEAMAPI_API ISteamApps *SteamAPI_SteamApps_v009()
+{
+    return get_steam_client()->GetISteamApps(flat_hsteamuser(), flat_hsteampipe(), "STEAMAPPS_INTERFACE_VERSION009");
+}
+
+STEAMAPI_API ISteamApps *SteamAPI_SteamGameServerApps_v009()
+{
+    return get_steam_client()->GetISteamApps(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMAPPS_INTERFACE_VERSION009");
+}
+
 STEAMAPI_API steam_bool SteamAPI_ISteamApps_BIsSubscribed( ISteamApps* self )
 {
     return self->BIsSubscribed();
@@ -2635,6 +2661,11 @@ STEAMAPI_API ESNetSocketConnectionType SteamAPI_ISteamNetworking_GetSocketConnec
 STEAMAPI_API int SteamAPI_ISteamNetworking_GetMaxPacketSize( ISteamNetworking* self, SNetSocket_t hSocket )
 {
     return self->GetMaxPacketSize(hSocket);
+}
+
+STEAMAPI_API ISteamScreenshots *SteamAPI_SteamScreenshots_v001()
+{
+    return get_steam_client()->GetISteamScreenshots(flat_hsteamuser(), flat_hsteampipe(), "STEAMSCREENSHOTS_INTERFACE_VERSION001");
 }
 
 STEAMAPI_API ISteamScreenshots *SteamAPI_SteamScreenshots_v003()
@@ -3057,6 +3088,11 @@ STEAMAPI_API ISteamInput *SteamAPI_SteamInput_v006()
     return get_steam_client()->GetISteamInput(flat_hsteamuser(), flat_hsteampipe(), "SteamInput006");
 }
 
+STEAMAPI_API ISteamInput *SteamAPI_SteamInput_v007()
+{
+    return get_steam_client()->GetISteamInput(flat_hsteamuser(), flat_hsteampipe(), "SteamInput007");
+}
+
 STEAMAPI_API steam_bool SteamAPI_ISteamInput_Init( ISteamInput* self, bool bExplicitlyCallRunFrame )
 {
     //TODO: do something with bExplicitlyCallRunFrame
@@ -3313,6 +3349,11 @@ STEAMAPI_API void SteamAPI_ISteamInput_SetDualSenseTriggerEffect( ISteamInput* s
     return (get_steam_client()->steam_controller)->SetDualSenseTriggerEffect(inputHandle, pParam);
 }
 
+STEAMAPI_API ISteamController *SteamAPI_SteamController_v002()
+{
+    return get_steam_client()->GetISteamController(flat_hsteamuser(), flat_hsteampipe(), "SteamController002");
+}
+
 STEAMAPI_API ISteamController *SteamAPI_SteamController_v007()
 {
     return get_steam_client()->GetISteamController(flat_hsteamuser(), flat_hsteampipe(), "SteamController007");
@@ -3513,6 +3554,26 @@ STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v017()
     return get_steam_client()->GetISteamUGC(flat_hsteamuser(), flat_hsteampipe(), "STEAMUGC_INTERFACE_VERSION017");
 }
 
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v018()
+{
+    return get_steam_client()->GetISteamUGC(flat_hsteamuser(), flat_hsteampipe(), "STEAMUGC_INTERFACE_VERSION018");
+}
+
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v019()
+{
+    return get_steam_client()->GetISteamUGC(flat_hsteamuser(), flat_hsteampipe(), "STEAMUGC_INTERFACE_VERSION019");
+}
+
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v020()
+{
+    return get_steam_client()->GetISteamUGC(flat_hsteamuser(), flat_hsteampipe(), "STEAMUGC_INTERFACE_VERSION020");
+}
+
+STEAMAPI_API ISteamUGC *SteamAPI_SteamUGC_v021()
+{
+    return get_steam_client()->GetISteamUGC(flat_hsteamuser(), flat_hsteampipe(), "STEAMUGC_INTERFACE_VERSION021");
+}
+
 STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v014()
 {
     return get_steam_client()->GetISteamUGC(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMUGC_INTERFACE_VERSION014");
@@ -3531,6 +3592,26 @@ STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v016()
 STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v017()
 {
     return get_steam_client()->GetISteamUGC(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMUGC_INTERFACE_VERSION017");
+}
+
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v018()
+{
+    return get_steam_client()->GetISteamUGC(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMUGC_INTERFACE_VERSION018");
+}
+
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v019()
+{
+    return get_steam_client()->GetISteamUGC(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMUGC_INTERFACE_VERSION019");
+}
+
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v020()
+{
+    return get_steam_client()->GetISteamUGC(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMUGC_INTERFACE_VERSION020");
+}
+
+STEAMAPI_API ISteamUGC *SteamAPI_SteamGameServerUGC_v021()
+{
+    return get_steam_client()->GetISteamUGC(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMUGC_INTERFACE_VERSION021");
 }
 
 STEAMAPI_API UGCQueryHandle_t SteamAPI_ISteamUGC_CreateQueryUserUGCRequest( ISteamUGC* self, AccountID_t unAccountID, EUserUGCList eListType, EUGCMatchingUGCType eMatchingUGCType, EUserUGCListSortOrder eSortOrder, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage )
@@ -5442,6 +5523,100 @@ STEAMAPI_API void SteamAPI_ISteamTV_RemoveRegion( ISteamTV* self, uint32 unRegio
     return self->RemoveRegion(unRegionHandle);
 }
 
+// NOTE: this tree's SDK has no ISteamTimeline definition (see steam_timeline.h),
+// so the interface pointer is opaque here. These accessors route through
+// Steam_Client::GetISteamGenericInterface, which now has a Timeline branch
+// (returns the safe stub as void*). The exports keep flat-API loaders from
+// failing outright on these symbols.
+class ISteamTimeline;
+
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v001()
+{
+    return (ISteamTimeline *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMTIMELINE_INTERFACE_V001");
+}
+
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v002()
+{
+    return (ISteamTimeline *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMTIMELINE_INTERFACE_V002");
+}
+
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v003()
+{
+    return (ISteamTimeline *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMTIMELINE_INTERFACE_V003");
+}
+
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v004()
+{
+    return (ISteamTimeline *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMTIMELINE_INTERFACE_V004");
+}
+
+// SKYNET spec coverage: legacy-era families. Types are opaque here (SDK
+// headers live in sdk_includes; dispatch happens in Steam_Client).
+class ISteamAppDisableUpdate;
+class ISteamAppTicket;
+class ISteamGameStats;
+class ISteamBilling002;
+
+STEAMAPI_API ISteamGameServerItems001 *SteamAPI_SteamGameServerItems_v001()
+{
+    return (ISteamGameServerItems001 *)steam_client_get_generic_interface_with_fallback(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION001");
+}
+
+STEAMAPI_API ISteamGameServerItems002 *SteamAPI_SteamGameServerItems_v002()
+{
+    return (ISteamGameServerItems002 *)steam_client_get_generic_interface_with_fallback(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION002");
+}
+
+STEAMAPI_API ISteamGameServerItems003 *SteamAPI_SteamGameServerItems_v003()
+{
+    return (ISteamGameServerItems003 *)steam_client_get_generic_interface_with_fallback(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION003");
+}
+
+STEAMAPI_API ISteamGameServerItems *SteamAPI_SteamGameServerItems_v004()
+{
+    return (ISteamGameServerItems *)steam_client_get_generic_interface_with_fallback(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "STEAMGAMESERVERITEMS_INTERFACE_VERSION004");
+}
+
+STEAMAPI_API ISteamUserItems001 *SteamAPI_SteamUserItems_v001()
+{
+    return (ISteamUserItems001 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMUSERITEMS_INTERFACE_VERSION001");
+}
+
+STEAMAPI_API ISteamUserItems002 *SteamAPI_SteamUserItems_v002()
+{
+    return (ISteamUserItems002 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMUSERITEMS_INTERFACE_VERSION002");
+}
+
+STEAMAPI_API ISteamUserItems003 *SteamAPI_SteamUserItems_v003()
+{
+    return (ISteamUserItems003 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMUSERITEMS_INTERFACE_VERSION003");
+}
+
+STEAMAPI_API ISteamUserItems *SteamAPI_SteamUserItems_v004()
+{
+    return (ISteamUserItems *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMUSERITEMS_INTERFACE_VERSION004");
+}
+
+STEAMAPI_API ISteamAppDisableUpdate *SteamAPI_SteamAppDisableUpdate_v001()
+{
+    return (ISteamAppDisableUpdate *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "SteamAppDisableUpdate001");
+}
+
+STEAMAPI_API ISteamAppTicket *SteamAPI_SteamAppTicket_v001()
+{
+    return (ISteamAppTicket *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "STEAMAPPTICKET_INTERFACE_VERSION001");
+}
+
+STEAMAPI_API ISteamGameStats *SteamAPI_SteamGameStats_v001()
+{
+    return (ISteamGameStats *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "SteamGameStats001");
+}
+
+STEAMAPI_API ISteamBilling002 *SteamAPI_SteamBilling_v002()
+{
+    return (ISteamBilling002 *)steam_client_get_generic_interface_with_fallback(flat_hsteamuser(), flat_hsteampipe(), "SteamBilling002");
+}
+
 STEAMAPI_API ISteamParentalSettings *SteamAPI_SteamParentalSettings_v001()
 {
     return get_steam_client()->GetISteamParentalSettings(flat_hsteamuser(), flat_hsteampipe(), "STEAMPARENTALSETTINGS_INTERFACE_VERSION001");
@@ -5480,6 +5655,21 @@ STEAMAPI_API steam_bool SteamAPI_ISteamParentalSettings_BIsFeatureInBlockList( I
 STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v001()
 {
     return get_steam_client()->GetISteamRemotePlay(flat_hsteamuser(), flat_hsteampipe(), "STEAMREMOTEPLAY_INTERFACE_VERSION001");
+}
+
+STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v002()
+{
+    return get_steam_client()->GetISteamRemotePlay(flat_hsteamuser(), flat_hsteampipe(), "STEAMREMOTEPLAY_INTERFACE_VERSION002");
+}
+
+STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v003()
+{
+    return get_steam_client()->GetISteamRemotePlay(flat_hsteamuser(), flat_hsteampipe(), "STEAMREMOTEPLAY_INTERFACE_VERSION003");
+}
+
+STEAMAPI_API ISteamRemotePlay *SteamAPI_SteamRemotePlay_v004()
+{
+    return get_steam_client()->GetISteamRemotePlay(flat_hsteamuser(), flat_hsteampipe(), "STEAMREMOTEPLAY_INTERFACE_VERSION004");
 }
 
 STEAMAPI_API uint32 SteamAPI_ISteamRemotePlay_GetSessionCount( ISteamRemotePlay* self )
@@ -5567,6 +5757,26 @@ STEAMAPI_API ESteamNetworkingConnectionState SteamAPI_ISteamNetworkingMessages_G
     return self->GetSessionConnectionInfo(identityRemote, pConnectionInfo, pQuickStatus);
 }
 
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_SteamAPI_v013()
+{
+    return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_hsteamuser(), flat_hsteampipe(), "SteamNetworkingSockets013");
+}
+
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_SteamAPI_v013()
+{
+    return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "SteamNetworkingSockets013");
+}
+
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_v013()
+{
+    return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_hsteamuser(), flat_hsteampipe(), "SteamNetworkingSockets013");
+}
+
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_v013()
+{
+    return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "SteamNetworkingSockets013");
+}
+
 STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_SteamAPI_v012()
 {
     return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_hsteamuser(), flat_hsteampipe(), "SteamNetworkingSockets012");
@@ -5585,6 +5795,26 @@ STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_SteamAPI_v
 STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_SteamAPI_v011()
 {
     return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "SteamNetworkingSockets011");
+}
+
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_SteamAPI_v010()
+{
+    return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_hsteamuser(), flat_hsteampipe(), "SteamNetworkingSockets010");
+}
+
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_SteamAPI_v010()
+{
+    return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "SteamNetworkingSockets010");
+}
+
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_v010()
+{
+    return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_hsteamuser(), flat_hsteampipe(), "SteamNetworkingSockets010");
+}
+
+STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamGameServerNetworkingSockets_v010()
+{
+    return (ISteamNetworkingSockets *)get_steam_client()->GetISteamGenericInterface(flat_gs_hsteamuser(), flat_gs_hsteampipe(), "SteamNetworkingSockets010");
 }
 
 STEAMAPI_API ISteamNetworkingSockets *SteamAPI_SteamNetworkingSockets_SteamAPI_v009()
