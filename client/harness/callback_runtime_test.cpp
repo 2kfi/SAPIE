@@ -89,10 +89,13 @@ static bool pump_until(Networking *net, SteamCallResults *results, SteamCallBack
     return pred();
 }
 
-static void fail(const char *msg) { std::fprintf(stderr, "FAIL: %s\n", msg); std::exit(1); }
+static void fail(const char *msg) { std::fprintf(stderr, "FAIL: %s\n", msg); std::fflush(stderr); std::exit(1); }
 
 int main(int argc, char **argv)
 {
+    std::setvbuf(stdout, NULL, _IONBF, 0);
+    std::setvbuf(stderr, NULL, _IONBF, 0);
+    std::fprintf(stderr, "[runtime] starting callback runtime harness\n");
     const char *host = argc > 1 ? argv[1] : "127.0.0.1";
     uint16 port = argc > 2 ? (uint16)std::atoi(argv[2]) : 0;
     const char *user = argc > 3 ? argv[3] : "alice";
@@ -147,7 +150,7 @@ int main(int argc, char **argv)
     if (g_cap.validate_response.load() != (int)k_EAuthSessionResponseOK) fail("ValidateAuthTicketResponse_t not OK");
     std::printf("PASS runtime ValidateAuthTicketResponse_t steam_id=%llu response=%d\n", (unsigned long long)g_cap.validate_steam_id.load(), g_cap.validate_response.load());
 
-    Local_Storage ls("");
+    Local_Storage ls("sapie-callback-runtime-test");
     Steam_User_Stats stats(&settings_client, &ls, &results, &callbacks, NULL, &net);
     auto ready = std::chrono::steady_clock::now() + std::chrono::milliseconds(4000);
     while (std::chrono::steady_clock::now() < ready) {
