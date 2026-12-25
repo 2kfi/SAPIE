@@ -10,7 +10,8 @@ extern "C" {
 
 /*
  * UI-to-core contract. A caller with a different major version is rejected by
- * sapie_core_create with SAPIE_ERR_ABI_VERSION. Only this header is visible across the launcher/core ABI boundary. There is no socket, no JSON command channel and no Qt type here.
+ * sapie_core_create with SAPIE_ERR_ABI_VERSION. This is the public launcher/core
+ * ABI boundary: no socket, JSON command channel, or UI-toolkit types cross it.
  */
 #define SAPIE_CORE_ABI_VERSION 1u
 
