@@ -101,3 +101,11 @@ Still blocked (authoritative signatures/spec unavailable; left NULL, not fabrica
 - `SteamGameServer006-007`: no spec files in `tools/skynet/specs/`.
 - `SteamController002`: existing header/spec contains `unknown_ret` / unnamed params.
 - `SteamBilling002`: spec method names/signatures are unknown (`_unknown_fn_*`).
+
+
+### Final status (supersedes stale Follow-up 2 lines above)
+
+- Compile failures from missing vendored-SDK type declarations were fixed by removing runtime adapters (dispatch now returns NULL with an explicit debug reason) for: `SteamApps009` (`EGamePerformanceSetting`), `SteamRemotePlay003/004` (`RemotePlayInput_t`/`RemotePlayCursorID_t`), `SteamUser002/004/005/006/007` (`ELogonState`/`ERegistrySubTree`), `SteamUtils011` (`ESteamHardwareType`/`ESteamHardwareDefaultConfig`), and `SteamMatchMakingServers003` (`ISteamMatchmakingServerFriendsResponse`). No types were invented. `SteamUser001`/`SteamUser008` and `SteamRemotePlay002` adapters remain wired.
+- `SteamNetworkingSockets013` is NOT aliased to 012 and `STEAMUGC018` is NOT aliased to 017 (specs differ); both use ABI-layout adapters.
+- CI run 51799043246 for commit 8ff13f8: completed **success** ? all client matrix jobs (Windows/Linux x86/x64/ARM64, modern+legacy) passed `Configure and build`; native client tests ran and passed only on linux-x64 (modern+legacy), skipped elsewhere by workflow design.
+- `sapie_spec_abi_header_test` source is present but currently disabled in CMake, so it is not part of the passing ctest evidence above. No runtime adapter dispatch or Win32 x86 calling-convention validation is claimed.

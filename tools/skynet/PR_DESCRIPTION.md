@@ -42,3 +42,9 @@ It also makes unsafe/unverified mappings safe:
 - SteamFriends001-002 and SteamGameServer006-007 now return NULL (previously cast to incompatible layouts / missing spec).
 
 Remaining requested interfaces are still name-recognized/fallback-stubbed but **not ABI-verified** in this pass (see PORTING_NOTES.md). SteamBilling002 signatures remain unknown beyond slot count. No build/tests were run in this environment.
+
+## Final CI status (supersedes stale verification notes above)
+
+- Commit `8ff13f8`, CI run 51799043246: **completed success**. All 10 client matrix jobs (Windows x86/x64, Linux x86/x64/ARM64; modern+legacy) passed `Configure and build`; linux-x64 modern+legacy also passed `Run native client tests` (ctest). Other targets skip native tests by workflow design (compile-only).
+- Interfaces depending on vendored-SDK types that are not declared in this tree (SteamApps009, SteamRemotePlay003/004, SteamUser002/004/005/006/007, SteamUtils011, SteamMatchMakingServers003, SteamTimeline V001-V004, plus SteamGameServer006-007/SteamController002/SteamBilling002) return NULL. No types/signatures were fabricated.
+- The spec ABI header test is currently disabled in CMake; no runtime dispatch or Win32 x86 calling-convention validation is claimed from this CI run.
