@@ -161,7 +161,7 @@ if(BUILD_TESTING)
   # Runtime Steamworks callback proof (GetAuthSessionTicketResponse_t,
   # ValidateAuthTicketResponse_t, UserStatsStored_t). Built/executed on native
   # linux-x64 (can link internal symbols); other targets use protocol harness.
-  if(SAPIE_ARCH STREQUAL "x64" AND NOT WIN32)
+  if(NOT CMAKE_CROSSCOMPILING AND UNIX AND NOT APPLE)
     add_executable(sapie_callback_runtime_test
       harness/callback_runtime_test.cpp)
     target_include_directories(sapie_callback_runtime_test PRIVATE
