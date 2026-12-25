@@ -4049,6 +4049,7 @@ fn library_overflow_popover(s: &SapieApp, path: &str, has_app_id: bool) -> El {
                             false,
                             |s, _| {
                                 s.pending_remove = None;
+                                s.metadata_menu_open = None;
                             },
                         )),
                 ],
@@ -9087,7 +9088,8 @@ mod tests {
             });
             click_preview_control(&mut runtime, &format!("library-game-remove-cancel-{key}"));
             runtime.update(|state, _| {
-                assert!(state.pending_remove.is_none(), "Cancel must dismiss removal confirmation");
+                assert!(state.pending_remove.is_none(), "Cancel must clear pending removal");
+                assert!(state.metadata_menu_open.is_none(), "Cancel must close the overflow menu");
             });
         }
     }
