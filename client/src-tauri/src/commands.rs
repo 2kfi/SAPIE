@@ -209,8 +209,6 @@ pub async fn launch_game(data: State<'_, AppState>, path: String) -> Result<u32>
 }
 
 #[tauri::command]
-
-#[tauri::command]
 pub async fn login(
     data: State<'_, AppState>,
     server: String,
