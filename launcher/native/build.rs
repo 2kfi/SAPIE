@@ -52,7 +52,7 @@ fn is_white_at(x: f64, y: f64) -> bool {
 
 fn alpha_mask(size: u32) -> Vec<u8> {
     let mut alpha = vec![0; (size * size) as usize];
-    let sample_count = (SAMPLES * SAMPLES) as u32;
+    let sample_count = SAMPLES * SAMPLES;
 
     for y in 0..size {
         for x in 0..size {
@@ -90,7 +90,7 @@ fn push_i32(bytes: &mut Vec<u8>, value: i32) {
 
 fn dib_image(size: u32, alpha: &[u8]) -> Vec<u8> {
     let xor_bytes = size * size * 4;
-    let mask_stride = ((size + 31) / 32) * 4;
+    let mask_stride = size.div_ceil(32) * 4;
     let mask_bytes = mask_stride * size;
     let image_bytes = xor_bytes + mask_bytes;
     let mut image = Vec::with_capacity((40 + image_bytes) as usize);
