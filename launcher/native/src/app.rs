@@ -1545,6 +1545,9 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     s.preview_mode = true;
     s.about_feedback = None;
     s.licenses_open = false;
+    s.notification_signature = None;
+    s.notification_deadline = None;
+    s.game_config_open = false;
     s.notice = if page == Page::About {
         None
     } else {
@@ -2588,15 +2591,6 @@ fn auth_view(s: &SapieApp, create_account: bool) -> El {
             tokens::danger(),
         ));
     }
-    if let Some(notice) = &s.notice {
-        form = form.child(banner(
-            "auth-notice",
-            "Status",
-            notice,
-            tokens::success(),
-        ));
-    }
-
     let page_key = if create_account { "create-account-page" } else { "sign-in-page" };
     let artwork = if let Some(image) = &s.login_background {
         el()
@@ -3694,11 +3688,7 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
         .child(action_button("library-inspector-folder", "Folder", false, |s, _| {
             s.open_selected_folder();
         }))
-        .child(library_overflow_menu(
-            s,
-            &record.exe_path,
-            record.appid.is_some_and(|id| id > 0),
-        ));
+        .child(library_overflow_trigger(s, &record.exe_path));
     panel.child(actions)
 }
 
@@ -4208,15 +4198,14 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             move |s, _| s.game_action(play_path.clone(), GameCommand::Play, "Launching game", Page::Game),
         ));
     }
-    if exists {
-        let configure_path = path.clone();
-        hero_actions = hero_actions.child(action_button(
-            "game-configure-hero",
-            "Configure",
-            false,
-            move |s, _| s.open_game_configuration(configure_path.clone()),
-        ));
-    } else {
+    let configure_path = path.clone();
+    hero_actions = hero_actions.child(action_button(
+        "game-configure-hero",
+        "Configure",
+        false,
+        move |s, _| s.open_game_configuration(configure_path.clone()),
+    ));
+    if !exists {
         let appid = record.appid;
         hero_actions = hero_actions.child(action_button(
             "game-locate-executable",
@@ -8097,6 +8086,9 @@ mod tests {
             error: None,
             error_title: None,
             notice: None,
+            notification_signature: None,
+            notification_deadline: None,
+            game_config_open: false,
             log_cache: String::new(),
             worker: Latest::default(),
             metadata_worker: Latest::default(),
