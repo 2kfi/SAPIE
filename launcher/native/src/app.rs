@@ -6791,7 +6791,7 @@ fn activity_view(s: &SapieApp) -> El {
             .child(text("◌").font(TextStyle::new(24.0, 600.0)).color(tokens::accent()))
             .child(text("Loading activity").font(card_heading_style()).color(tokens::text_color()))
             .child(body_muted("Fetching statistics and achievements from your SAPIE server."))
-    } else if let Some(error) = s.error.as_deref() {
+    } else if let Some(error) = s.error.clone() {
         activity_empty_panel(
             "activity-error",
             "!",
