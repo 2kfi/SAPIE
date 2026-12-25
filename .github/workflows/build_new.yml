@@ -118,6 +118,14 @@ jobs:
           # flows, proving server-side callback-driving frames and ack semantics.
           cd tools/harness
           go run .
+      - name: Runtime Steamworks callback proof (C++ client, native linux-x64)
+        if: matrix.target == 'linux-x64'
+        run: |
+          set -euo pipefail
+          BIN="$PWD/build/${{ matrix.target }}-${{ matrix.era }}/sapie_callback_runtime_test"
+          test -x "$BIN"
+          cd tools/harness
+          SAPIE_CALLBACK_RUNTIME_TEST_BIN="$BIN" go run .
       - name: C++ compiler cache statistics
         if: always()
         run: ccache --show-stats

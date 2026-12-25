@@ -10,6 +10,8 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -413,6 +415,20 @@ func run() error {
 		return fmt.Errorf("bob could not read alice's submitted stat")
 	}
 	fmt.Println("PASS StatsSet ack honesty and cross-client persistence")
+
+	// Optional: run the C++ Steamworks callback runtime harness against this
+	// same running server (proves GetAuthSessionTicketResponse_t,
+	// ValidateAuthTicketResponse_t, UserStatsStored_t at runtime).
+	if bin := os.Getenv("SAPIE_CALLBACK_RUNTIME_TEST_BIN"); bin != "" {
+		host, port, _ := net.SplitHostPort(gameLn.Addr().String())
+		cmd := exec.Command(bin, host, port, "harness-alice", "alice-pw", fmt.Sprintf("%d", alice.SteamID))
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("C++ callback runtime harness: %w", err)
+		}
+		fmt.Println("PASS C++ Steamworks callback runtime harness (GetAuthSessionTicketResponse_t, ValidateAuthTicketResponse_t, UserStatsStored_t)")
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, adminURL+"/api/v1/accounts", nil)
 	if err != nil {
