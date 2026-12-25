@@ -37,7 +37,7 @@ grep -Fqx "Icon=io.github.2kfi.sapie" "$desktop"
 grep -Fqx "StartupWMClass=io.github.2kfi.sapie" "$desktop"
 test -s "$icon"
 test -s "$executable"
-test -s "$smoke_home/.local/opt/sapie/resources/steam_api" 2>/dev/null || test -d "$smoke_home/.local/opt/sapie/resources/steam_api"
+test -d "$smoke_home/.local/opt/sapie/resources/steam_api"
 
 HOME="$smoke_home" XDG_DATA_HOME="$data_home" "$smoke_home/.local/opt/sapie/uninstall.sh"
 test ! -e "$smoke_home/.local/opt/sapie"
