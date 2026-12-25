@@ -475,20 +475,25 @@ pub fn game_command(executable: &str, command: GameCommand) -> Result<(LauncherS
 
     let message = match command {
         GameCommand::Play => {
+            let token = platform
+                .keychain()
+                .get()
+                .ok()
+                .flatten()
+                .filter(|value| !value.is_empty());
             let pid = if record.is_remote() {
                 game::launch_remote(executable, &record, &platform)
                     .map_err(|error| error.to_string())?
-            } else {
-                if !record.configured {
-                    return Err("Install and configure SAPIE for this game before launching it.".to_owned());
+            } else if record.configured {
+                if let Some(token) = token.as_deref() {
+                    game::launch(executable, &record, token, &platform)
+                        .map_err(|error| error.to_string())?
+                } else {
+                    game::launch_local(executable, &record, &platform)
+                        .map_err(|error| error.to_string())?
                 }
-                let token = platform
-                    .keychain()
-                    .get()
-                    .map_err(|error| error.to_string())?
-                    .filter(|value| !value.is_empty())
-                    .ok_or_else(|| "Sign in before launching this game.".to_owned())?;
-                game::launch(executable, &record, &token, &platform)
+            } else {
+                game::launch_local(executable, &record, &platform)
                     .map_err(|error| error.to_string())?
             };
             record.last_played = Some(auth::now_secs());
