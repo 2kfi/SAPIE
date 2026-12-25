@@ -1363,9 +1363,10 @@ mod tests {
         unsafe { sapie_core_destroy(core) };
         let _ = std::fs::remove_dir_all(&dir);
     }
+
     #[test]
     #[allow(deprecated)]
-    fn steamstub_unpack_abi_symbol_returns_unsupported_without_a_path() {
+    fn steamstub_unpack_abi_symbol_returns_unsupported_and_clears_output() {
         let mut core: *mut SapieCore = ptr::null_mut();
         assert_eq!(
             unsafe { sapie_core_create_fake(ABI_VERSION, None, ptr::null_mut(), &mut core) },
