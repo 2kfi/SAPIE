@@ -1,3 +1,8 @@
+#include "../dll/common_includes.h"
+#ifdef PRINT_DEBUG
+#undef PRINT_DEBUG
+#endif
+#define PRINT_DEBUG(...)
 #include "../dll/base.h"
 #include "../dll/network.h"
 #include "../dll/settings.h"
@@ -92,7 +97,8 @@ int main(int argc, char **argv)
     uint16 port = argc > 2 ? (uint16)std::atoi(argv[2]) : 0;
     const char *user = argc > 3 ? argv[3] : "alice";
     const char *pass = argc > 4 ? argv[4] : "alice-pw";
-    if (port == 0) { std::fprintf(stderr, "usage: %s <host> <port> <user> <pass>\n", argv[0]); return 2; }
+    const char *expected_steam_id = argc > 5 ? argv[5] : NULL;
+    if (port == 0) { std::fprintf(stderr, "usage: %s <host> <port> <user> <pass> [steam_id]\n", argv[0]); return 2; }
 
     Settings settings_client(CSteamID(), CGameID(480), "cli", "en", false);
     settings_client.sapie_enabled = true;
@@ -114,6 +120,14 @@ int main(int argc, char **argv)
     callbacks.addCallBack(UserStatsStored_t::k_iCallback, &scb);
 
     Auth_Ticket_Manager mgr(&settings_client, &net, &callbacks);
+
+    // Allow SAPIE login/connect to complete.
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(5000);
+    while (std::chrono::steady_clock::now() < deadline) {
+        net.Run(); callbacks.runCallBacks(); results.runCallResults();
+        if (net.sapie_connected()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
 
     char ticket_buf[1024] = {};
     uint32 ticket_len = 0;

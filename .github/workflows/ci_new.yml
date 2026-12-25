@@ -106,22 +106,21 @@ jobs:
       # error"). The old-client sim therefore runs only via the native
       # linux-x64 ctest step above; Win32 runtime validation would need a
       # separate non-container Windows job or Wine (not claimed here).
-      - name: Prove ticket/stats callbacks (protocol harness, runs server in background)
+      - name: Prove callbacks (Go harness + native C++ Steamworks callback runtime)
         run: |
           set -euo pipefail
           # Harness starts a SAPIE server in-process and runs two clients through
           # TicketRequest/Response + TicketValidate/Response + StatsSet/StatsSetResponse
-          # flows, proving server-side callback-driving frames and ack semantics.
+          # flows, proving callback-driving frames and ack semantics.
+          # On native linux-x64 it also runs the compiled C++ callback_runtime_test
+          # which asserts GetAuthSessionTicketResponse_t, ValidateAuthTicketResponse_t,
+          # and UserStatsStored_t are emitted at runtime by the Steamworks client code.
+          if [ "${{ matrix.target }}" = "linux-x64" ]; then
+            export SAPIE_CALLBACK_RUNTIME_TEST_BIN="$PWD/build/${{ matrix.target }}-${{ matrix.era }}/sapie_callback_runtime_test"
+            test -x "$SAPIE_CALLBACK_RUNTIME_TEST_BIN"
+          fi
           cd tools/harness
           go run .
-      - name: Runtime Steamworks callback proof (C++ client, native linux-x64)
-        if: matrix.target == 'linux-x64'
-        run: |
-          set -euo pipefail
-          BIN="$PWD/build/${{ matrix.target }}-${{ matrix.era }}/sapie_callback_runtime_test"
-          test -x "$BIN"
-          cd tools/harness
-          SAPIE_CALLBACK_RUNTIME_TEST_BIN="$BIN" go run .
       - name: C++ compiler cache statistics
         if: always()
         run: ccache --show-stats
