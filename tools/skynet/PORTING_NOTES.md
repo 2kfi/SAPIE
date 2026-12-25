@@ -109,3 +109,12 @@ Still blocked (authoritative signatures/spec unavailable; left NULL, not fabrica
 - `SteamNetworkingSockets013` is NOT aliased to 012 and `STEAMUGC018` is NOT aliased to 017 (specs differ); both use ABI-layout adapters.
 - CI run 51799043246 for commit 8ff13f8: completed **success** ? all client matrix jobs (Windows/Linux x86/x64/ARM64, modern+legacy) passed `Configure and build`; native client tests ran and passed only on linux-x64 (modern+legacy), skipped elsewhere by workflow design.
 - `sapie_spec_abi_header_test` source is present but currently disabled in CMake, so it is not part of the passing ctest evidence above. No runtime adapter dispatch or Win32 x86 calling-convention validation is claimed.
+
+
+### Update: spec test enabled, Tier A/B + old-client sim added
+
+Supersedes the ?spec test disabled? note above:
+- `sapie_spec_abi_header_test` is now enabled in `client/CMakeLists.txt` (`BUILD_TESTING`; CI Release builds run it, `-DBUILD_TESTING=OFF` packaging excludes it, nothing test-related is installed). It **passed** on linux-x64 CI ctest.
+- Added runtime tests (all passed on linux-x64 ctest, 6/6 in run for `0e7774b` era log): `sapie_legacy_vtable_test` (Tier A raw-vtable slot presence + discriminating slots 12/48), `sapie_legacy_dispatch_test` (Tier B call-through with adapter safe-default/delegated assertions), and `sapie_old_client_sim_test` (historical-headers-only old-game simulation via public API).
+- Windows client jobs are MinGW cross-builds inside a Linux container; their executables cannot run there (`exec format error`), so Windows targets are compile-tested only. Win32 runtime/calling-convention validation is not claimed.
+- Final CI for this state: run 51806767144 (`5dfa41f`) completed success (all client matrix builds; native ctest on linux-x64 modern+legacy).

@@ -48,3 +48,11 @@ Remaining requested interfaces are still name-recognized/fallback-stubbed but **
 - Commit `8ff13f8`, CI run 51799043246: **completed success**. All 10 client matrix jobs (Windows x86/x64, Linux x86/x64/ARM64; modern+legacy) passed `Configure and build`; linux-x64 modern+legacy also passed `Run native client tests` (ctest). Other targets skip native tests by workflow design (compile-only).
 - Interfaces depending on vendored-SDK types that are not declared in this tree (SteamApps009, SteamRemotePlay003/004, SteamUser002/004/005/006/007, SteamUtils011, SteamMatchMakingServers003, SteamTimeline V001-V004, plus SteamGameServer006-007/SteamController002/SteamBilling002) return NULL. No types/signatures were fabricated.
 - The spec ABI header test is currently disabled in CMake; no runtime dispatch or Win32 x86 calling-convention validation is claimed from this CI run.
+
+
+## Update: ABI tests enabled and passing (linux-x64)
+
+- `sapie_spec_abi_header_test` enabled in CMake `BUILD_TESTING`: passed on linux-x64 CI ctest (spec/header slot, signature, and arg checks; unknown-type slots reported unverified).
+- Runtime dispatch evidence on linux-x64 ctest (6/6 passing): Tier A raw-vtable test, Tier B call-through test, and old-client simulation test (historical headers only, public API, incl. v013 4-arg `SendMessages` and v018 3-arg `SetItemTags`).
+- Windows/Linux-x86/ARM64 client jobs are compile-only in CI (MinGW cross-builds in a Linux container cannot execute); Win32 runtime validation is not claimed.
+- Final CI: run 51806767144 (`5dfa41f`) completed success.
