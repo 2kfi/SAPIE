@@ -9084,6 +9084,10 @@ mod tests {
             runtime.update(|state, _| {
                 assert_eq!(state.pending_remove.as_deref(), Some("/preview/quake.exe"));
             });
+            click_preview_control(&mut runtime, &format!("library-game-remove-cancel-{key}"));
+            runtime.update(|state, _| {
+                assert!(state.pending_remove.is_none(), "Cancel must dismiss removal confirmation");
+            });
         }
     }
 
