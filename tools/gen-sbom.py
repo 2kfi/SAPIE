@@ -12,12 +12,10 @@ FAMILIES = ("launcher-windows", "launcher-linux", "server", "dll", "web", "conta
 
 DECLARED = {
     "launcher-windows": [
-        ("Rune", "6e57ad774e94b3409cd24ba138678b43e7e9ff5a", "NOASSERTION", "native desktop UI framework, pinned upstream git revision"),
         ("Manrope", "vendored", "OFL-1.1", "UI font"),
         ("IBM Plex Mono", "vendored", "OFL-1.1", "machine-value font"),
     ],
     "launcher-linux": [
-        ("Rune", "6e57ad774e94b3409cd24ba138678b43e7e9ff5a", "NOASSERTION", "native desktop UI framework, pinned upstream git revision"),
         ("Manrope", "vendored", "OFL-1.1", "UI font"),
         ("IBM Plex Mono", "vendored", "OFL-1.1", "machine-value font"),
     ],
@@ -43,11 +41,39 @@ def slug(text):
 
 
 def cargo_components(repo):
-    path = repo / "launcher/Cargo.lock"
-    if not path.is_file():
-        return []
-    data = tomllib.loads(path.read_text())
-    return [(p["name"], p["version"], "NOASSERTION", "Rust crate, see Cargo.lock") for p in data.get("package", [])]
+    """Return the third-party crates from both launcher dependency graphs."""
+    lockfiles = (
+        repo / "launcher/Cargo.lock",
+        repo / "launcher/native/Cargo.lock",
+    )
+    missing = [str(path.relative_to(repo)) for path in lockfiles if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            "Required Cargo lockfile(s) missing: " + ", ".join(missing)
+        )
+
+    components = []
+    for path in lockfiles:
+        data = tomllib.loads(path.read_text())
+        for package_info in data.get("package", []):
+            # Workspace packages are SAPIE's own code, not third-party components.
+            source = package_info.get("source")
+            if source is None:
+                continue
+
+            name = package_info["name"]
+            version = package_info["version"]
+            comment = "Rust crate, resolved in the launcher Cargo lockfiles"
+
+            # Preserve the reviewed upstream commit, not merely the crate version.
+            if name == "rune" and "github.com/anomalyco/rune" in source:
+                name = "Rune"
+                version = source.rsplit("#", 1)[-1]
+                comment = "native desktop UI framework, pinned upstream git revision"
+
+            components.append((name, version, "NOASSERTION", comment))
+
+    return components
 
 
 def go_components(repo):
