@@ -17,7 +17,7 @@
 
 **SAPIE (Steam API Emulator)** is a non-commercial, self-hosted Steam API compatibility project for older PC games you already own. It gives supported games an online backend you control, so you can keep playing with friends without depending on the Steam client and the original online services.
 
-SAPIE's goal: **keep the games you own playable with friends, using a server you control.**
+SAPIE's goal: **keep the games you own playable, with or without a server.** The desktop launcher and local game library work standalone; a self-hosted SAPIE server is optional and enables shared online features.
 
 SAPIE is an independent project. It is not affiliated with, endorsed by, or connected to Valve or Steam. Compatibility is game-specific; not every Steam game or online feature is supported.
 
@@ -39,10 +39,10 @@ SAPIE combines four parts:
 - **Lobbies:** create, browse, join, and invite friends to game sessions.
 - **Achievements and stats:** store and retrieve supported game achievements and statistics.
 - **Peer networking:** direct UDP traffic when a peer route is available, with server relay fallback.
-- **A desktop game library:** add installed games, inspect detected details, launch them, repair the SAPIE library, or restore the original game library.
+- **A desktop game library:** add installed games, inspect detected details, launch them locally without a server, repair the SAPIE library, or restore the original game library.
 - **Remote game library support:** an operator-managed catalog of game packages that the launcher can browse.
 
-The server owns account identity and shared online state. The game-side library provides the compatibility layer, and the launcher handles local game setup.
+The server owns account identity and shared online state. The game-side library provides the compatibility layer, and the launcher handles local game setup. The launcher can also run in standalone mode: local game management and direct launch do not require an account or server. See the [standalone/offline launcher guide](docs/OFFLINE-LAUNCHER.md).
 
 ## Screenshots
 
@@ -87,7 +87,7 @@ Get the latest release from the **[SAPIE Releases page](https://github.com/2kfi/
 
 For the simplest setup, download the full server bundle for the machine that will host your SAPIE server. It includes the server, launcher, game-side libraries, and web UI.
 
-### 2. Start your server
+### 2. Optional: start your server
 
 From the extracted bundle, start the server with registration enabled for initial account creation:
 
@@ -111,7 +111,7 @@ Default listeners:
 
 The first start generates an admin token and prints it in the server log. It is saved in the database for later restarts. Keep it private.
 
-### 3. Create your accounts
+### 3. Optional: create your accounts
 
 Open **http://127.0.0.1:8081** on the server itself, or use `http://your-server-ip:8081` from another device on your network.
 
@@ -123,9 +123,11 @@ Create the accounts you need, then restart the server without `--allow-register`
 
 ### 4. Add and launch a game
 
-Start `launcher/sapie-launcher` (or `launcher/sapie-launcher.exe` on Windows), sign in using your SAPIE server address, and add a game by selecting its installed executable.
+For **standalone local play**, skip the server and account steps above. Open the launcher, add an already-installed game's executable, then select **Play**. Sign in only when you need SAPIE's shared online features.
 
-Review the detected platform, interface era, and AppID before adding it to your library. The launcher installs the matching compatibility library, keeps an original backup, and lets you launch the game from your library.
+Start `launcher/sapie-launcher` (or `launcher/sapie-launcher.exe` on Windows). For server-backed features, sign in using your SAPIE server address. For standalone use, skip sign-in and add an installed game's executable directly.
+
+Review the detected platform, interface era, and AppID before installing SAPIE's compatibility library. The launcher keeps an original backup, and you can still manage or restore that library later. Direct local launch does not require SAPIE's library or a server session.
 
 For the full walkthrough and manual setup, see the **[Quickstart guide](docs/QUICKSTART.md)**.
 

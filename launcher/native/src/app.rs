@@ -74,8 +74,25 @@ enum Page {
     Logs,
 }
 
-fn initial_page(authenticated: bool) -> Page {
-    if authenticated { Page::Library } else { Page::SignIn }
+fn initial_page() -> Page {
+    Page::Library
+}
+
+fn clear_missing_local_session(state: &mut LauncherState) {
+    let platform = SystemPlatform;
+    let has_token = platform
+        .keychain()
+        .get()
+        .ok()
+        .flatten()
+        .is_some_and(|token| !token.is_empty());
+    if !has_token {
+        // Keep the saved server address and username so the user can reconnect later,
+        // but do not expose account-only navigation without a locally available token.
+        state.steam_id = None;
+        state.persona_name = None;
+        state.token_expires_at = None;
+    }
 }
 
 impl Page {
@@ -219,7 +236,7 @@ impl SapieApp {
     fn new() -> Self {
         // A Rune --scene invocation is a fixture preview, not the user's live profile.
         let preview_mode = std::env::args().any(|argument| argument == "--scene");
-        let (state, initial_error) = if preview_mode {
+        let (mut state, initial_error) = if preview_mode {
             (LauncherState::default(), None)
         } else {
             match service::load_state() {
@@ -232,15 +249,9 @@ impl SapieApp {
         } else {
             service::cached_game_metadata(&state)
         };
-        let platform = SystemPlatform;
-        let has_token = !preview_mode
-            && platform
-                .keychain()
-                .get()
-                .ok()
-                .flatten()
-                .is_some_and(|token| !token.is_empty());
-        let authenticated = has_token && state.username.is_some();
+        if !preview_mode {
+            clear_missing_local_session(&mut state);
+        }
         let update_channel = state
             .preferences
             .get("update_channel")
@@ -256,7 +267,7 @@ impl SapieApp {
             server: TextEdit::new(state.server.clone().unwrap_or_default()),
             username: TextEdit::new(state.username.clone().unwrap_or_default()),
             state,
-            page: initial_page(authenticated),
+            page: initial_page(),
             selected_game: None,
             pending_remove: None,
             pending_remote_uninstall: None,
@@ -384,7 +395,11 @@ impl SapieApp {
         if page == Page::Game {
             self.load_selected_game_options();
         }
-        if page == Page::AddGame && self.remote_catalog.is_none() && !self.busy {
+        if page == Page::AddGame
+            && self.state.steam_id.is_some()
+            && self.remote_catalog.is_none()
+            && !self.busy
+        {
             self.load_remote_catalog();
         }
         if page == Page::RemoteStore {
@@ -1292,7 +1307,10 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
     let refresh_metadata_after_state = matches!(&result, Ok(WorkResult::State { .. }))
         && (s.page != Page::AddGame || s.auto_detect_metadata);
     match result {
-        Ok(WorkResult::State { state, message, page }) => {
+        Ok(WorkResult::State { mut state, message, page }) => {
+            if !s.preview_mode {
+                clear_missing_local_session(&mut state);
+            }
             s.state = state;
             s.server.replace_text(s.state.server.clone().unwrap_or_default());
             s.username
@@ -1365,7 +1383,10 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.notice = s.remote_install_status.clone();
             s.offline = false;
         }
-        Ok(WorkResult::RemoteUninstall { game_id, value, state }) => {
+        Ok(WorkResult::RemoteUninstall { game_id, value, mut state }) => {
+            if !s.preview_mode {
+                clear_missing_local_session(&mut state);
+            }
             s.state = state;
             let removed = value["removed_files"].as_u64().unwrap_or_default();
             let restored = value["restored_files"].as_u64().unwrap_or_default();
@@ -1827,6 +1848,13 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
             "Server-backed features are unavailable. Your local library remains available.",
             tokens::warning(),
         ));
+    } else if s.state.steam_id.is_none() && s.page == Page::Library && !s.preview_mode {
+        content.push(banner(
+            "local-mode-banner",
+            "Standalone mode",
+            "Your local library works without a SAPIE server. Connect a server only for friends, lobbies, and SAPIE-backed online features.",
+            tokens::accent(),
+        ));
     }
     let page = page_view(s, page_width);
     if narrow_page || library_page || add_game_page {
@@ -1985,18 +2013,21 @@ fn brand_mark(s: &SapieApp, size: f32) -> El {
 }
 
 fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
+    let server_features_available = s.preview_mode || s.state.steam_id.is_some();
     let account_name = s.state.persona_name.as_deref()
         .or(s.state.username.as_deref())
         .unwrap_or("Account");
     let account_label = if empty_home && s.preview_mode {
         "Preview account".to_owned()
+    } else if s.state.steam_id.is_none() {
+        "Local mode".to_owned()
     } else if window_width < 720.0 {
         "Account".to_owned()
     } else {
         account_name.to_owned()
     };
     let compact_navigation = window_width < 720.0;
-    let show_server_actions = window_width >= 1120.0;
+    let show_server_actions = window_width >= 1120.0 && server_features_available;
     let social_active = matches!(
         s.page,
         Page::Friends | Page::Requests | Page::Blocked | Page::Lobbies | Page::Activity
@@ -2024,8 +2055,10 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
     if !compact_navigation {
         navigation = navigation
             .child(nav_tab(s, Page::Home, "Home"))
-            .child(nav_tab(s, Page::Library, "Library"))
-            .child(nav_social_tab(s, social_active));
+            .child(nav_tab(s, Page::Library, "Library"));
+        if server_features_available {
+            navigation = navigation.child(nav_social_tab(s, social_active));
+        }
     }
     let mut bar = row()
         .key("top-navigation")
@@ -2085,6 +2118,7 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
                 .child(text("Add game").font(button_text_style()).color(tokens::text_color())),
         );
     }
+    if server_features_available {
     bar = bar.child(
         row()
             .key("nav-notifications")
@@ -2110,6 +2144,7 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
                 text("•").font(body_text_style()).color(tokens::secondary())
             }),
     );
+    }
     let account_initial = account_name.chars().next().unwrap_or('A').to_ascii_uppercase().to_string();
     let account_open = s.nav_menu_open.as_deref() == Some("account");
     bar = bar.child(
@@ -2154,13 +2189,18 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
 }
 
 fn nav_menu_overlay(s: &SapieApp) -> Option<El> {
+    let server_features_available = s.preview_mode || s.state.steam_id.is_some();
     let (trigger, align, key, entries) = match s.nav_menu_open.as_deref()? {
         "sapie" => (
             "nav-sapie-menu",
             Align::Start,
             "sapie-menu-row",
             vec![
-                menu_page_item("nav-remote-store", "Server Library", Page::RemoteStore),
+                if server_features_available {
+                    menu_page_item("nav-remote-store", "Server Library", Page::RemoteStore)
+                } else {
+                    menu_page_item("nav-connect-server-from-sapie-menu", "Connect to SAPIE", Page::SignIn)
+                },
                 menu_page_item("nav-downloads", "Downloads", Page::Downloads),
                 menu_page_item("nav-settings", "Settings", Page::Settings),
                 menu_page_item("nav-logs", "Logs", Page::Logs),
@@ -2196,8 +2236,16 @@ fn nav_menu_overlay(s: &SapieApp) -> Option<El> {
             Align::End,
             "account-menu-row",
             vec![
-                menu_page_item("nav-account-settings", "Account", Page::Settings),
-                destructive_button("nav-sign-out", "Sign out", |s, _| perform_sign_out(s)),
+                if server_features_available {
+                    menu_page_item("nav-account-settings", "Account", Page::Settings)
+                } else {
+                    menu_page_item("nav-connect-server", "Connect to SAPIE", Page::SignIn)
+                },
+                if server_features_available {
+                    destructive_button("nav-sign-out", "Sign out", |s, _| perform_sign_out(s))
+                } else {
+                    menu_page_item("nav-local-settings", "Settings", Page::Settings)
+                },
             ],
         ),
         _ => return None,
@@ -2416,7 +2464,7 @@ fn perform_sign_out(s: &mut SapieApp) {
         Ok(WorkResult::State {
             state,
             message,
-            page: Some(Page::SignIn),
+            page: Some(Page::Library),
         })
     });
 }
@@ -2508,9 +2556,9 @@ fn auth_view(s: &SapieApp, create_account: bool) -> El {
                 .color(tokens::text_color()),
         )
         .child(body_text(if create_account {
-            "Create an account on this SAPIE server to use your Library and server features."
+            "Create an account on this SAPIE server to enable friends, lobbies, and other server features."
         } else {
-            "Sign in to your SAPIE server to open your local game Library."
+            "Connect to a SAPIE server for friends, lobbies, and online integration. Your local game Library is available without signing in."
         }))
         .child(field_label("Server address"))
         .child(server)
@@ -2566,6 +2614,12 @@ fn auth_view(s: &SapieApp, create_account: bool) -> El {
                         |s, _| s.navigate(Page::CreateAccount),
                     )),
             )
+            .child(action_button(
+                "continue-offline",
+                "Continue offline",
+                false,
+                |s, _| s.navigate(Page::Library),
+            ))
             .child(body_muted(
                 "Your password is only used to sign in. Session tokens stay in your operating system credential store.",
             ));
@@ -3233,17 +3287,9 @@ fn home_game_rail(
 }
 
 fn game_is_ready(record: &GameRecord) -> bool {
-    if !Path::new(&record.exe_path).is_file() || !record.is_installed() {
-        return false;
-    }
-    if record.is_remote() {
-        return true;
-    }
-    record.configured
-        && record
-            .library
-            .as_deref()
-            .is_some_and(|library| Path::new(library).is_file())
+    // A locally installed executable can be launched without SAPIE configuration.
+    // Remote records additionally require their managed installation root to exist.
+    Path::new(&record.exe_path).is_file() && record.is_installed()
 }
 
 
@@ -8159,7 +8205,7 @@ mod tests {
     use rune::{Env, Runtime};
 
     #[test]
-    fn local_game_is_not_ready_until_its_sapie_library_exists() {
+    fn local_game_is_playable_without_a_sapie_library() {
         let root = std::env::temp_dir().join(format!("sapie-ready-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -8167,13 +8213,13 @@ mod tests {
         let library = root.join("steam_api64.dll");
         std::fs::write(&executable, b"game").unwrap();
 
-        let mut record = GameRecord::new(executable.to_str().unwrap());
-        record.configured = true;
-        record.library = Some(library.to_string_lossy().into_owned());
-        assert!(!game_is_ready(&record));
-
-        std::fs::write(&library, b"sapie").unwrap();
+        let record = GameRecord::new(executable.to_str().unwrap());
         assert!(game_is_ready(&record));
+
+        let mut configured = record.clone();
+        configured.configured = true;
+        configured.library = Some(library.to_string_lossy().into_owned());
+        assert!(game_is_ready(&configured));
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -8514,9 +8560,25 @@ mod tests {
     }
 
     #[test]
-    fn authenticated_startup_routes_to_the_local_library() {
-        assert_eq!(initial_page(true), Page::Library);
-        assert_eq!(initial_page(false), Page::SignIn);
+    fn standalone_library_offers_server_connection_without_social_navigation() {
+        let mut state = test_state();
+        state.page = Page::Library;
+        state.nav_menu_open = Some("account".to_owned());
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("local-mode-banner").is_some());
+        assert!(runtime.find("nav-social-tab").is_none());
+        assert!(runtime.find("nav-connect-server").is_some());
+    }
+
+    #[test]
+    fn startup_routes_directly_to_the_local_library() {
+        assert_eq!(initial_page(), Page::Library);
     }
 
     #[test]

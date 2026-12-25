@@ -470,6 +470,56 @@ fn write_launch_token(dir: &Path, token: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+fn clear_launch_token(dir: &Path) -> Result<()> {
+    let settings = scoped(dir, "steam_settings")?;
+    let settings_metadata = match fs::symlink_metadata(&settings) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    if settings_metadata.file_type().is_symlink() || !settings_metadata.is_dir() {
+        return Err(CommandError::path(
+            ErrorKind::InvalidPath,
+            &settings,
+            "Refusing to inspect a non-directory steam_settings path.",
+        ));
+    }
+
+    let token_path = scoped(&settings, TOKEN_FILE_NAME)?;
+    match fs::symlink_metadata(&token_path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err(CommandError::path(
+                    ErrorKind::InvalidPath,
+                    &token_path,
+                    "Refusing to remove a non-regular SAPIE client token file.",
+                ));
+            }
+            fs::remove_file(token_path)?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
+}
+
+/// Launch a locally installed game as a normal desktop process.
+///
+/// This path deliberately does not require a SAPIE account, server address, session token,
+/// or an installed SAPIE compatibility library. Server-backed Steamworks functionality is
+/// therefore not available unless the game has separately been configured for SAPIE.
+pub fn launch_local(path: &str, record: &GameRecord, platform: &dyn Platform) -> Result<u32> {
+    let (exe, dir) = canonical_game(path)?;
+    // Do not let a previous online launch leave a reusable SAPIE session in standalone mode.
+    clear_launch_token(&dir)?;
+    platform.process().spawn(
+        &exe,
+        &dir,
+        &record.launch_args,
+        record.ld_preload.as_deref(),
+    )
+}
+
 /// Launch a game installed from the remote library without applying the SAPIE
 /// Steam-interface wrapper. The selected executable must remain inside its
 /// recorded managed installation root.
@@ -586,6 +636,42 @@ mod tests {
 
     const ORIGINAL: &[u8] = b"SteamUser019\0SteamClient017\0";
     const FOREIGN: &[u8] = b"someone-elses-backup SteamUser016\0";
+
+    #[test]
+    fn local_launch_does_not_require_configuration_or_create_a_session_token() {
+        let root = temp_dir("local-launch");
+        let exe = fake_exe(&root, "game.exe");
+        let mut record = GameRecord::new(exe.to_str().unwrap());
+        record.launch_args = vec!["-windowed".into()];
+        let fake = FakePlatform::default();
+
+        let pid = launch_local(exe.to_str().unwrap(), &record, &fake).unwrap();
+
+        assert_eq!(pid, 4242);
+        let calls = fake.spawned();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].exe, exe);
+        assert_eq!(calls[0].args, ["-windowed".to_string()]);
+        assert!(!root.join("steam_settings").join(TOKEN_FILE_NAME).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn local_launch_removes_a_previous_sapie_session_file() {
+        let root = temp_dir("local-launch-stale-token");
+        let exe = fake_exe(&root, "game.exe");
+        let token_path = root.join("steam_settings").join(TOKEN_FILE_NAME);
+        fs::create_dir_all(token_path.parent().unwrap()).unwrap();
+        fs::write(&token_path, r#"{"session_token":"stale"}"#).unwrap();
+        let record = GameRecord::new(exe.to_str().unwrap());
+        let fake = FakePlatform::default();
+
+        launch_local(exe.to_str().unwrap(), &record, &fake).unwrap();
+
+        assert!(!token_path.exists());
+        assert_eq!(fake.spawned().len(), 1);
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn remote_launch_uses_existing_process_platform_without_creating_sapie_token() {
