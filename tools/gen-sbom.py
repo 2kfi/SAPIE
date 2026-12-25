@@ -18,7 +18,6 @@ DECLARED = {
     ],
     "launcher-linux": [
         ("Rune", "6e57ad774e94b3409cd24ba138678b43e7e9ff5a", "NOASSERTION", "native desktop UI framework, pinned upstream git revision"),
-        ("Qt", "6.8", "LGPL-3.0-only", "dynamic, relink instructions in docs/THIRD_PARTY_NOTICES.md"),
         ("Manrope", "vendored", "OFL-1.1", "UI font"),
         ("IBM Plex Mono", "vendored", "OFL-1.1", "machine-value font"),
     ],
