@@ -241,14 +241,7 @@ jobs:
           path: launcher/native/src/
           if-no-files-found: error
       - name: Cargo check
-        run: cargo check --manifest-path launcher/native/Cargo.toml
-      - name: Export resolved native Cargo lockfile for SBOM bootstrap
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: native-cargo-lock-bootstrap
-          path: launcher/native/Cargo.lock
-          if-no-files-found: error
+        run: cargo check --locked --manifest-path launcher/native/Cargo.toml
       - name: UI, preview interaction and service tests
         run: cargo test --locked --manifest-path launcher/native/Cargo.toml
       - name: Cargo clippy
@@ -256,6 +249,35 @@ jobs:
       - name: Release build
         id: release-build
         run: cargo build --locked --manifest-path launcher/native/Cargo.toml --release
+      - name: Validate launcher release SBOM dependency coverage
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/sapie-sbom"
+          python3 tools/gen-sbom.py --tag ci --output-dir "$output" --repo "$GITHUB_WORKSPACE"
+          python3 - "$output" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          output = Path(sys.argv[1])
+          expected = {"Rune", "gilrs", "rfd", "fs2", "keyring", "ureq"}
+          rune_revision = "6e57ad774e94b3409cd24ba138678b43e7e9ff5a"
+
+          for family in ("launcher-windows", "launcher-linux"):
+              path = output / f"SBOM-ci-{family}.spdx.json"
+              packages = json.loads(path.read_text())["packages"]
+              by_name = {package["name"]: package for package in packages}
+              missing = sorted(expected - by_name.keys())
+              if missing:
+                  raise SystemExit(f"{family} SBOM is missing dependencies: {missing}")
+              if by_name["Rune"]["versionInfo"] != rune_revision:
+                  raise SystemExit(
+                      f"{family} SBOM has the wrong Rune revision: "
+                      f"{by_name['Rune']['versionInfo']}"
+                  )
+              print(f"{family}: {len(packages)} packages; launcher and core dependencies present")
+          PY
       - name: Fetch live public metadata for preview games
         if: runner.os == 'Linux'
         run: |
