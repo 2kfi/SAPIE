@@ -4217,7 +4217,6 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             move |s, _| s.open_game_configuration(configure_path.clone()),
         ));
     } else {
-        let locate_path = path.clone();
         let appid = record.appid;
         hero_actions = hero_actions.child(action_button(
             "game-locate-executable",
@@ -4454,9 +4453,268 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
         .gap(24.0)
         .child(col().w(238.0).child(metadata_sidebar))
         .child(col().grow(1.0).min_w(0.0).child(main));
-    page = page.child(columns);
-
     page.child(columns)
+}
+
+fn game_configuration_dialog(s: &SapieApp) -> El {
+    let Some(record) = s.selected_record() else {
+        return el().key("game-configuration-empty");
+    };
+    let path = record.exe_path.clone();
+    let exists = Path::new(&path).is_file();
+    let backup_exists = record.original_library.as_deref().is_some_and(|value| {
+        let backup = Path::new(value);
+        backup.is_file() && backup.file_name().is_some_and(|name| {
+            name.to_string_lossy().ends_with(".sapie-original.bak")
+        })
+    });
+
+    let cover_path = path.clone();
+    let choose_cover = action_button(
+        "game-change-cover",
+        if record.cover_path.is_some() { "Change cover" } else { "Set custom cover" },
+        false,
+        move |s, _| {
+            if let Some(file) = rfd::FileDialog::new()
+                .set_title("Choose local game cover")
+                .add_filter("Cover images", &["png", "jpg", "jpeg", "webp", "bmp", "gif"])
+                .pick_file()
+            {
+                s.set_game_cover(cover_path.clone(), Some(file.to_string_lossy().into_owned()));
+            }
+        },
+    );
+    let mut cover_controls = row().key("game-cover-controls").w_full().gap(7.0).child(choose_cover);
+    if record.cover_path.is_some() {
+        let clear_path = path.clone();
+        cover_controls = cover_controls.child(action_button(
+            "game-remove-cover",
+            "Use AppID monogram",
+            false,
+            move |s, _| s.set_game_cover(clear_path.clone(), None),
+        ));
+    }
+
+    let args = el()
+        .key("game-arguments-field")
+        .w_full()
+        .h(108.0)
+        .padding(9.0)
+        .radius(6.0)
+        .fill(tokens::bg())
+        .border(1.0, tokens::border())
+        .child(
+            text_input(&s.game_arguments, body_text_style())
+                .key("game-arguments")
+                .label("Launch arguments, one per line")
+                .w_full()
+                .min_h(84.0)
+                .return_inserts_newline(true)
+                .color(tokens::text_color())
+                .placeholder("One argument per line", tokens::muted())
+                .on_edit(|s: &mut SapieApp| &mut s.game_arguments),
+        );
+    let preload = input_container(
+        "game-preload-field",
+        text_input(&s.game_preload, body_text_style())
+            .key("game-preload")
+            .label("Linux LD_PRELOAD override")
+            .single_line()
+            .color(tokens::text_color())
+            .placeholder("Leave empty for the default", tokens::muted())
+            .on_edit(|s: &mut SapieApp| &mut s.game_preload),
+    );
+    let options_path = path.clone();
+    let launch_options = card(
+        "game-launch-options",
+        "Launch options",
+        vec![
+            field_label("One argument per line"),
+            args,
+            field_label("Linux LD_PRELOAD override"),
+            preload,
+            action_button("game-save-options", "Save launch options", true, move |s, _| {
+                let arguments = s.game_arguments.text.lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                s.game_action(
+                    options_path.clone(),
+                    GameCommand::SaveOptions {
+                        arguments,
+                        preload: Some(s.game_preload.text.clone()),
+                    },
+                    "Saving launch options",
+                    Page::Game,
+                );
+            }),
+        ],
+    );
+
+    let appid_path = path.clone();
+    let app_id = card(
+        "game-app-id",
+        "Steam App ID",
+        vec![
+            field_label("NUMERIC APP ID"),
+            input_container(
+                "game-app-id-field",
+                text_input(&s.add_appid, body_text_style())
+                    .key("game-app-id-input")
+                    .label("Steam App ID")
+                    .single_line()
+                    .color(tokens::text_color())
+                    .placeholder("Enter the real Steam App ID", tokens::muted())
+                    .on_edit(|s: &mut SapieApp| &mut s.add_appid),
+            ),
+            body_muted("Set this only when you know the game's actual Steam App ID. It is required before installing SAPIE."),
+            action_button("game-save-app-id", "Save App ID", false, move |s, _| {
+                match s.add_appid.text.trim().parse::<u32>().ok().filter(|value| *value > 0) {
+                    Some(appid) => s.game_action(
+                        appid_path.clone(),
+                        GameCommand::SaveAppId(appid),
+                        "Saving Steam App ID",
+                        Page::Game,
+                    ),
+                    None => s.error = Some("Enter a positive numeric Steam App ID.".to_owned()),
+                }
+            }),
+        ],
+    );
+
+    let mut management_actions = col().key("game-management-actions").w_full().gap(8.0);
+    if !record.is_remote() && !record.configured {
+        let install_path = path.clone();
+        management_actions = management_actions.child(action_button(
+            "game-install-sapie",
+            "Install SAPIE",
+            true,
+            move |s, _| s.game_action(install_path.clone(), GameCommand::Install, "Installing SAPIE for this game", Page::Game),
+        ));
+    }
+    if !record.is_remote() && record.configured && state_has_server(&s.state) {
+        let repair_path = path.clone();
+        management_actions = management_actions.child(action_button(
+            "game-repair",
+            "Repair SAPIE library",
+            false,
+            move |s, _| s.game_action(repair_path.clone(), GameCommand::Repair, "Repairing SAPIE library", Page::Game),
+        ));
+    }
+    if backup_exists {
+        let restore_path = path.clone();
+        management_actions = management_actions.child(action_button(
+            "game-restore",
+            "Restore original library",
+            false,
+            move |s, _| s.game_action(restore_path.clone(), GameCommand::Restore, "Restoring original library", Page::Game),
+        ));
+    }
+    if !exists {
+        let locate_appid = record.appid;
+        management_actions = management_actions.child(action_button(
+            "game-locate-executable",
+            "Locate executable",
+            false,
+            move |s, _| {
+                s.add_path.clear();
+                s.add_appid.replace_text(locate_appid.map(|id| id.to_string()).unwrap_or_default());
+                s.detection = None;
+                s.navigate(Page::AddGame);
+            },
+        ));
+    }
+    management_actions = management_actions
+        .child(action_button("game-open-folder", "Open game folder", false, |s, _| s.open_selected_folder()))
+        .child(action_button("game-remove", "Remove from library", false, {
+            let remove_path = path.clone();
+            move |s, _| s.pending_remove = Some(remove_path.clone())
+        }));
+    if s.pending_remove.as_deref() == Some(path.as_str()) {
+        management_actions = management_actions.child(card(
+            "game-remove-confirmation",
+            "Confirm removal",
+            vec![
+                body_text(if record.is_remote() {
+                    "Remove this game from the launcher collection. Its installed files will remain on disk."
+                } else if record.configured || record.library.is_some() {
+                    "Remove the SAPIE library and restore the original Steam API when possible?"
+                } else {
+                    "Remove this executable from the launcher collection? The game files will remain on disk."
+                }),
+                row()
+                    .gap(8.0)
+                    .child(action_button("game-remove-confirm", "Confirm remove", true, {
+                        let remove_path = path.clone();
+                        move |s, _| {
+                            s.pending_remove = None;
+                            s.game_config_open = false;
+                            s.game_action(remove_path.clone(), GameCommand::Remove, "Removing game", Page::Library);
+                        }
+                    }))
+                    .child(action_button("game-remove-cancel", "Cancel", false, |s, _| {
+                        s.pending_remove = None;
+                    })),
+            ],
+        ));
+    }
+
+    el()
+        .key("game-configuration-scrim")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .fill(Color::BLACK.alpha(0.62))
+        .center()
+        .child(
+            col()
+                .key("game-configuration-dialog")
+                .w(700.0)
+                .h(520.0)
+                .padding(18.0)
+                .gap(12.0)
+                .radius(12.0)
+                .fill(tokens::elevated())
+                .border(1.0, tokens::border())
+                .role("dialog")
+                .label("Game configuration")
+                .modal(true, |s: &mut SapieApp| {
+                    s.game_config_open = false;
+                    s.pending_remove = None;
+                })
+                .child(
+                    row()
+                        .key("game-configuration-header")
+                        .w_full()
+                        .center_y()
+                        .child(col().grow(1.0).gap(2.0)
+                            .child(text("Configure game").font(section_heading_style()).color(tokens::text_color()))
+                            .child(body_muted(display_game_name(s, &path))))
+                        .child(action_button("game-configuration-close", "×", false, |s, _| {
+                            s.game_config_open = false;
+                            s.pending_remove = None;
+                        })),
+                )
+                .child(
+                    col()
+                        .key("game-configuration-content")
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .gap(12.0)
+                        .scroll(ScrollSpec::default())
+                        .child(card(
+                            "game-cover-artwork",
+                            "Cover artwork",
+                            vec![
+                                body_muted("Choose a local image for the Library poster. The original image remains in place."),
+                                cover_controls,
+                            ],
+                        ))
+                        .child(launch_options)
+                        .child(app_id)
+                        .child(card("game-library-actions", "Game management", vec![management_actions])),
+                ),
+        )
 }
 
 fn remote_artifact_state<'a>(progress: &'a [Value], artifact_id: &str, field: &str) -> Option<&'a str> {
