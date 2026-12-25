@@ -3785,7 +3785,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
         ];
         poster_layers.push(library_favorite_button(record).absolute(poster_width - 38.0, 10.0));
         poster_layers.push(
-            library_overflow_menu(s, &path, record.appid.is_some_and(|id| id > 0))
+            library_overflow_trigger(s, &path)
                 .absolute(poster_width - 42.0, (poster_height - 42.0).max(0.0)),
         );
         poster_layers.push(
@@ -3913,117 +3913,113 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
                             .child(text("●").font(meta_text_style()).color(status_color))
                             .child(text(status).font(TextStyle::new(12.0, 400.0)).color(tokens::secondary())),
                     )
-                    .child(library_overflow_menu(
-                        s,
-                        &path,
-                        record.appid.is_some_and(|id| id > 0),
-                    )),
+                    .child(library_overflow_trigger(s, &path)),
             );
         list = list.child(item);
     }
     list
 }
 
-fn library_overflow_menu(s: &SapieApp, path: &str, has_app_id: bool) -> El {
+fn library_overflow_trigger(s: &SapieApp, path: &str) -> El {
     let key = stable_key(path);
-    let is_open = s.metadata_menu_open.as_deref() == Some(path);
     let toggle_path = path.to_owned();
-    let game_state = s.state.games.get(path).map(|record| {
-        (game_is_ready(record), record.favorite, record.exe_path.clone())
-    });
-    let mut menu = col()
-        .key(format!("library-game-overflow-{}", key))
-        .gap(3.0)
-        .child(action_button(
-            format!("library-game-menu-{}", key),
-            "⋯",
-            false,
+    action_button(format!("library-game-menu-{key}"), "⋯", false, move |s, _| {
+        s.metadata_menu_open = if s.metadata_menu_open.as_deref() == Some(toggle_path.as_str()) {
+            None
+        } else {
+            s.nav_menu_open = None;
+            Some(toggle_path.clone())
+        };
+    })
+}
+
+fn library_overflow_popover(s: &SapieApp, path: &str, has_app_id: bool) -> El {
+    let key = stable_key(path);
+    let Some(record) = s.state.games.get(path) else {
+        return el().key(format!("library-game-overflow-empty-{key}"));
+    };
+    let ready = game_is_ready(record);
+    let favorite = record.favorite;
+    let game_path = record.exe_path.clone();
+    let mut items = Vec::new();
+
+    if ready {
+        let play_path = game_path.clone();
+        items.push(action_button(
+            format!("library-game-play-{key}"),
+            "Play",
+            true,
             move |s, _| {
-                s.metadata_menu_open = if s.metadata_menu_open.as_deref() == Some(toggle_path.as_str()) {
-                    None
-                } else {
-                    Some(toggle_path.clone())
-                };
+                s.metadata_menu_open = None;
+                s.game_action(play_path.clone(), GameCommand::Play, "Launching game", Page::Library);
             },
         ));
-    if is_open {
-        if let Some((ready, favorite, game_path)) = game_state {
-            if ready {
-                let play_path = game_path.clone();
-                menu = menu.child(action_button(
-                    format!("library-game-play-{key}"),
-                    "Play",
-                    true,
-                    move |s, _| s.game_action(
-                        play_path.clone(),
-                        GameCommand::Play,
-                        "Launching game",
-                        Page::Library,
-                    ),
-                ));
-            } else {
-                let configure_path = game_path.clone();
-                menu = menu.child(action_button(
-                    format!("library-game-configure-{key}"),
-                    if Path::new(&game_path).is_file() { "Configure" } else { "Locate" },
-                    false,
-                    move |s, _| {
-                        s.selected_game = Some(configure_path.clone());
-                        s.load_selected_game_options();
-                        s.navigate(Page::Game);
-                    },
-                ));
-            }
+    }
 
-            let favorite_path = game_path.clone();
-            menu = menu.child(action_button(
-                format!("library-game-favorite-{key}"),
-                if favorite { "Remove from favorites" } else { "Add to favorites" },
-                false,
-                move |s, _| {
-                    s.game_action(
-                        favorite_path.clone(),
-                        GameCommand::Favorite(!favorite),
-                        "Updating favorite",
-                        Page::Library,
-                    );
-                },
-            ));
-        }
-        let details_path = path.to_owned();
-        menu = menu.child(action_button(
-            format!("library-game-details-{key}"),
-            "Open full details",
+    let configure_path = game_path.clone();
+    items.push(action_button(
+        format!("library-game-configure-{key}"),
+        if Path::new(&game_path).is_file() { "Configure" } else { "Locate" },
+        false,
+        move |s, _| {
+            s.metadata_menu_open = None;
+            s.navigate(Page::Game);
+            s.open_game_configuration(configure_path.clone());
+        },
+    ));
+
+    let favorite_path = game_path.clone();
+    items.push(action_button(
+        format!("library-game-favorite-{key}"),
+        if favorite { "Remove from favorites" } else { "Add to favorites" },
+        false,
+        move |s, _| {
+            s.metadata_menu_open = None;
+            s.game_action(favorite_path.clone(), GameCommand::Favorite(!favorite), "Updating favorite", Page::Library);
+        },
+    ));
+
+    let details_path = game_path.clone();
+    items.push(action_button(
+        format!("library-game-details-{key}"),
+        "Open full details",
+        false,
+        move |s, _| {
+            s.metadata_menu_open = None;
+            s.selected_game = Some(details_path.clone());
+            s.load_selected_game_options();
+            s.navigate(Page::Game);
+        },
+    ));
+
+    if s.preview_mode {
+        items.push(body_muted("Preview metadata is loaded from the isolated cache; recache is disabled."));
+    } else if record.is_remote() {
+        items.push(body_muted("Remote game metadata is managed by the publishing server."));
+    } else if has_app_id {
+        let refresh_path = path.to_owned();
+        items.push(action_button(
+            format!("library-game-recache-{key}"),
+            "Force recache",
             false,
             move |s, _| {
                 s.metadata_menu_open = None;
-                s.selected_game = Some(details_path.clone());
-                s.load_selected_game_options();
-                s.navigate(Page::Game);
+                s.force_recache_metadata(Some(refresh_path.clone()));
             },
         ));
-        if s.preview_mode {
-            menu = menu.child(body_muted(
-                "Preview metadata is loaded from the isolated cache; recache is disabled.",
-            ));
-        } else if s.state.games.get(path).is_some_and(|record| record.is_remote()) {
-            menu = menu.child(body_muted("Remote game metadata is managed by the publishing server."));
-        } else if has_app_id {
-            let refresh_path = path.to_owned();
-            menu = menu.child(action_button(
-                format!("library-game-recache-{key}"),
-                "Force recache",
-                false,
-                move |s, _| {
-                    s.metadata_menu_open = None;
-                    s.force_recache_metadata(Some(refresh_path.clone()));
-                },
-            ));
-        } else {
-            menu = menu.child(body_muted("Set a Steam App ID to fetch metadata."));
-        }
+    } else {
+        items.push(body_muted("Set a Steam App ID to fetch metadata."));
     }
-    menu
+
+    col()
+        .key(format!("library-game-overflow-popover-{key}"))
+        .w(224.0)
+        .padding(8.0)
+        .gap(4.0)
+        .radius(12.0)
+        .fill(tokens::elevated())
+        .border(1.0, tokens::border())
+        .children(items.into_iter().map(|item| item.w_full()).collect::<Vec<_>>())
 }
 
 fn library_filter_matches(record: &GameRecord, filter: LibraryFilter, is_installed: bool) -> bool {
