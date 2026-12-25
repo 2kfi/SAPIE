@@ -1,0 +1,537 @@
+name: ci_new
+
+on:
+  push:
+    branches: ['dev-client']
+    paths-ignore:
+      - 'docs/screenshots/**'
+  # Run checks for stacked feature PRs as well as integration-target PRs.
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Reusable workflows inherit the caller's github.workflow value. Keep this
+  # group distinct from the top-level build workflow to avoid tag-build deadlocks.
+  group: sapie-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proto-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Proto copies in sync
+        run: bash tools/check-proto-sync.sh
+      - name: Rust UI palette matches canonical design tokens
+        run: python3 tools/gen-rust-ui-tokens.py --check
+
+  no-tracked-build-products:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Reject tracked build products
+        run: |
+          set -euo pipefail
+          status=0
+          while IFS= read -r file; do
+            if printf '%s\n' "$file" | grep -Eiq '\.(dll|so|dylib|exe|a|lib|o|obj|pdb)$'; then
+              echo "ERROR: tracked build product: $file" >&2
+              status=1
+            fi
+          done < <(git ls-files)
+          while IFS= read -r file; do
+            echo "ERROR: tracked path in generated directory: $file" >&2
+            status=1
+          done < <(git ls-files -- out/ build/ web/dist/ third_party/ client/src-tauri/target/ launcher/native/target/)
+          exit "$status"
+
+  client:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPILERCHECK: content
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows-x86, windows-x64, linux-x86, linux-x64, linux-arm64]
+        era: [legacy, modern]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Restore C++ compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-${{ hashFiles('tools/build-protobuf.sh', 'client/cmake/toolchains/*.cmake') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-${{ hashFiles('tools/build-protobuf.sh', 'client/cmake/toolchains/*.cmake') }}-
+            ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-
+      - name: Toolchain
+        run: |
+          pacman -Syu --noconfirm cmake ninja git go python protobuf curl ccache mingw-w64-gcc aarch64-linux-gnu-gcc lib32-glibc lib32-gcc-libs
+          ccache --max-size=150M
+          ccache --zero-stats
+      - name: Protobuf for target
+        run: bash tools/build-protobuf.sh ${{ matrix.target }}
+      - name: Configure and build
+        run: |
+          set -euo pipefail
+          protoc="$PWD/third_party/protobuf/host/bin/protoc"
+          if [[ "${{ matrix.target }}" == "linux-x64" ]]; then
+            # The host target uses the system protoc and system protobuf runtime as a matched pair.
+            protoc="$(command -v protoc)"
+          elif [[ ! -x "$protoc" ]]; then
+            echo "Pinned Protobuf v36.1 host protoc is missing: $protoc" >&2
+            exit 1
+          fi
+          cmake -S client -B build/${{ matrix.target }}-${{ matrix.era }} -G Ninja \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/client/cmake/toolchains/${{ matrix.target }}.cmake" \
+            -DSAPIE_PROTOC="$protoc" \
+            -DSAPIE_INTERFACE_ERA=${{ matrix.era }} \
+            -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/out/${{ matrix.target }}-${{ matrix.era }}" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/${{ matrix.target }}-${{ matrix.era }} --parallel
+      - name: Run native client tests
+        if: matrix.target == 'linux-x64'
+        run: ctest --test-dir build/${{ matrix.target }}-${{ matrix.era }} --output-on-failure
+      # NOTE: windows-* client jobs cross-compile with MinGW inside a Linux
+      # container, so their .exe files cannot execute there ("exec format
+      # error"). The old-client sim therefore runs only via the native
+      # linux-x64 ctest step above; Win32 runtime validation would need a
+      # separate non-container Windows job or Wine (not claimed here).
+      - name: Prove ticket/stats callbacks (protocol harness, runs server in background)
+        run: |
+          set -euo pipefail
+          # Harness starts a SAPIE server in-process and runs two clients through
+          # TicketRequest/Response + TicketValidate/Response + StatsSet/StatsSetResponse
+          # flows, proving server-side callback-driving frames and ack semantics.
+          cd tools/harness
+          go run .
+      - name: C++ compiler cache statistics
+        if: always()
+        run: ccache --show-stats
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: client-${{ matrix.target }}-${{ matrix.era }}
+          path: out/${{ matrix.target }}-${{ matrix.era }}
+          if-no-files-found: error
+
+  server:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: 386 }
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+          - { goos: windows, goarch: 386 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: windows, goarch: arm64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: server/go.sum
+      - name: Vet
+        run: cd server && go vet ./...
+      - name: Test
+        run: cd server && go test ./...
+      - name: Test Linux/386 on the x64 runner
+        if: matrix.goos == 'linux' && matrix.goarch == '386'
+        env:
+          GOARCH: '386'
+          CGO_ENABLED: '0'
+        run: cd server && go test -count=1 ./...
+      - name: Build
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          cd server
+          suffix=""
+          if [[ "${GOOS}" == "windows" ]]; then suffix=".exe"; fi
+          go build -o "../out/server-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-server
+          go build -o "../out/SAPIE-package-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-package
+
+  launcher-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - name: Cache launcher-core Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: sapie-launcher-core-${{ runner.os }}-${{ runner.arch }}
+          workspaces: |
+            launcher -> target
+      - name: Validate canonical UI tokens
+        if: runner.os == 'Linux'
+        run: python3 tools/gen-rust-ui-tokens.py --check
+      - name: Native launcher dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev libglib2.0-dev libxkbcommon-dev \
+            libwayland-dev libx11-dev libxi-dev libxrandr-dev libgl1-mesa-dev
+      - name: Cargo check
+        run: cd launcher && cargo check
+      - name: Cargo test
+        run: cd launcher && cargo test
+      - name: Rust formatting
+        run: cd launcher && cargo fmt --all -- --check
+      - name: Cargo clippy
+        run: cd launcher && cargo clippy --all-targets -- -D warnings
+
+  launcher-native:
+    env:
+      # Preview metadata never uses the platform's normal user-data directory.
+      SAPIE_PREVIEW_DATA_DIR: ${{ github.workspace }}/.sapie-preview-data/com.sapie.launcher
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - name: Cache native launcher and Rune Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: sapie-launcher-native-${{ runner.os }}-${{ runner.arch }}
+          workspaces: |
+            launcher/native -> target
+      - name: Install Linux native-window and portal dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libudev-dev libdbus-1-dev libglib2.0-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-randr0-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
+            libxcb-xkb-dev libxcb-cursor-dev libxi-dev libxrandr-dev \
+            libxcursor-dev libxinerama-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libvulkan1 mesa-vulkan-drivers vulkan-tools
+      - name: Verify Mesa lavapipe software Vulkan adapter
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          icd_path="$(find /usr -type f \( -iname '*lvp*.json' -o -iname '*lavapipe*.json' \) -print -quit 2>/dev/null)"
+          if [[ -z "$icd_path" ]]; then
+            echo "::error::Mesa lavapipe ICD manifest was not found"
+            find /usr -type f -path '*/vulkan/icd.d/*.json' -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using Mesa lavapipe ICD: $icd_path"
+          echo "VK_ICD_FILENAMES=$icd_path" >> "$GITHUB_ENV"
+          VK_ICD_FILENAMES="$icd_path" vulkaninfo --summary
+      - name: Format native Rust sources
+        run: cargo fmt --manifest-path launcher/native/Cargo.toml
+      - name: Verify Rust formatting
+        run: cargo fmt --manifest-path launcher/native/Cargo.toml -- --check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: sapie-rustfmt-${{ runner.os }}
+          path: launcher/native/src/
+          if-no-files-found: error
+      - name: Cargo check
+        run: cargo check --locked --manifest-path launcher/native/Cargo.toml
+      - name: UI, preview interaction and service tests
+        run: cargo test --locked --manifest-path launcher/native/Cargo.toml
+      - name: Cargo clippy
+        run: cargo clippy --locked --manifest-path launcher/native/Cargo.toml --all-targets -- -D warnings
+      - name: Release build
+        id: release-build
+        run: cargo build --locked --manifest-path launcher/native/Cargo.toml --release
+      - name: Validate launcher release SBOM dependency coverage
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/sapie-sbom"
+          python3 tools/gen-sbom.py --tag ci --output-dir "$output" --repo "$GITHUB_WORKSPACE"
+          python3 - "$output" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          output = Path(sys.argv[1])
+          expected = {"Rune", "gilrs", "rfd", "fs2", "keyring", "ureq"}
+          rune_revision = "6e57ad774e94b3409cd24ba138678b43e7e9ff5a"
+
+          for family in ("launcher-windows", "launcher-linux"):
+              path = output / f"SBOM-ci-{family}.spdx.json"
+              packages = json.loads(path.read_text())["packages"]
+              by_name = {package["name"]: package for package in packages}
+              missing = sorted(expected - by_name.keys())
+              if missing:
+                  raise SystemExit(f"{family} SBOM is missing dependencies: {missing}")
+              if by_name["Rune"]["versionInfo"] != rune_revision:
+                  raise SystemExit(
+                      f"{family} SBOM has the wrong Rune revision: "
+                      f"{by_name['Rune']['versionInfo']}"
+                  )
+              print(f"{family}: {len(packages)} packages; launcher and core dependencies present")
+          PY
+      - name: Verify Linux user install and desktop integration
+        if: runner.os == 'Linux' && steps.release-build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d)"
+          trap 'rm -rf "$stage"' EXIT
+          mkdir -p "$stage/resources/steam_api"
+          install -m 0755 launcher/native/target/release/sapie-launcher "$stage/sapie-launcher"
+          install -m 0644 design/app-icon.svg "$stage/sapie-app.svg"
+          install -m 0755 launcher/linux/install.sh "$stage/install.sh"
+          install -m 0755 launcher/linux/uninstall.sh "$stage/uninstall.sh"
+          bash launcher/linux/test-install.sh "$stage"
+      - name: Fetch live public metadata for preview games
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -p "$SAPIE_PREVIEW_DATA_DIR"
+          launcher/native/target/release/sapie-launcher --prefetch-preview-metadata
+      - name: Upload live preview metadata evidence
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sapie-live-game-metadata
+          path: .sapie-preview-data/com.sapie.launcher/sapie-preview-metadata-report.json
+          if-no-files-found: warn
+      - name: Capture real Rune UI states as PNG
+        if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          snapshots="launcher/native/target/ui-snapshots"
+          mkdir -p "$snapshots"
+          app="launcher/native/target/release/sapie-launcher"
+          for scene in \
+            signed-out \
+            home-empty \
+            home \
+            library-empty \
+            library \
+            remote-store \
+            downloads \
+            library-selected \
+            library-list \
+            game-details \
+            game-details-stardew-valley \
+            game-details-call-of-duty-1 \
+            game-details-just-cause-2 \
+            game-details-far-cry-6 \
+            game-details-bread-fred \
+            game-details-hypnospace \
+            game-details-jazzpunk \
+            game-details-cruelty-squad \
+            add-game \
+            friends \
+            requests \
+            blocked \
+            lobbies \
+            activity \
+            settings \
+            about \
+            logs; do
+            "$app" --snap "$snapshots/$scene.png" --scene "$scene"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && runner.os == 'Linux'
+        with:
+          name: sapie-rune-ui-pngs
+          path: launcher/native/target/ui-snapshots/*.png
+          if-no-files-found: warn
+      - name: Capture reference screens at 1344x756
+        if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          snapshots="launcher/native/target/reference-viewport"
+          mkdir -p "$snapshots"
+          app="launcher/native/target/release/sapie-launcher"
+          for scene in home library library-list library-selected game-details-stardew-valley activity friends library-empty add-game; do
+            "$app" --snap "$snapshots/$scene.png" --scene "$scene" --size 1344x756 --scale 1
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && runner.os == 'Linux'
+        with:
+          name: sapie-rune-reference-viewport
+          path: launcher/native/target/reference-viewport/*.png
+          if-no-files-found: warn
+      - name: Capture Figma Library frame at 1280x1024
+        if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          snapshots="launcher/native/target/figma-library-frame"
+          mkdir -p "$snapshots"
+          app="launcher/native/target/release/sapie-launcher"
+          "$app" --snap "$snapshots/library-1280x1024.png" --scene library --size 1280x1024 --scale 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && runner.os == 'Linux'
+        with:
+          name: sapie-rune-figma-library-frame
+          path: launcher/native/target/figma-library-frame/*.png
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && runner.os == 'Linux' && steps.release-build.outcome == 'success'
+        with:
+          name: sapie-native-launcher-linux-x64
+          path: launcher/native/target/release/sapie-launcher
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: runner.os == 'Windows'
+        with:
+          name: sapie-native-launcher-windows-x64
+          path: launcher/native/target/release/sapie-launcher.exe
+          if-no-files-found: error
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Restore npm package cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-sapie-npm-v1-${{ hashFiles('web/package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-sapie-npm-v1-${{ hashFiles('web/package-lock.json') }}-
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - name: Build web UI
+        run: cd web && npm ci && npm run build
+      - name: Web UI tests
+        run: cd web && npm test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+
+  publish-readme-screenshots:
+    name: Publish README screenshots
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev-client'
+    needs: launcher-native
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: dev-client
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sapie-rune-reference-viewport
+          path: /tmp/sapie-reference-viewport
+      - name: Copy full-size launcher screenshots
+        run: |
+          set -euo pipefail
+          mkdir -p docs/screenshots
+          cp /tmp/sapie-reference-viewport/home.png docs/screenshots/home.png
+          cp /tmp/sapie-reference-viewport/library.png docs/screenshots/library.png
+          cp /tmp/sapie-reference-viewport/game-details-stardew-valley.png docs/screenshots/game-details.png
+          cp /tmp/sapie-reference-viewport/friends.png docs/screenshots/friends.png
+      - name: Commit refreshed screenshots
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/home.png docs/screenshots/library.png docs/screenshots/game-details.png docs/screenshots/friends.png
+          if git diff --cached --quiet; then
+            echo "README screenshots are already current."
+            exit 0
+          fi
+          git commit -m "docs: refresh CI launcher screenshots"
+          git push origin HEAD:dev-client
+
+  dependency-audits:
+    runs-on: ubuntu-latest
+    env:
+      # Accepted only because the fix is a major vitest bump in both UI packages.
+      # Each advisory is named in docs/SECURITY.md. Any new advisory fails the job.
+      ACCEPTED_NPM_ADVISORIES: >-
+        GHSA-4w7w-66w2-5vf9 GHSA-v6wh-96g9-6wx3 GHSA-698v-4r3x-3vcv
+        GHSA-r825-w8mm-5pxw GHSA-587h-7wmj-h5pm GHSA-9jrq-w75r-8gcw
+        GHSA-rq7h-c2jc-7f22 GHSA-fx2h-pf6j-xcff GHSA-5gmw-xhrv-c9v3
+        GHSA-85c8-ppgw-ccpr GHSA-5xrq-8626-4rwp GHSA-82fw-gwwq-j7x9
+        GHSA-qxg6-89mg-rqv8 GHSA-67mh-4wv8-2f99
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Secret scan
+        run: python3 tools/scan-secrets.py
+      - name: Dependency policy allowlist
+        run: python3 tools/check-dependency-policy.py
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.15.0'
+          # Avoid racing the web job for the same npm cache key.
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - name: Install audit tools
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          cargo install cargo-audit --locked
+      - name: Go vulnerabilities
+        run: cd server && govulncheck ./...
+      - name: Cargo vulnerabilities
+        run: cd launcher && cargo audit
+      - name: Native launcher dependency audit
+        run: cd launcher/native && cargo audit --file Cargo.lock
+      - name: npm vulnerabilities
+        run: |
+          set -euo pipefail
+          for dir in web; do
+            echo "== npm audit: $dir =="
+            (
+              cd "$dir"
+              npm ci --ignore-scripts
+              npm audit --json > audit.json || true
+              ACCEPTED_NPM_ADVISORIES="$ACCEPTED_NPM_ADVISORIES" python3 -c '
+          import json, os, sys
+          accepted = set(os.environ["ACCEPTED_NPM_ADVISORIES"].split())
+          data = json.load(open("audit.json"))
+          seen = set()
+          for name, vuln in data.get("vulnerabilities", {}).items():
+              for via in vuln.get("via", []):
+                  if not isinstance(via, dict):
+                      continue
+                  gid = via.get("url", "").rsplit("/", 1)[-1]
+                  if not gid.startswith("GHSA-"):
+                      continue
+                  seen.add(gid)
+                  state = "accepted" if gid in accepted else "NEW"
+                  print("%s %s (%s) via %s" % (state, gid, via.get("severity", ""), name))
+          new = sorted(seen - accepted)
+          if new:
+              print("Unaccepted advisories: " + ", ".join(new), file=sys.stderr)
+              sys.exit(1)
+          print("No unaccepted advisories")
+          '
+            )
+            rm -f "$dir/audit.json"
+          done

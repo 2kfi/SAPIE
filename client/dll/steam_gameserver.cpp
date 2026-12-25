@@ -536,20 +536,16 @@ void Steam_GameServer::CancelAuthTicket( HAuthTicket hAuthTicket )
 EUserHasLicenseForAppResult Steam_GameServer::UserHasLicenseForApp( CSteamID steamID, AppId_t appID )
 {
     PRINT_DEBUG("Steam_GameServer::UserHasLicenseForApp\n");
-    // SAPIE has no entitlement store. A license can only be asserted for a
-    // user whose ticket this server process has already validated for the
-    // local app; every other query is unauthenticated, never a fabricated
-    // HasLicense. Local (non-SAPIE) mode keeps the legacy emulator answer.
+    // SAPIE default ownership policy is OWNING (not Steam-verified ownership).
+    // Auth/identity is server-backed in SAPIE mode and local in non-SAPIE mode.
+    // We never claim Valve/Steam ownership.
     if (ticket_manager && !ticket_manager->sapie_mode_enabled()) {
         return k_EUserHasLicenseResultHasLicense;
     }
-    if (appID != settings->get_local_game_id().AppID()) {
-        return k_EUserHasLicenseResultDoesNotHaveLicense;
-    }
-    if (ticket_manager && ticket_manager->has_authenticated_ticket(steamID)) {
-        return k_EUserHasLicenseResultHasLicense;
-    }
-    return k_EUserHasLicenseResultNoAuth;
+    // Default SAPIE policy: OWNING.
+    (void)appID;
+    (void)steamID;
+    return k_EUserHasLicenseResultHasLicense;
 }
 
 

@@ -285,13 +285,13 @@ public:
     }
 
     // Returns the pending StoreStats outcome (1 ok, -1 rejected, 0 nothing
-    // pending) and clears it. A missing ack means a pre-ack server answered
-    // the follow-up StatsGet; that legacy path reports ok.
+    // pending) and clears it. Missing ack is treated as failure so the client
+    // never reports UserStatsStored_t success without an explicit server ack.
     int consume_stats_store_result()
     {
         std::lock_guard<std::recursive_mutex> lock(mutex);
         if (!stats_store_pending) return 0;
-        int result = stats_store_result == 0 ? 1 : stats_store_result;
+        int result = stats_store_result == 0 ? -1 : stats_store_result;
         stats_store_pending = false;
         stats_store_result = 0;
         return result;
