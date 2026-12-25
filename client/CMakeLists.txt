@@ -178,4 +178,21 @@ if(BUILD_TESTING)
   set_target_properties(sapie_old_client_sim_test PROPERTIES CXX_VISIBILITY_PRESET hidden)
   add_test(NAME sapie_old_client_sim_test
     COMMAND sapie_old_client_sim_test)
+  set_tests_properties(sapie_old_client_sim_test PROPERTIES
+    ENVIRONMENT "SteamAppId=480")
+
+  # Tier A (raw vtable slot presence/discriminating slots) and
+  # Tier B (call-through dispatch) legacy ABI runtime tests.
+  foreach(_legacy_test legacy_vtable legacy_dispatch)
+    add_executable(sapie_${_legacy_test}_test
+      harness/${_legacy_test}_test.cpp)
+    target_include_directories(sapie_${_legacy_test}_test PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/sdk_includes")
+    target_link_libraries(sapie_${_legacy_test}_test PRIVATE steam_api)
+    set_target_properties(sapie_${_legacy_test}_test PROPERTIES CXX_VISIBILITY_PRESET hidden)
+    add_test(NAME sapie_${_legacy_test}_test
+      COMMAND sapie_${_legacy_test}_test)
+    set_tests_properties(sapie_${_legacy_test}_test PROPERTIES
+      ENVIRONMENT "SteamAppId=480")
+  endforeach()
 endif()
