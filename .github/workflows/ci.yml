@@ -476,7 +476,7 @@ jobs:
       - name: Cargo vulnerabilities
         run: cd launcher && cargo audit
       - name: Native launcher dependency audit
-        run: cd launcher/native && cargo generate-lockfile && cargo audit
+        run: cd launcher/native && cargo audit --file Cargo.lock
       - name: npm vulnerabilities
         run: |
           set -euo pipefail
