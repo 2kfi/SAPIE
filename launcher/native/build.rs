@@ -122,8 +122,9 @@ fn dib_image(size: u32, alpha: &[u8]) -> Vec<u8> {
     for y in 0..size {
         for x in 0..size {
             if alpha[(y * size + x) as usize] < 128 {
-                let row = (size - 1 - y) * mask_stride;
-                image[(mask_start + row + x / 8) as usize] |= 0x80 >> (x % 8);
+                let row = ((size - 1 - y) * mask_stride) as usize;
+                let byte_index = mask_start + row + (x / 8) as usize;
+                image[byte_index] |= 0x80 >> (x % 8);
             }
         }
     }
