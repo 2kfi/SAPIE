@@ -4306,7 +4306,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                 .absolute(content_width * 0.5 - 14.0, hero_height - 20.0),
         ]);
 
-    let mut page = col()
+    let page = col()
         .key("game-page")
         .w_full()
         .gap(16.0)
