@@ -1363,4 +1363,23 @@ mod tests {
         unsafe { sapie_core_destroy(core) };
         let _ = std::fs::remove_dir_all(&dir);
     }
+    #[test]
+    #[allow(deprecated)]
+    fn steamstub_unpack_abi_symbol_returns_unsupported_without_a_path() {
+        let mut core: *mut SapieCore = ptr::null_mut();
+        assert_eq!(
+            unsafe { sapie_core_create_fake(ABI_VERSION, None, ptr::null_mut(), &mut core) },
+            Status::Ok
+        );
+
+        let path = CString::new("game.exe").unwrap();
+        let mut unpacked: *mut c_char = ptr::dangling_mut();
+        assert_eq!(
+            unsafe { sapie_core_unpack_steamstub(core, path.as_ptr(), &mut unpacked) },
+            Status::Process
+        );
+        assert!(unpacked.is_null());
+
+        unsafe { sapie_core_destroy(core) };
+    }
 }
