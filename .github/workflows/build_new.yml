@@ -120,7 +120,7 @@ jobs:
           # which asserts GetAuthSessionTicketResponse_t, ValidateAuthTicketResponse_t,
           # and UserStatsStored_t are emitted at runtime by the Steamworks client code.
           if [ "${{ matrix.target }}" = "linux-x64" ]; then
-            export SAPIE_CALLBACK_RUNTIME_TEST_BIN="$PWD/build/${{ matrix.target }}-${{ matrix.era }}/sapie_callback_runtime_test"
+            export SAPIE_CALLBACK_RUNTIME_TEST_BIN="$PWD/out/${{ matrix.target }}-${{ matrix.era }}/sapie_callback_runtime_test"
             test -x "$SAPIE_CALLBACK_RUNTIME_TEST_BIN"
           fi
           cd tools/harness
