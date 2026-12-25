@@ -126,7 +126,7 @@ int main(int argc, char **argv)
     std::printf("PASS runtime GetAuthSessionTicketResponse_t handle=%u result=%d\n", (unsigned)g_cap.ticket_handle.load(), g_cap.ticket_result.load());
 
     CSteamID self = settings_client.get_local_steam_id();
-    EBeginAuthSessionResult begin = mgr.beginAuth(self, ticket_buf, (int)ticket_len);
+    EBeginAuthSessionResult begin = mgr.beginAuth(ticket_buf, (int)ticket_len, self);
     if (begin != k_EBeginAuthSessionResultOK) fail("BeginAuthSession did not return OK (pending server validation)");
     if (!pump_until(&net, &results, &callbacks, []{ return g_cap.got_validate.load(); }, 8000))
         fail("ValidateAuthTicketResponse_t not received");
