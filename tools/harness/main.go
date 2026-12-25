@@ -421,7 +421,10 @@ func run() error {
 	// ValidateAuthTicketResponse_t, UserStatsStored_t at runtime).
 	if bin := os.Getenv("SAPIE_CALLBACK_RUNTIME_TEST_BIN"); bin != "" {
 		host, port, _ := net.SplitHostPort(gameLn.Addr().String())
-		cmd := exec.Command(bin, host, port, "harness-alice", "alice-pw", fmt.Sprintf("%d", alice.SteamID))
+		// Use an existing harness user; the C++ runtime proves Steamworks callback
+		// emission (GetAuthSessionTicketResponse_t, ValidateAuthTicketResponse_t,
+		// UserStatsStored_t) against this same running SAPIE server.
+		cmd := exec.Command(bin, host, port, "alice", "alice-pw", fmt.Sprintf("%d", alice.SteamID))
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {
