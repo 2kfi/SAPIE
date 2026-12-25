@@ -10,7 +10,6 @@ use serde::Serialize;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use url::Url;
 
 const GAME_PROTOCOL_PORT: u16 = 47584;
@@ -437,65 +436,6 @@ pub fn set_appid(path: &str, appid: u32) -> Result<()> {
     let file = scoped(&dir, "steam_appid.txt")?;
     fs::write(file, format!("{appid}\n"))?;
     Ok(())
-}
-
-pub fn unpack_steamstub(path: &str, progress: Progress<'_>) -> Result<Option<String>> {
-    if cfg!(not(target_os = "windows")) {
-        return Err(CommandError::new(
-            ErrorKind::Process,
-            "SteamStub unpacking is available on Windows only.",
-        ));
-    }
-    let (exe, _dir) = canonical_game(path)?;
-    report(progress, "unpack", "Running the Steamless sidecar.");
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let cli = manifest.join("resources/steamless/Steamless.CLI.exe");
-    if !cli.is_file() {
-        return Err(CommandError::path(
-            ErrorKind::NotFound,
-            &cli,
-            "Steamless CLI not found",
-        ));
-    }
-    let output = Command::new(&cli)
-        .current_dir(cli.parent().unwrap_or(&manifest))
-        .arg(&exe)
-        .output()?;
-    let text = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    if text.contains("Successfully unpacked file!") {
-        let stem = exe
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| {
-                CommandError::new(ErrorKind::InvalidPath, "Could not read the game name.")
-            })?;
-        let unpacked = exe.with_file_name(format!("{stem}.unpacked.exe"));
-        if unpacked.is_file() {
-            return Ok(Some(unpacked.to_string_lossy().into_owned()));
-        }
-        return Err(CommandError::new(
-            ErrorKind::NotFound,
-            "Steamless reported success but produced no unpacked executable.",
-        ));
-    }
-    if text.contains("Failed to unpack file.")
-        || text.contains("All unpackers failed")
-        || text.contains("Invalid input file given")
-    {
-        return Ok(None);
-    }
-    Err(CommandError::new(
-        ErrorKind::Process,
-        format!(
-            "Steamless gave no clear result (exit {:?}): {}",
-            output.status.code(),
-            text.trim()
-        ),
-    ))
 }
 
 fn write_launch_token(dir: &Path, token: &str) -> Result<PathBuf> {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assemble full 0.5 runtime bundles for a release tag from CI artifacts.
+# Assemble SAPIE runtime bundles for a release tag from CI artifacts.
 set -euo pipefail
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -63,8 +63,6 @@ for doc in docs/QUICKSTART.md docs/THIRD_PARTY_NOTICES.md \
   docs/samples/sapie_server.txt docs/samples/steam_appid.txt Dockerfile compose.yaml; do
   require_file "$REPO_ROOT/$doc"
 done
-steamless="$REPO_ROOT/client/src-tauri/resources/steamless"
-require_nonempty_dir "$steamless"
 require_file "$SCRIPT_DIR/update-signing-public.pem"
 
 mkdir -p "$output"
@@ -104,7 +102,6 @@ bundle() {
   cp "$REPO_ROOT/docs/samples/sapie_server.txt" "$REPO_ROOT/docs/samples/steam_appid.txt" "$stage/samples/"
   cp -R "$web_dist/." "$stage/web/dist/"
   if [[ "$windows" == yes ]]; then
-    cp -R "$steamless" "$stage/steamless"
     python3 - "$archive" "$stage" <<'PY'
 import os
 import sys

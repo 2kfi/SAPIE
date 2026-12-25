@@ -13,7 +13,6 @@ sapie_server.txt
 !docs/samples/sapie_server.txt
 steam_interfaces.txt
 *.sapie-original.bak
-*.unpacked.exe
 
 # Local secrets
 .env

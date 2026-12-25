@@ -209,16 +209,6 @@ pub async fn launch_game(data: State<'_, AppState>, path: String) -> Result<u32>
 }
 
 #[tauri::command]
-pub async fn unpack_steamstub(app: AppHandle, path: String) -> Result<Option<String>> {
-    blocking(move || {
-        let handle = app.clone();
-        let report = |step: &str, message: &str| emit(&handle, step, message);
-        game::unpack_steamstub(&path, Some(&report))
-    })
-    .await
-}
-
-#[tauri::command]
 pub async fn login(
     data: State<'_, AppState>,
     server: String,
