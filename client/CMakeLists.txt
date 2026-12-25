@@ -158,13 +158,24 @@ if(BUILD_TESTING)
   add_test(NAME sapie_auth_ticket_validation_test
     COMMAND sapie_auth_ticket_validation_test)
 
-  # spec ABI header test: source present (client/harness/spec_abi_header_test.cpp) but disabled in CI build
-  # until compile/runtime can be validated in this environment.
-  # add_executable(sapie_spec_abi_header_test
-  #   harness/spec_abi_header_test.cpp)
-  # file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/.." SAPIE_REPO_ROOT)
-  # target_compile_definitions(sapie_spec_abi_header_test PRIVATE
-  #   SAPIE_SOURCE_ROOT="${SAPIE_REPO_ROOT}")
-  # add_test(NAME sapie_spec_abi_header_test
-  #   COMMAND sapie_spec_abi_header_test "${SAPIE_REPO_ROOT}")
+  # Spec-vs-header ABI test: runs under ctest wherever BUILD_TESTING is on
+  # (CI builds are Release+CTest; -DBUILD_TESTING=OFF release packaging
+  # excludes test executables, which are never installed).
+  add_executable(sapie_spec_abi_header_test
+    harness/spec_abi_header_test.cpp)
+  file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/.." SAPIE_REPO_ROOT)
+  target_compile_definitions(sapie_spec_abi_header_test PRIVATE
+    SAPIE_SOURCE_ROOT="${SAPIE_REPO_ROOT}")
+  add_test(NAME sapie_spec_abi_header_test
+    COMMAND sapie_spec_abi_header_test "${SAPIE_REPO_ROOT}")
+
+  # Old-game simulation: historical headers + public API only (see source).
+  add_executable(sapie_old_client_sim_test
+    harness/old_client_sim_test.cpp)
+  target_include_directories(sapie_old_client_sim_test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/sdk_includes")
+  target_link_libraries(sapie_old_client_sim_test PRIVATE steam_api)
+  set_target_properties(sapie_old_client_sim_test PROPERTIES CXX_VISIBILITY_PRESET hidden)
+  add_test(NAME sapie_old_client_sim_test
+    COMMAND sapie_old_client_sim_test)
 endif()
