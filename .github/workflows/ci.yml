@@ -252,6 +252,18 @@ jobs:
       - name: Release build
         id: release-build
         run: cargo build --manifest-path launcher/native/Cargo.toml --release
+      - name: Verify Linux user install and desktop integration
+        if: runner.os == 'Linux' && steps.release-build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d)"
+          trap 'rm -rf "$stage"' EXIT
+          mkdir -p "$stage/resources/steam_api"
+          install -m 0755 launcher/native/target/release/sapie-launcher "$stage/sapie-launcher"
+          install -m 0644 design/app-icon.svg "$stage/sapie-app.svg"
+          install -m 0755 launcher/linux/install.sh "$stage/install.sh"
+          install -m 0755 launcher/linux/uninstall.sh "$stage/uninstall.sh"
+          bash launcher/linux/test-install.sh "$stage"
       - name: Fetch live public metadata for preview games
         if: runner.os == 'Linux'
         run: |
