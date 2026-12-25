@@ -165,7 +165,11 @@ if(BUILD_TESTING)
     harness/callback_runtime_test.cpp)
   target_include_directories(sapie_callback_runtime_test PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/dll"
-    "${CMAKE_CURRENT_SOURCE_DIR}/sapie")
+    "${CMAKE_CURRENT_SOURCE_DIR}/sapie"
+    "${SAPIE_PROTO_GEN_DIR}")
+  if(SAPIE_PROTOBUF_INCLUDE_DIR)
+    target_include_directories(sapie_callback_runtime_test PRIVATE "${SAPIE_PROTOBUF_INCLUDE_DIR}")
+  endif()
   target_link_libraries(sapie_callback_runtime_test PRIVATE
     steam_api ${SAPIE_PROTOBUF_LIBRARY} Threads::Threads)
 
