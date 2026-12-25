@@ -313,27 +313,9 @@ jobs:
           fi
       - name: Verify Linux user install and desktop integration
         if: matrix.platform == 'linux'
-        shell: bash
         run: |
-          set -euo pipefail
           stage="out/launcher-${{ matrix.platform }}-${{ matrix.arch }}"
-          test -x "$stage/install.sh"
-          test -x "$stage/uninstall.sh"
-          test -s "$stage/sapie-app.svg"
-          test -d "$stage/resources/steam_api"
-          smoke_home="$(mktemp -d)"
-          trap 'rm -rf "$smoke_home"' EXIT
-          HOME="$smoke_home" XDG_DATA_HOME="$smoke_home/.local/share" "$stage/install.sh"
-          desktop="$smoke_home/.local/share/applications/io.github.2kfi.sapie.desktop"
-          icon="$smoke_home/.local/share/icons/hicolor/scalable/apps/io.github.2kfi.sapie.svg"
-          test -x "$smoke_home/.local/opt/sapie/sapie-launcher"
-          grep -Fqx 'Icon=io.github.2kfi.sapie' "$desktop"
-          grep -Fqx 'StartupWMClass=io.github.2kfi.sapie' "$desktop"
-          test -s "$icon"
-          HOME="$smoke_home" XDG_DATA_HOME="$smoke_home/.local/share" "$smoke_home/.local/opt/sapie/uninstall.sh"
-          test ! -e "$smoke_home/.local/opt/sapie"
-          test ! -e "$desktop"
-          test ! -e "$icon"
+          bash launcher/linux/test-install.sh "$stage"
       - name: Create portable archive
         shell: bash
         run: |
