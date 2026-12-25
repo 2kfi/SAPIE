@@ -6778,15 +6778,19 @@ fn activity_view(s: &SapieApp) -> El {
             })
             .child(body_muted(steam_status))
     } else if s.busy {
-        activity_empty_panel(
-            "activity-loading",
-            "◌",
-            "Loading activity",
-            "Fetching statistics and achievements from your SAPIE server.",
-            "activity-loading-placeholder",
-            "Loading",
-            |_s, _| {},
-        )
+        col()
+            .key("activity-loading")
+            .w_full()
+            .min_h(164.0)
+            .padding(20.0)
+            .gap(10.0)
+            .center()
+            .radius(6.0)
+            .fill(tokens::panel())
+            .border(1.0, tokens::border())
+            .child(text("◌").font(TextStyle::new(24.0, 600.0)).color(tokens::accent()))
+            .child(text("Loading activity").font(card_heading_style()).color(tokens::text_color()))
+            .child(body_muted("Fetching statistics and achievements from your SAPIE server."))
     } else if let Some(error) = s.error.as_deref() {
         activity_empty_panel(
             "activity-error",
@@ -9359,6 +9363,44 @@ mod tests {
             })),
             (Some(1), Some(2), Some(1))
         );
+    }
+
+    #[test]
+    fn activity_loading_does_not_render_unavailable_or_empty_collections() {
+        let mut state = test_state();
+        state.page = Page::Activity;
+        state.social_page = Some(Page::Activity);
+        state.busy = true;
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("activity-loading").is_some());
+        assert!(runtime.find("activity-stats-unavailable").is_none());
+        assert!(runtime.find("activity-achievements-unavailable").is_none());
+        assert!(runtime.find("activity-empty-all").is_none());
+        assert!(runtime.find("activity-kpis").is_none());
+    }
+
+    #[test]
+    fn activity_error_exposes_a_retry_instead_of_a_permanent_loading_message() {
+        let mut state = test_state();
+        state.page = Page::Activity;
+        state.social_page = Some(Page::Activity);
+        state.error = Some("Server request timed out.".to_owned());
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("activity-error").is_some());
+        assert!(runtime.find("activity-retry").is_some());
+        assert!(runtime.find("activity-loading").is_none());
     }
 
     #[test]
