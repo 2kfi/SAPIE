@@ -104,13 +104,11 @@ jobs:
       - name: Run native client tests
         if: matrix.target == 'linux-x64'
         run: ctest --test-dir build/${{ matrix.target }}-${{ matrix.era }} --output-on-failure
-      # Windows runners are x64 hosts that execute x86 binaries natively:
-      # run only the old-client sim here to validate Win32 calling
-      # conventions/stack cleanup at runtime. Other targets stay
-      # compile-only for this test.
-      - name: Run old-client sim (Windows native)
-        if: startsWith(matrix.target, 'windows-')
-        run: ctest --test-dir build/${{ matrix.target }}-${{ matrix.era }} -R sapie_old_client_sim_test --output-on-failure
+      # NOTE: windows-* client jobs cross-compile with MinGW inside a Linux
+      # container, so their .exe files cannot execute there ("exec format
+      # error"). The old-client sim therefore runs only via the native
+      # linux-x64 ctest step above; Win32 runtime validation would need a
+      # separate non-container Windows job or Wine (not claimed here).
       - name: C++ compiler cache statistics
         if: always()
         run: ccache --show-stats
