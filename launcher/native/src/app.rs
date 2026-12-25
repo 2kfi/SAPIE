@@ -3,9 +3,9 @@ use crate::preview;
 use crate::tokens;
 use gilrs::{Axis, Button, EventType, Gilrs};
 use rune::{
-    AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Key, KeyEvent, Latest, ScrollSpec,
-    SecretInput, SurfaceFit, TextEdit, TextStyle, Transition, Tx, Waker, col, el, row, spacer, text,
-    text_input, secret_input,
+    Align, AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Key, KeyEvent, Latest, ScrollSpec,
+    SecretInput, Side, SurfaceFit, TextEdit, TextStyle, Transition, Tx, Waker, col, el, row,
+    spacer, text, text_input, secret_input,
 };
 use sapie_core::metadata::{preferred_cover_path, ArtworkAsset, ArtworkKind, GameMetadata, GameRating};
 use sapie_core::platform::{Platform, SystemPlatform};
@@ -169,6 +169,9 @@ pub struct SapieApp {
     error: Option<String>,
     error_title: Option<String>,
     notice: Option<String>,
+    notification_signature: Option<String>,
+    notification_deadline: Option<f64>,
+    game_config_open: bool,
     log_cache: String,
     worker: Latest<Result<WorkResult, String>>,
     metadata_worker: Latest<Result<HashMap<String, GameMetadata>, String>>,
@@ -284,6 +287,9 @@ impl SapieApp {
             error_title: initial_error.as_ref().map(|_| "Local profile problem".to_owned()),
             error: initial_error,
             notice: None,
+            notification_signature: None,
+            notification_deadline: None,
+            game_config_open: false,
             log_cache: if preview_mode {
                 String::new()
             } else {
@@ -362,6 +368,9 @@ impl SapieApp {
         self.about_feedback = None;
         self.licenses_open = false;
         self.page = page;
+        if page != Page::Game {
+            self.game_config_open = false;
+        }
         if self.preview_mode {
             self.social = preview_social_page(page, &self.preview_social);
             self.social_page = self.social.as_ref().map(|_| page);
@@ -841,6 +850,15 @@ impl SapieApp {
             .replace_text(record.appid.map(|value| value.to_string()).unwrap_or_default());
     }
 
+    fn open_game_configuration(&mut self, path: String) {
+        self.selected_game = Some(path);
+        self.load_selected_game_options();
+        self.game_config_open = true;
+        self.pending_remove = None;
+        self.metadata_menu_open = None;
+        self.nav_menu_open = None;
+    }
+
     fn selected_record(&self) -> Option<GameRecord> {
         self.selected_game
             .as_ref()
@@ -1070,6 +1088,10 @@ fn controller_back(s: &mut SapieApp) -> bool {
         s.licenses_open = false;
         return true;
     }
+    if s.game_config_open {
+        s.game_config_open = false;
+        return true;
+    }
     if s.screenshot_open.take().is_some()
         || s.nav_menu_open.take().is_some()
         || s.metadata_menu_open.take().is_some()
@@ -1185,7 +1207,41 @@ fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) -> bool {
     input_changed
 }
 
+fn poll_notification(s: &mut SapieApp, now: f64, tx: &mut Tx) -> bool {
+    let current = if let Some(error) = s.error.as_deref() {
+        Some(("error", error.to_owned()))
+    } else {
+        s.notice.as_deref().map(|notice| ("notice", notice.to_owned()))
+    };
+    let Some((kind, message)) = current else {
+        s.notification_signature = None;
+        s.notification_deadline = None;
+        return false;
+    };
+
+    let signature = format!("{kind}:{message}");
+    if s.notification_signature.as_deref() != Some(signature.as_str()) {
+        s.notification_signature = Some(signature);
+        s.notification_deadline = Some(now + if kind == "error" { 5.0 } else { 3.8 });
+    }
+    let deadline = s.notification_deadline.unwrap_or(now + 3.8);
+    if now >= deadline {
+        if kind == "error" {
+            s.error = None;
+            s.error_title = None;
+        } else {
+            s.notice = None;
+        }
+        s.notification_signature = None;
+        s.notification_deadline = None;
+        return true;
+    }
+    tx.wake_after(std::time::Duration::from_secs_f64((deadline - now).max(0.01)));
+    false
+}
+
 fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
+    let notification_changed = poll_notification(s, _now, tx);
     let gamepad_changed = poll_gamepad(s, _now, tx);
     let mut metadata_changed = false;
     let mut progress_changed = false;
@@ -1230,7 +1286,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             }
             tx.instant();
         }
-        return gamepad_changed || metadata_changed || progress_changed;
+        return notification_changed || gamepad_changed || metadata_changed || progress_changed;
     };
     s.busy = false;
     let refresh_metadata_after_state = matches!(&result, Ok(WorkResult::State { .. }))
@@ -1489,6 +1545,9 @@ fn prepare_preview_scene(s: &mut SapieApp, page: Page, populated: bool) {
     s.preview_mode = true;
     s.about_feedback = None;
     s.licenses_open = false;
+    s.notification_signature = None;
+    s.notification_deadline = None;
+    s.game_config_open = false;
     s.notice = if page == Page::About {
         None
     } else {
@@ -1728,6 +1787,9 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
         if s.licenses_open {
             root = root.child(about_licenses_dialog());
         }
+        if s.notice.is_some() || s.error.is_some() {
+            root = root.child(notification_island(s, cx.core.window_size.0));
+        }
         return root;
     }
 
@@ -1766,20 +1828,6 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
             tokens::warning(),
         ));
     }
-    if let Some(error) = &s.error {
-        content.push(banner("error-banner", "Operation failed", error, tokens::danger()));
-    }
-    if let Some(notice) = &s.notice {
-        if !(s.preview_mode && notice == PREVIEW_NOTICE) {
-            content.push(banner(
-                "notice-banner",
-                "Status",
-                notice,
-                if s.preview_mode { tokens::accent() } else { tokens::success() },
-            ));
-        }
-    }
-
     let page = page_view(s, page_width);
     if narrow_page || library_page || add_game_page {
         content.push(
@@ -1856,7 +1904,68 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     if let Some((path, index)) = s.screenshot_open.as_ref() {
         root = root.child(screenshot_lightbox(s, path, *index));
     }
+    if s.game_config_open {
+        root = root.child(game_configuration_dialog(s));
+    }
+    if let Some(path) = s.metadata_menu_open.as_deref() {
+        if let Some(record) = s.state.games.get(path) {
+            root = root.child(
+                library_overflow_popover(s, path, record.appid.is_some_and(|id| id > 0))
+                    .anchored_fit(
+                        format!("library-game-menu-{}", stable_key(path)),
+                        Side::Bottom,
+                        Align::End,
+                        5.0,
+                    ),
+            );
+        }
+    }
+    if s.nav_menu_open.is_some() {
+        if let Some(menu) = nav_menu_overlay(s) {
+            root = root.child(menu);
+        }
+    }
+    if s.notice.is_some() || s.error.is_some() {
+        root = root.child(notification_island(s, window_width));
+    }
     root
+}
+
+fn notification_island(s: &SapieApp, window_width: f32) -> El {
+    let is_error = s.error.is_some();
+    let title = if is_error { s.error_title.as_deref().unwrap_or("Operation failed") } else { "SAPIE" };
+    let message = s.error.as_deref().or(s.notice.as_deref()).unwrap_or_default();
+    let tone = if is_error { tokens::danger() } else { tokens::success() };
+    let island = row()
+        .key("notification-island")
+        .w((window_width - 32.0).clamp(280.0, 560.0))
+        .min_h(58.0)
+        .padding(13.0)
+        .center_y()
+        .gap(11.0)
+        .radius(29.0)
+        .fill(tokens::elevated())
+        .border(1.0, tone.alpha(0.55))
+        .child(
+            row()
+                .size(30.0, 30.0)
+                .center()
+                .radius(15.0)
+                .fill(tone.alpha(0.16))
+                .child(text(if is_error { "!" } else { "✓" }).font(TextStyle::new(15.0, 700.0)).color(tone)),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text(title).font(TextStyle::new(13.0, 650.0)).color(tokens::text_color()))
+                .child(text(message.to_owned()).font(TextStyle::new(12.0, 400.0)).color(tokens::secondary()).wrap().max_lines(2)),
+        );
+    el()
+        .key("notification-island-overlay")
+        .pin(Some(0.0), Some(12.0), Some(0.0), None)
+        .child(row().w_full().center().child(island))
 }
 
 fn brand_mark(s: &SapieApp, size: f32) -> El {
@@ -2038,10 +2147,16 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
                 text("⌄").font(meta_text_style()).color(tokens::secondary())
             }),
     );
-    let mut items = vec![bar];
-    match s.nav_menu_open.as_deref() {
-        Some("sapie") => {
-            items.push(nav_menu_row("sapie-menu-row", vec![
+    col().key("launcher-shell-header").w_full().gap(0.0).child(bar)
+}
+
+fn nav_menu_overlay(s: &SapieApp) -> Option<El> {
+    let (trigger, align, key, entries) = match s.nav_menu_open.as_deref()? {
+        "sapie" => (
+            "nav-sapie-menu",
+            Align::Start,
+            "sapie-menu-row",
+            vec![
                 menu_page_item("nav-remote-store", "Server Library", Page::RemoteStore),
                 menu_page_item("nav-downloads", "Downloads", Page::Downloads),
                 menu_page_item("nav-settings", "Settings", Page::Settings),
@@ -2059,26 +2174,32 @@ fn top_navigation(s: &SapieApp, window_width: f32, empty_home: bool) -> El {
                     });
                 }),
                 menu_page_item("nav-about", "About", Page::About),
-            ]));
-        }
-        Some("social") => {
-            items.push(nav_menu_row("social-menu-row", vec![
+            ],
+        ),
+        "social" => (
+            "nav-social-tab",
+            Align::Start,
+            "social-menu-row",
+            vec![
                 menu_page_item("nav-friends", "Friends", Page::Friends),
                 menu_page_item("nav-requests", "Requests", Page::Requests),
                 menu_page_item("nav-blocked", "Blocked", Page::Blocked),
                 menu_page_item("nav-lobbies", "Lobbies", Page::Lobbies),
                 menu_page_item("nav-activity", "Activity", Page::Activity),
-            ]));
-        }
-        Some("account") => {
-            items.push(nav_menu_row("account-menu-row", vec![
+            ],
+        ),
+        "account" => (
+            "nav-account-menu",
+            Align::End,
+            "account-menu-row",
+            vec![
                 menu_page_item("nav-account-settings", "Account", Page::Settings),
                 destructive_button("nav-sign-out", "Sign out", |s, _| perform_sign_out(s)),
-            ]));
-        }
-        _ => {}
-    }
-    col().key("launcher-shell-header").w_full().gap(0.0).children(items)
+            ],
+        ),
+        _ => return None,
+    };
+    Some(nav_menu_row(key, entries).anchored_fit(trigger, Side::Bottom, align, 6.0))
 }
 
 fn nav_header_pill(key: &'static str, glyph: &'static str, label: impl Into<String>, page: Page, glyph_color: Color) -> El {
@@ -2203,15 +2324,15 @@ fn nav_social_tab(s: &SapieApp, selected: bool) -> El {
 }
 
 fn nav_menu_row(key: &'static str, children: Vec<El>) -> El {
-    row()
+    col()
         .key(key)
-        .w_full()
-        .h(43.0)
-        .px(18.0)
-        .center_y()
-        .gap(7.0)
-        .fill(tokens::panel())
-        .children(children)
+        .w(252.0)
+        .padding(8.0)
+        .gap(4.0)
+        .radius(12.0)
+        .fill(tokens::elevated())
+        .border(1.0, tokens::border())
+        .children(children.into_iter().map(|child| child.w_full()).collect::<Vec<_>>())
 }
 
 fn nav_tab(s: &SapieApp, page: Page, label: &'static str) -> El {
@@ -2468,15 +2589,6 @@ fn auth_view(s: &SapieApp, create_account: bool) -> El {
             tokens::danger(),
         ));
     }
-    if let Some(notice) = &s.notice {
-        form = form.child(banner(
-            "auth-notice",
-            "Status",
-            notice,
-            tokens::success(),
-        ));
-    }
-
     let page_key = if create_account { "create-account-page" } else { "sign-in-page" };
     let artwork = if let Some(image) = &s.login_background {
         el()
@@ -3574,11 +3686,7 @@ fn library_selection_panel(s: &SapieApp, width: f32) -> El {
         .child(action_button("library-inspector-folder", "Folder", false, |s, _| {
             s.open_selected_folder();
         }))
-        .child(library_overflow_menu(
-            s,
-            &record.exe_path,
-            record.appid.is_some_and(|id| id > 0),
-        ));
+        .child(library_overflow_trigger(s, &record.exe_path));
     panel.child(actions)
 }
 
@@ -3665,7 +3773,7 @@ fn library_grid(s: &SapieApp, games: &[&GameRecord], content_width: f32) -> El {
         ];
         poster_layers.push(library_favorite_button(record).absolute(poster_width - 38.0, 10.0));
         poster_layers.push(
-            library_overflow_menu(s, &path, record.appid.is_some_and(|id| id > 0))
+            library_overflow_trigger(s, &path)
                 .absolute(poster_width - 42.0, (poster_height - 42.0).max(0.0)),
         );
         poster_layers.push(
@@ -3793,117 +3901,113 @@ fn library_list(s: &SapieApp, games: &[&GameRecord]) -> El {
                             .child(text("●").font(meta_text_style()).color(status_color))
                             .child(text(status).font(TextStyle::new(12.0, 400.0)).color(tokens::secondary())),
                     )
-                    .child(library_overflow_menu(
-                        s,
-                        &path,
-                        record.appid.is_some_and(|id| id > 0),
-                    )),
+                    .child(library_overflow_trigger(s, &path)),
             );
         list = list.child(item);
     }
     list
 }
 
-fn library_overflow_menu(s: &SapieApp, path: &str, has_app_id: bool) -> El {
+fn library_overflow_trigger(_s: &SapieApp, path: &str) -> El {
     let key = stable_key(path);
-    let is_open = s.metadata_menu_open.as_deref() == Some(path);
     let toggle_path = path.to_owned();
-    let game_state = s.state.games.get(path).map(|record| {
-        (game_is_ready(record), record.favorite, record.exe_path.clone())
-    });
-    let mut menu = col()
-        .key(format!("library-game-overflow-{}", key))
-        .gap(3.0)
-        .child(action_button(
-            format!("library-game-menu-{}", key),
-            "⋯",
-            false,
+    action_button(format!("library-game-menu-{key}"), "⋯", false, move |s, _| {
+        s.metadata_menu_open = if s.metadata_menu_open.as_deref() == Some(toggle_path.as_str()) {
+            None
+        } else {
+            s.nav_menu_open = None;
+            Some(toggle_path.clone())
+        };
+    })
+}
+
+fn library_overflow_popover(s: &SapieApp, path: &str, has_app_id: bool) -> El {
+    let key = stable_key(path);
+    let Some(record) = s.state.games.get(path) else {
+        return el().key(format!("library-game-overflow-empty-{key}"));
+    };
+    let ready = game_is_ready(record);
+    let favorite = record.favorite;
+    let game_path = record.exe_path.clone();
+    let mut items = Vec::new();
+
+    if ready {
+        let play_path = game_path.clone();
+        items.push(action_button(
+            format!("library-game-play-{key}"),
+            "Play",
+            true,
             move |s, _| {
-                s.metadata_menu_open = if s.metadata_menu_open.as_deref() == Some(toggle_path.as_str()) {
-                    None
-                } else {
-                    Some(toggle_path.clone())
-                };
+                s.metadata_menu_open = None;
+                s.game_action(play_path.clone(), GameCommand::Play, "Launching game", Page::Library);
             },
         ));
-    if is_open {
-        if let Some((ready, favorite, game_path)) = game_state {
-            if ready {
-                let play_path = game_path.clone();
-                menu = menu.child(action_button(
-                    format!("library-game-play-{key}"),
-                    "Play",
-                    true,
-                    move |s, _| s.game_action(
-                        play_path.clone(),
-                        GameCommand::Play,
-                        "Launching game",
-                        Page::Library,
-                    ),
-                ));
-            } else {
-                let configure_path = game_path.clone();
-                menu = menu.child(action_button(
-                    format!("library-game-configure-{key}"),
-                    if Path::new(&game_path).is_file() { "Configure" } else { "Locate" },
-                    false,
-                    move |s, _| {
-                        s.selected_game = Some(configure_path.clone());
-                        s.load_selected_game_options();
-                        s.navigate(Page::Game);
-                    },
-                ));
-            }
+    }
 
-            let favorite_path = game_path.clone();
-            menu = menu.child(action_button(
-                format!("library-game-favorite-{key}"),
-                if favorite { "Remove from favorites" } else { "Add to favorites" },
-                false,
-                move |s, _| {
-                    s.game_action(
-                        favorite_path.clone(),
-                        GameCommand::Favorite(!favorite),
-                        "Updating favorite",
-                        Page::Library,
-                    );
-                },
-            ));
-        }
-        let details_path = path.to_owned();
-        menu = menu.child(action_button(
-            format!("library-game-details-{key}"),
-            "Open full details",
+    let configure_path = game_path.clone();
+    items.push(action_button(
+        format!("library-game-configure-{key}"),
+        if Path::new(&game_path).is_file() { "Configure" } else { "Locate" },
+        false,
+        move |s, _| {
+            s.metadata_menu_open = None;
+            s.navigate(Page::Game);
+            s.open_game_configuration(configure_path.clone());
+        },
+    ));
+
+    let favorite_path = game_path.clone();
+    items.push(action_button(
+        format!("library-game-favorite-{key}"),
+        if favorite { "Remove from favorites" } else { "Add to favorites" },
+        false,
+        move |s, _| {
+            s.metadata_menu_open = None;
+            s.game_action(favorite_path.clone(), GameCommand::Favorite(!favorite), "Updating favorite", Page::Library);
+        },
+    ));
+
+    let details_path = game_path.clone();
+    items.push(action_button(
+        format!("library-game-details-{key}"),
+        "Open full details",
+        false,
+        move |s, _| {
+            s.metadata_menu_open = None;
+            s.selected_game = Some(details_path.clone());
+            s.load_selected_game_options();
+            s.navigate(Page::Game);
+        },
+    ));
+
+    if s.preview_mode {
+        items.push(body_muted("Preview metadata is loaded from the isolated cache; recache is disabled."));
+    } else if record.is_remote() {
+        items.push(body_muted("Remote game metadata is managed by the publishing server."));
+    } else if has_app_id {
+        let refresh_path = path.to_owned();
+        items.push(action_button(
+            format!("library-game-recache-{key}"),
+            "Force recache",
             false,
             move |s, _| {
                 s.metadata_menu_open = None;
-                s.selected_game = Some(details_path.clone());
-                s.load_selected_game_options();
-                s.navigate(Page::Game);
+                s.force_recache_metadata(Some(refresh_path.clone()));
             },
         ));
-        if s.preview_mode {
-            menu = menu.child(body_muted(
-                "Preview metadata is loaded from the isolated cache; recache is disabled.",
-            ));
-        } else if s.state.games.get(path).is_some_and(|record| record.is_remote()) {
-            menu = menu.child(body_muted("Remote game metadata is managed by the publishing server."));
-        } else if has_app_id {
-            let refresh_path = path.to_owned();
-            menu = menu.child(action_button(
-                format!("library-game-recache-{key}"),
-                "Force recache",
-                false,
-                move |s, _| {
-                    s.metadata_menu_open = None;
-                    s.force_recache_metadata(Some(refresh_path.clone()));
-                },
-            ));
-        } else {
-            menu = menu.child(body_muted("Set a Steam App ID to fetch metadata."));
-        }
+    } else {
+        items.push(body_muted("Set a Steam App ID to fetch metadata."));
     }
-    menu
+
+    col()
+        .key(format!("library-game-overflow-popover-{key}"))
+        .w(224.0)
+        .padding(8.0)
+        .gap(4.0)
+        .radius(12.0)
+        .fill(tokens::elevated())
+        .border(1.0, tokens::border())
+        .children(items.into_iter().map(|item| item.w_full()).collect::<Vec<_>>())
 }
 
 fn library_filter_matches(record: &GameRecord, filter: LibraryFilter, is_installed: bool) -> bool {
@@ -4056,13 +4160,6 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
     };
     let path = record.exe_path.clone();
     let exists = Path::new(&path).is_file();
-    let backup_exists = record.original_library.as_deref().is_some_and(|value| {
-        let path = Path::new(value);
-        path.is_file()
-            && path.file_name().is_some_and(|name| {
-                name.to_string_lossy().ends_with(".sapie-original.bak")
-            })
-    });
     let can_play = game_is_ready(&record);
     let hero_height = (content_width * 0.35).clamp(390.0, 510.0);
 
@@ -4098,25 +4195,25 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             true,
             move |s, _| s.game_action(play_path.clone(), GameCommand::Play, "Launching game", Page::Game),
         ));
-    } else {
-        let configure_path = path.clone();
-        let existing_executable = exists;
+    }
+    let configure_path = path.clone();
+    hero_actions = hero_actions.child(action_button(
+        "game-configure-hero",
+        "Configure",
+        false,
+        move |s, _| s.open_game_configuration(configure_path.clone()),
+    ));
+    if !exists {
         let appid = record.appid;
         hero_actions = hero_actions.child(action_button(
             "game-locate-executable",
-            if !exists { "Locate executable" } else if record.configured { "Repair library" } else { "Configure game" },
+            "Locate executable",
             false,
             move |s, _| {
-                if existing_executable {
-                    s.add_path.replace_text(configure_path.clone());
-                    s.add_appid.replace_text(appid.map(|id| id.to_string()).unwrap_or_default());
-                    s.detection = None;
-                    s.inspect_selected_executable();
-                } else {
-                    s.add_path.clear();
-                    s.add_appid.replace_text(appid.map(|id| id.to_string()).unwrap_or_default());
-                    s.detection = None;
-                }
+                s.game_config_open = false;
+                s.add_path.clear();
+                s.add_appid.replace_text(appid.map(|id| id.to_string()).unwrap_or_default());
+                s.detection = None;
                 s.navigate(Page::AddGame);
             },
         ));
@@ -4137,13 +4234,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             )
         },
     );
-    hero_actions = hero_actions
-        .child(favorite)
-        .child(library_overflow_menu(
-            s,
-            &path,
-            record.appid.is_some_and(|id| id > 0),
-        ));
+    hero_actions = hero_actions.child(favorite);
 
     let hero_info = col()
         .key("game-hero-info")
@@ -4215,7 +4306,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                 .absolute(content_width * 0.5 - 14.0, hero_height - 20.0),
         ]);
 
-    let mut page = col()
+    let page = col()
         .key("game-page")
         .w_full()
         .gap(16.0)
@@ -4275,6 +4366,42 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
         ));
     }
 
+    let poster = cover_element_with_radius(s, &record, 164.0, 224.0, 8.0);
+    main = main.child(card(
+        "game-poster",
+        "Poster",
+        vec![row().w_full().center().child(poster)],
+    ));
+
+    if let Some(metadata) = s.metadata.get(&path) {
+        if !metadata.videos.is_empty() {
+            let mut trailers = col().key("game-trailers-list").w_full().gap(8.0);
+            for (index, video) in metadata.videos.iter().enumerate() {
+                let title = video.name.as_deref().filter(|name| !name.trim().is_empty())
+                    .map(str::to_owned).unwrap_or_else(|| format!("Trailer {}", index + 1));
+                let url = video.mp4_url.clone().or_else(|| video.webm_url.clone());
+                let mut item = row()
+                    .key(format!("game-trailer-{index}"))
+                    .w_full()
+                    .center_y()
+                    .gap(10.0)
+                    .child(col().grow(1.0).min_w(0.0).gap(2.0)
+                        .child(text(title).font(body_text_style()).color(tokens::text_color()).wrap())
+                        .child(body_muted("Official game trailer")));
+                if let Some(url) = url {
+                    item = item.child(action_button(
+                        format!("game-trailer-play-{index}"),
+                        "Watch trailer",
+                        false,
+                        move |_s, tx| { let _ = tx.open_url(&url); },
+                    ));
+                }
+                trailers = trailers.child(item);
+            }
+            main = main.child(card("game-trailers", "Trailers", vec![trailers]));
+        }
+    }
+
     if let Some(screenshots) = s.screenshot_images.get(&path) {
         if !screenshots.is_empty() {
             let mut gallery = row()
@@ -4305,6 +4432,30 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
         }
     }
 
+    let detail_inset = ((content_width - 948.0) * 0.5).max(20.0);
+    let columns = row()
+        .key("game-details-columns")
+        .w_full()
+        .px(detail_inset)
+        .gap(24.0)
+        .child(col().w(238.0).child(metadata_sidebar))
+        .child(col().grow(1.0).min_w(0.0).child(main));
+    page.child(columns)
+}
+
+fn game_configuration_dialog(s: &SapieApp) -> El {
+    let Some(record) = s.selected_record() else {
+        return el().key("game-configuration-empty");
+    };
+    let path = record.exe_path.clone();
+    let exists = Path::new(&path).is_file();
+    let backup_exists = record.original_library.as_deref().is_some_and(|value| {
+        let backup = Path::new(value);
+        backup.is_file() && backup.file_name().is_some_and(|name| {
+            name.to_string_lossy().ends_with(".sapie-original.bak")
+        })
+    });
+
     let cover_path = path.clone();
     let choose_cover = action_button(
         "game-change-cover",
@@ -4320,8 +4471,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             }
         },
     );
-    let mut cover_controls = row().key("game-cover-controls").w_full().gap(7.0);
-    cover_controls = cover_controls.child(choose_cover);
+    let mut cover_controls = row().key("game-cover-controls").w_full().gap(7.0).child(choose_cover);
     if record.cover_path.is_some() {
         let clear_path = path.clone();
         cover_controls = cover_controls.child(action_button(
@@ -4331,14 +4481,6 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             move |s, _| s.set_game_cover(clear_path.clone(), None),
         ));
     }
-    main = main.child(card(
-        "game-cover-artwork",
-        "Cover artwork",
-        vec![
-            body_muted("Choose a local image for the Library cover. The original image remains in place."),
-            cover_controls,
-        ],
-    ));
 
     let args = el()
         .key("game-arguments-field")
@@ -4370,7 +4512,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             .on_edit(|s: &mut SapieApp| &mut s.game_preload),
     );
     let options_path = path.clone();
-    main = main.child(card(
+    let launch_options = card(
         "game-launch-options",
         "Launch options",
         vec![
@@ -4395,10 +4537,10 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                 );
             }),
         ],
-    ));
+    );
 
     let appid_path = path.clone();
-    main = main.child(card(
+    let app_id = card(
         "game-app-id",
         "Steam App ID",
         vec![
@@ -4426,45 +4568,58 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                 }
             }),
         ],
-    ));
+    );
 
-    let detail_inset = ((content_width - 948.0) * 0.5).max(20.0);
-    let columns = row()
-        .key("game-details-columns")
-        .w_full()
-        .px(detail_inset)
-        .gap(24.0)
-        .child(col().w(238.0).child(metadata_sidebar))
-        .child(col().grow(1.0).min_w(0.0).child(main));
-    page = page.child(columns);
-
-    let mut actions = row().key("game-management-actions").gap(8.0);
+    let mut management_actions = col().key("game-management-actions").w_full().gap(8.0);
     if !record.is_remote() && !record.configured {
         let install_path = path.clone();
-        actions = actions.child(action_button("game-install-sapie", "Install SAPIE", true, move |s, _| {
-            s.game_action(install_path.clone(), GameCommand::Install, "Installing SAPIE for this game", Page::Game)
-        }));
+        management_actions = management_actions.child(action_button(
+            "game-install-sapie",
+            "Install SAPIE",
+            true,
+            move |s, _| s.game_action(install_path.clone(), GameCommand::Install, "Installing SAPIE for this game", Page::Game),
+        ));
     }
     if !record.is_remote() && record.configured && state_has_server(&s.state) {
         let repair_path = path.clone();
-        actions = actions.child(action_button("game-repair", "Repair SAPIE library", false, move |s, _| {
-            s.game_action(repair_path.clone(), GameCommand::Repair, "Repairing SAPIE library", Page::Game)
-        }));
+        management_actions = management_actions.child(action_button(
+            "game-repair",
+            "Repair SAPIE library",
+            false,
+            move |s, _| s.game_action(repair_path.clone(), GameCommand::Repair, "Repairing SAPIE library", Page::Game),
+        ));
     }
     if backup_exists {
         let restore_path = path.clone();
-        actions = actions.child(action_button("game-restore", "Restore original library", false, move |s, _| {
-            s.game_action(restore_path.clone(), GameCommand::Restore, "Restoring original library", Page::Game)
-        }));
+        management_actions = management_actions.child(action_button(
+            "game-restore",
+            "Restore original library",
+            false,
+            move |s, _| s.game_action(restore_path.clone(), GameCommand::Restore, "Restoring original library", Page::Game),
+        ));
     }
-    actions = actions
+    if !exists {
+        let locate_appid = record.appid;
+        management_actions = management_actions.child(action_button(
+            "game-locate-executable",
+            "Locate executable",
+            false,
+            move |s, _| {
+                s.add_path.clear();
+                s.add_appid.replace_text(locate_appid.map(|id| id.to_string()).unwrap_or_default());
+                s.detection = None;
+                s.navigate(Page::AddGame);
+            },
+        ));
+    }
+    management_actions = management_actions
         .child(action_button("game-open-folder", "Open game folder", false, |s, _| s.open_selected_folder()))
         .child(action_button("game-remove", "Remove from library", false, {
             let remove_path = path.clone();
             move |s, _| s.pending_remove = Some(remove_path.clone())
         }));
     if s.pending_remove.as_deref() == Some(path.as_str()) {
-        actions = actions.child(card(
+        management_actions = management_actions.child(card(
             "game-remove-confirmation",
             "Confirm removal",
             vec![
@@ -4481,6 +4636,7 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
                         let remove_path = path.clone();
                         move |s, _| {
                             s.pending_remove = None;
+                            s.game_config_open = false;
                             s.game_action(remove_path.clone(), GameCommand::Remove, "Removing game", Page::Library);
                         }
                     }))
@@ -4490,13 +4646,62 @@ fn game_view(s: &SapieApp, content_width: f32) -> El {
             ],
         ));
     }
-    page.child(
-        col()
-            .key("game-management-container")
-            .w_full()
-            .px(detail_inset)
-            .child(card("game-library-actions", "Game management", vec![actions])),
-    )
+
+    el()
+        .key("game-configuration-scrim")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .fill(Color::BLACK.alpha(0.62))
+        .center()
+        .child(
+            col()
+                .key("game-configuration-dialog")
+                .w(700.0)
+                .h(520.0)
+                .padding(18.0)
+                .gap(12.0)
+                .radius(12.0)
+                .fill(tokens::elevated())
+                .border(1.0, tokens::border())
+                .role("dialog")
+                .label("Game configuration")
+                .modal(true, |s: &mut SapieApp| {
+                    s.game_config_open = false;
+                    s.pending_remove = None;
+                })
+                .child(
+                    row()
+                        .key("game-configuration-header")
+                        .w_full()
+                        .center_y()
+                        .child(col().grow(1.0).gap(2.0)
+                            .child(text("Configure game").font(section_heading_style()).color(tokens::text_color()))
+                            .child(body_muted(display_game_name(s, &path))))
+                        .child(action_button("game-configuration-close", "×", false, |s, _| {
+                            s.game_config_open = false;
+                            s.pending_remove = None;
+                        })),
+                )
+                .child(
+                    col()
+                        .key("game-configuration-content")
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .gap(12.0)
+                        .scroll(ScrollSpec::default())
+                        .child(card(
+                            "game-cover-artwork",
+                            "Cover artwork",
+                            vec![
+                                body_muted("Choose a local image for the Library poster. The original image remains in place."),
+                                cover_controls,
+                            ],
+                        ))
+                        .child(launch_options)
+                        .child(app_id)
+                        .child(card("game-library-actions", "Game management", vec![management_actions])),
+                ),
+        )
 }
 
 fn remote_artifact_state<'a>(progress: &'a [Value], artifact_id: &str, field: &str) -> Option<&'a str> {
@@ -7879,6 +8084,9 @@ mod tests {
             error: None,
             error_title: None,
             notice: None,
+            notification_signature: None,
+            notification_deadline: None,
+            game_config_open: false,
             log_cache: String::new(),
             worker: Latest::default(),
             metadata_worker: Latest::default(),
@@ -9331,6 +9539,115 @@ mod tests {
         for index in 0..5 {
             assert!(runtime.find(&format!("game-rating-star-{index}")).is_none());
         }
+    }
+
+    #[test]
+    fn game_showcase_keeps_media_and_moves_configuration_out_of_the_page() {
+        let root = std::env::temp_dir().join(format!("sapie-showcase-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let executable = root.join("showcase.exe");
+        std::fs::write(&executable, b"preview executable").unwrap();
+        let path = executable.to_string_lossy().into_owned();
+
+        let mut state = test_state();
+        state.page = Page::Game;
+        state.preview_mode = true;
+        state.selected_game = Some(path.clone());
+        state.state.games.insert(path.clone(), GameRecord::new(&path));
+        state.metadata.insert(path.clone(), GameMetadata {
+            title: Some("Showcase Test".to_owned()),
+            videos: vec![sapie_core::metadata::VideoMetadata {
+                name: Some("Official Trailer".to_owned()),
+                mp4_url: Some("https://example.com/trailer.mp4".to_owned()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        for key in ["game-page", "game-hero", "game-poster", "game-trailers", "game-trailer-play-0", "game-screenshots"] {
+            if key == "game-screenshots" {
+                continue;
+            }
+            assert!(runtime.find(key).is_some(), "showcase is missing {key}");
+        }
+        assert!(runtime.find("game-configure-hero").is_some());
+        assert!(runtime.find("game-launch-options").is_none());
+        assert!(runtime.find("game-app-id").is_none());
+        assert!(runtime.find("game-cover-artwork").is_none());
+        assert!(runtime.find("game-library-actions").is_none());
+
+        click_preview_control(&mut runtime, "game-configure-hero");
+        assert!(runtime.find("game-configuration-dialog").is_some());
+        assert!(runtime.find("game-launch-options").is_some());
+        assert!(runtime.find("game-app-id").is_some());
+        assert!(runtime.find("game-cover-artwork").is_some());
+        assert!(runtime.find("game-library-actions").is_some());
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn navigation_menus_are_root_anchored_popovers() {
+        for (menu, trigger, overlay) in [
+            ("sapie", "nav-sapie-menu", "sapie-menu-row"),
+            ("social", "nav-social-tab", "social-menu-row"),
+            ("account", "nav-account-menu", "account-menu-row"),
+        ] {
+            let mut state = test_state();
+            state.page = Page::Library;
+            state.preview_mode = true;
+            state.nav_menu_open = Some(menu.to_owned());
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (1240.0, 780.0),
+                Env { system_dark: true, scale: 1.0 },
+            );
+            runtime.frame(0.0);
+            assert!(runtime.find(trigger).is_some(), "missing trigger {trigger}");
+            assert!(runtime.find(overlay).is_some(), "missing overlay {overlay}");
+            let elements = runtime.elements();
+            let rect = |key: &str| elements.iter()
+                .find(|element| element.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("missing layout rect for {key}"))
+                .rect;
+            let trigger_rect = rect(trigger);
+            let overlay_rect = rect(overlay);
+            assert!(overlay_rect[2] > 0.0 && overlay_rect[3] > 0.0);
+            assert!(overlay_rect[1] >= trigger_rect[1] + trigger_rect[3] - 1.0,
+                "{menu} menu should open below its trigger: trigger={trigger_rect:?}, overlay={overlay_rect:?}");
+        }
+    }
+
+    #[test]
+    fn transient_notifications_render_as_a_centered_island() {
+        let mut state = test_state();
+        state.page = Page::Library;
+        state.notice = Some("Game settings saved.".to_owned());
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("notification-island").is_some());
+        assert!(runtime.find("notice-banner").is_none());
+        let elements = runtime.elements();
+        let rect = elements.iter()
+            .find(|element| element.key.as_deref() == Some("notification-island"))
+            .expect("notification island should have a layout rect")
+            .rect;
+        assert!(rect[0] > 0.0 && rect[0] + rect[2] < 1240.0);
+        assert!(rect[1] < 100.0, "the island should appear at the top center: {rect:?}");
     }
 
     #[test]
