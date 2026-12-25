@@ -308,6 +308,16 @@ jobs:
           cp -a launcher/native/target/release/resources/steam_api "$stage/resources/"
           cp LICENSE "$stage/"
           cp docs/BUILD.md "$stage/BUILD.md"
+          if [[ "${{ matrix.platform }}" == "linux" ]]; then
+            install -Dm644 design/app-icon.svg "$stage/sapie-app.svg"
+            install -Dm755 launcher/linux/install.sh "$stage/install.sh"
+            install -Dm755 launcher/linux/uninstall.sh "$stage/uninstall.sh"
+          fi
+      - name: Verify Linux user install and desktop integration
+        if: matrix.platform == 'linux'
+        run: |
+          stage="out/launcher-${{ matrix.platform }}-${{ matrix.arch }}"
+          bash launcher/linux/test-install.sh "$stage"
       - name: Create portable archive
         shell: bash
         run: |
