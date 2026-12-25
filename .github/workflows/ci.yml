@@ -38,8 +38,6 @@ jobs:
           set -euo pipefail
           status=0
           while IFS= read -r file; do
-            case "$file" in
-            esac
             if printf '%s\n' "$file" | grep -Eiq '\.(dll|so|dylib|exe|a|lib|o|obj|pdb)$'; then
               echo "ERROR: tracked build product: $file" >&2
               status=1
