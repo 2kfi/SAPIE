@@ -3912,6 +3912,7 @@ fn library_overflow_trigger(_s: &SapieApp, path: &str) -> El {
     let key = stable_key(path);
     let toggle_path = path.to_owned();
     action_button(format!("library-game-menu-{key}"), "⋯", false, move |s, _| {
+        s.pending_remove = None;
         s.metadata_menu_open = if s.metadata_menu_open.as_deref() == Some(toggle_path.as_str()) {
             None
         } else {
@@ -3997,6 +3998,62 @@ fn library_overflow_popover(s: &SapieApp, path: &str, has_app_id: bool) -> El {
         ));
     } else {
         items.push(body_muted("Set a Steam App ID to fetch metadata."));
+    }
+
+    if !s.preview_mode {
+        let remove_path = path.to_owned();
+        items.push(action_button(
+            format!("library-game-remove-{key}"),
+            "Remove from library",
+            false,
+            move |s, _| {
+                s.pending_remove = Some(remove_path.clone());
+            },
+        ));
+
+        if s.pending_remove.as_deref() == Some(path) {
+            let restore_sapie_library = s.state.games.get(path).is_some_and(|record| {
+                !record.is_remote() && (record.configured || record.library.is_some())
+            });
+            let confirmation = if restore_sapie_library {
+                "Remove this game from SAPIE and restore the original Steam API library when possible. The game itself will not be uninstalled."
+            } else {
+                "Remove this game from the SAPIE library? Its installed files will remain on disk."
+            };
+            let confirm_path = path.to_owned();
+            items.push(card(
+                format!("library-game-remove-confirmation-{key}"),
+                "Confirm removal",
+                vec![
+                    body_text(confirmation),
+                    row()
+                        .gap(8.0)
+                        .child(action_button(
+                            format!("library-game-remove-confirm-{key}"),
+                            "Confirm remove",
+                            true,
+                            move |s, _| {
+                                s.pending_remove = None;
+                                s.metadata_menu_open = None;
+                                s.game_action(
+                                    confirm_path.clone(),
+                                    GameCommand::Remove,
+                                    "Removing game",
+                                    Page::Library,
+                                );
+                            },
+                        ))
+                        .child(action_button(
+                            format!("library-game-remove-cancel-{key}"),
+                            "Cancel",
+                            false,
+                            |s, _| {
+                                s.pending_remove = None;
+                            },
+                        )),
+                ],
+            ));
+        }
     }
 
     col()
@@ -6686,8 +6743,7 @@ fn activity_empty_panel(
     key: &'static str,
     icon: &'static str,
     title: &'static str,
-    description: &'static str,
-    button_key: &'static str,
+    description: impl Into<String>,
     button_label: &'static str,
     button_action: impl Fn(&mut SapieApp, &mut Tx) + 'static,
 ) -> El {
@@ -6705,7 +6761,7 @@ fn activity_empty_panel(
         .border(1.0, tokens::border())
         .child(text(icon).font(TextStyle::new(24.0, 600.0)).color(tokens::accent()))
         .child(text(title).font(card_heading_style()).color(tokens::text_color()))
-        .child(body_muted(description.to_owned()).max_lines(3))
+        .child(body_muted(description.into()).max_lines(3))
         .child(spacer())
         .child(action_button(button_key, button_label, button_label == "Go to Library", button_action))
 }
@@ -6802,53 +6858,86 @@ fn activity_collections_are_empty(value: &Value) -> bool {
 
 fn activity_view(s: &SapieApp) -> El {
     let loaded = s.social.as_ref().filter(|_| s.social_page == Some(Page::Activity));
-    let value = loaded.cloned().unwrap_or(Value::Null);
-    let (stat_count, achievement_count, unlocked_count) = activity_summary(&value);
-    let stat_value = stat_count.map(|count| count.to_string()).unwrap_or_else(|| "—".to_owned());
-    let achievement_value = achievement_count.map(|count| count.to_string()).unwrap_or_else(|| "—".to_owned());
-    let unlocked_value = unlocked_count.map(|count| count.to_string()).unwrap_or_else(|| "—".to_owned());
-    let steam_id = value_string(&value, &["steam_id"]);
-    let steam_status = if !steam_id.is_empty() {
-        format!("Steam ID: {steam_id}")
-    } else if let Some(id) = s.state.steam_id {
-        format!("Steam ID: {id}")
-    } else {
-        "Steam ID: Not linked".to_owned()
-    };
+    let navigation = social_navigation(s, Page::Activity);
+    let heading = row()
+        .key("activity-heading")
+        .w_full()
+        .center_y()
+        .gap(12.0)
+        .child(
+            col()
+                .grow(1.0)
+                .gap(3.0)
+                .child(text("Activity & Stats").font(page_heading_style()).color(tokens::text_color()))
+                .child(body_muted("Statistics and achievements synced with your SAPIE server.")),
+        );
 
-    let mut stats_panel = if let Some(stats) = value["stats"].as_array() {
-        if stats.is_empty() {
+    let content = if let Some(value) = loaded {
+        let (stat_count, achievement_count, unlocked_count) = activity_summary(value);
+        let stat_value = stat_count.map(|count| count.to_string()).unwrap_or_else(|| "—".to_owned());
+        let achievement_value = achievement_count.map(|count| count.to_string()).unwrap_or_else(|| "—".to_owned());
+        let unlocked_value = unlocked_count.map(|count| count.to_string()).unwrap_or_else(|| "—".to_owned());
+        let steam_id = value_string(value, &["steam_id"]);
+        let steam_status = if !steam_id.is_empty() {
+            format!("Steam ID: {steam_id}")
+        } else if let Some(id) = s.state.steam_id {
+            format!("Steam ID: {id}")
+        } else {
+            "Steam ID: Not linked".to_owned()
+        };
+
+        let mut stats_panel = if let Some(stats) = value["stats"].as_array() {
+            if stats.is_empty() {
+                activity_empty_panel(
+                    "activity-stats-empty",
+                    "📊",
+                    "No stats synced yet",
+                    "Launch a game from your library to start recording playtime and stats.",
+                    "activity-go-library",
+                    "Go to Library",
+                    |s, _| s.navigate(Page::Library),
+                )
+            } else {
+                activity_stats_panel(stats)
+            }
+        } else {
             activity_empty_panel(
-                "activity-stats-empty",
-                "▂▅▇",
-                "No stats synced yet",
-                "Launch a game from your library to start recording playtime and stats.",
+                "activity-stats-unavailable",
+                "📊",
+                "Stats unavailable",
+                "The server did not include a stats collection in its response.",
                 "activity-go-library",
                 "Go to Library",
                 |s, _| s.navigate(Page::Library),
             )
-        } else {
-            activity_stats_panel(stats)
-        }
-    } else {
-        activity_empty_panel(
-            "activity-stats-unavailable",
-            "▂▅▇",
-            "Stats unavailable",
-            "The server has not returned a stats collection for this account.",
-            "activity-go-library",
-            "Go to Library",
-            |s, _| s.navigate(Page::Library),
-        )
-    };
+        };
 
-    let achievements_panel = if let Some(achievements) = value["achievements"].as_array() {
-        if achievements.is_empty() {
+        let achievements_panel = if let Some(achievements) = value["achievements"].as_array() {
+            if achievements.is_empty() {
+                activity_empty_panel(
+                    "activity-achievements-empty",
+                    "🏆",
+                    "No achievements recorded",
+                    "Achievements synced by your SAPIE server will appear here.",
+                    "activity-check-sync",
+                    "Check server sync",
+                    |s, _| {
+                        if s.preview_mode || s.state.steam_id.is_some() {
+                            s.navigate(Page::Activity);
+                        } else {
+                            s.notice = Some("Link a Steam account before checking activity sync.".to_owned());
+                        }
+                    },
+                )
+            } else {
+                activity_achievements_panel(achievements)
+            }
+        } else {
             activity_empty_panel(
-                "activity-achievements-empty",
+                "activity-achievements-unavailable",
                 "🏆",
-                "No achievements recorded",
-                "Achievements synced by your SAPIE server will appear here.",
+                "Achievement data unavailable",
+                "The server did not include an achievement collection in its response.",
                 "activity-check-sync",
                 "Check server sync",
                 |s, _| {
@@ -6859,85 +6948,99 @@ fn activity_view(s: &SapieApp) -> El {
                     }
                 },
             )
-        } else {
-            activity_achievements_panel(achievements)
-        }
+        };
+
+        stats_panel = stats_panel.grow(1.0);
+        col()
+            .w_full()
+            .gap(15.0)
+            .child(
+                row()
+                    .key("activity-kpis")
+                    .w_full()
+                    .gap(12.0)
+                    .child(activity_metric("📊", "Stored stats", &stat_value, tokens::accent()))
+                    .child(activity_metric("🏆", "Achievements", &achievement_value, tokens::warning()))
+                    .child(activity_metric("✓", "Unlocked", &unlocked_value, tokens::success())),
+            )
+            .child(if activity_collections_are_empty(value) {
+                activity_empty_panel(
+                    "activity-empty-all",
+                    "📊",
+                    "No activity synced yet",
+                    "Launch a game from your library to start recording playtime, stats, and achievements.",
+                    "activity-go-library",
+                    "Go to Library",
+                    |s, _| s.navigate(Page::Library),
+                )
+            } else {
+                row()
+                    .key("activity-empty-states")
+                    .w_full()
+                    .gap(12.0)
+                    .child(stats_panel)
+                    .child(achievements_panel)
+            })
+            .child(body_muted(steam_status))
+    } else if s.busy {
+        col()
+            .key("activity-loading")
+            .w_full()
+            .min_h(164.0)
+            .padding(20.0)
+            .gap(10.0)
+            .center()
+            .radius(6.0)
+            .fill(tokens::panel())
+            .border(1.0, tokens::border())
+            .child(text("◌").font(TextStyle::new(24.0, 600.0)).color(tokens::accent()))
+            .child(text("Loading activity").font(card_heading_style()).color(tokens::text_color()))
+            .child(body_muted("Fetching statistics and achievements from your SAPIE server."))
+    } else if let Some(error) = s.error.clone() {
+        activity_empty_panel(
+            "activity-error",
+            "!",
+            "Could not load activity",
+            error,
+            "activity-retry",
+            "Retry",
+            |s, _| {
+                if let Some(steam_id) = s.state.steam_id {
+                    s.fetch_page(Page::Activity, service::own_stats_path(steam_id), "");
+                } else {
+                    s.notice = Some("Link a Steam account before loading activity.".to_owned());
+                }
+            },
+        )
     } else {
         activity_empty_panel(
-            "activity-achievements-unavailable",
-            "🏆",
-            "Achievement data unavailable",
-            "The server has not returned an achievement collection for this account.",
-            "activity-check-sync",
-            "Check server sync",
+            "activity-not-loaded",
+            "📊",
+            "Activity not loaded",
+            "Request your account activity from the SAPIE server.",
+            "activity-retry",
+            "Load activity",
             |s, _| {
-                if s.preview_mode || s.state.steam_id.is_some() {
-                    s.navigate(Page::Activity);
+                if let Some(steam_id) = s.state.steam_id {
+                    s.fetch_page(Page::Activity, service::own_stats_path(steam_id), "");
                 } else {
-                    s.notice = Some("Link a Steam account before checking activity sync.".to_owned());
+                    s.notice = Some("Link a Steam account before loading activity.".to_owned());
                 }
             },
         )
     };
 
-    stats_panel = stats_panel.grow(1.0);
     centered_social_page(
         "activity-page-shell",
         col()
-        .key("activity-page")
-        .w_full()
-        .gap(15.0)
-        .child(social_navigation(s, Page::Activity))
-        .child(
-            row()
-                .key("activity-heading")
-                .w_full()
-                .center_y()
-                .gap(12.0)
-                .child(
-                    col()
-                        .grow(1.0)
-                        .gap(3.0)
-                        .child(text("Activity & Stats").font(page_heading_style()).color(tokens::text_color()))
-                        .child(body_muted("Statistics and achievements synced with your SAPIE server.")),
-                )
-                .child(inspector_pill(&steam_status)),
-        )
-        .child(
-            row()
-                .key("activity-kpis")
-                .w_full()
-                .gap(12.0)
-                .child(activity_metric("▂▅▇", "Stored stats", &stat_value, tokens::accent()))
-                .child(activity_metric("🏆", "Achievements", &achievement_value, tokens::warning()))
-                .child(activity_metric("✓", "Unlocked", &unlocked_value, tokens::success())),
-        )
-        .child(if activity_collections_are_empty(&value) {
-            activity_empty_panel(
-                "activity-empty-all",
-                "▂▅▇",
-                "No activity synced yet",
-                "Launch a game from your library to start recording playtime, stats, and achievements.",
-                "activity-go-library",
-                "Go to Library",
-                |s, _| s.navigate(Page::Library),
-            )
-        } else {
-            row()
-                .key("activity-empty-states")
-                .w_full()
-                .gap(12.0)
-                .child(stats_panel)
-                .child(achievements_panel)
-        })
-        .child(if loaded.is_none() && s.busy {
-            body_muted("Loading account activity from the SAPIE server.")
-        } else {
-            text("").font(meta_text_style()).color(tokens::muted())
-        }),
+            .key("activity-page")
+            .w_full()
+            .gap(15.0)
+            .child(navigation)
+            .child(heading)
+            .child(content),
     )
 }
-
 
 fn settings_value_row(key: &str, value: &str, mono: bool) -> El {
     col()
@@ -8955,6 +9058,36 @@ mod tests {
     }
 
     #[test]
+    fn library_overflow_menu_exposes_remove_confirmation_in_grid_and_list() {
+        for layout in [LibraryLayout::Grid, LibraryLayout::List] {
+            let mut state = test_state();
+            state.page = Page::Library;
+            state.preview_mode = false;
+            state.library_layout = layout;
+            let mut record = GameRecord::new("/preview/quake.exe");
+            record.appid = Some(220);
+            state.state.games.insert(record.exe_path.clone(), record.clone());
+            state.metadata_menu_open = Some(record.exe_path.clone());
+            let key = stable_key(&record.exe_path);
+            let mut runtime = Runtime::new(
+                state,
+                view,
+                (1240.0, 780.0),
+                Env { system_dark: true, scale: 1.0 },
+            );
+            runtime.frame(0.0);
+
+            assert!(runtime.find(&format!("library-game-remove-{key}")).is_some());
+            click_preview_control(&mut runtime, &format!("library-game-remove-{key}"));
+            assert!(runtime.find(&format!("library-game-remove-confirm-{key}")).is_some());
+            assert!(runtime.find(&format!("library-game-remove-cancel-{key}")).is_some());
+            runtime.update(|state, _| {
+                assert_eq!(state.pending_remove.as_deref(), Some("/preview/quake.exe"));
+            });
+        }
+    }
+
+    #[test]
     fn settings_exposes_global_metadata_recache_when_games_have_app_ids() {
         let mut state = test_state();
         state.page = Page::Settings;
@@ -9439,6 +9572,43 @@ mod tests {
         );
     }
 
+    #[test]
+    fn activity_loading_does_not_render_unavailable_or_empty_collections() {
+        let mut state = test_state();
+        state.page = Page::Activity;
+        state.social_page = Some(Page::Activity);
+        state.busy = true;
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("activity-loading").is_some());
+        assert!(runtime.find("activity-stats-unavailable").is_none());
+        assert!(runtime.find("activity-achievements-unavailable").is_none());
+        assert!(runtime.find("activity-empty-all").is_none());
+        assert!(runtime.find("activity-kpis").is_none());
+    }
+
+    #[test]
+    fn activity_error_exposes_a_retry_instead_of_a_permanent_loading_message() {
+        let mut state = test_state();
+        state.page = Page::Activity;
+        state.social_page = Some(Page::Activity);
+        state.error = Some("Server request timed out.".to_owned());
+        let mut runtime = Runtime::new(
+            state,
+            view,
+            (1240.0, 780.0),
+            Env { system_dark: true, scale: 1.0 },
+        );
+        runtime.frame(0.0);
+        assert!(runtime.find("activity-error").is_some());
+        assert!(runtime.find("activity-retry").is_some());
+        assert!(runtime.find("activity-loading").is_none());
+    }
     #[test]
     fn friends_and_activity_render_the_shared_social_navigation() {
         let mut friends = test_state();
