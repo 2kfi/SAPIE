@@ -536,7 +536,20 @@ void Steam_GameServer::CancelAuthTicket( HAuthTicket hAuthTicket )
 EUserHasLicenseForAppResult Steam_GameServer::UserHasLicenseForApp( CSteamID steamID, AppId_t appID )
 {
     PRINT_DEBUG("Steam_GameServer::UserHasLicenseForApp\n");
-    return k_EUserHasLicenseResultHasLicense;
+    // SAPIE has no entitlement store. A license can only be asserted for a
+    // user whose ticket this server process has already validated for the
+    // local app; every other query is unauthenticated, never a fabricated
+    // HasLicense. Local (non-SAPIE) mode keeps the legacy emulator answer.
+    if (ticket_manager && !ticket_manager->sapie_mode_enabled()) {
+        return k_EUserHasLicenseResultHasLicense;
+    }
+    if (appID != settings->get_local_game_id().AppID()) {
+        return k_EUserHasLicenseResultDoesNotHaveLicense;
+    }
+    if (ticket_manager && ticket_manager->has_authenticated_ticket(steamID)) {
+        return k_EUserHasLicenseResultHasLicense;
+    }
+    return k_EUserHasLicenseResultNoAuth;
 }
 
 

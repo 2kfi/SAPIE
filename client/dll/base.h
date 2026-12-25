@@ -396,8 +396,17 @@ public:
 
 struct Auth_Ticket_Data {
     CSteamID id;
-    uint64 number;
+    uint64 number = 0;
     std::chrono::high_resolution_clock::time_point created;
+    // Server-issued ticket bytes (SAPIE mode). Empty in local mode.
+    std::string server_ticket;
+    // Inbound entries only: waiting for the server's validation verdict.
+    bool pending_validation = false;
+    // SendUserConnectAndAuthenticate resolves validations synchronously and
+    // emits the GSClientApprove/Deny callback itself.
+    bool sync_validation = false;
+    bool validation_resolved = false;
+    bool validation_ok = false;
 };
 
 class Auth_Ticket_Manager {
@@ -408,15 +417,38 @@ class Auth_Ticket_Manager {
     void launch_callback(CSteamID id, EAuthSessionResponse resp, double delay=0);
     void launch_callback_gs(CSteamID id, bool approved);
     std::vector<struct Auth_Ticket_Data> inbound, outbound;
+
+    struct Issued_Server_Ticket {
+        uint32 number = 0;
+        std::string ticket;
+    };
+    std::vector<Issued_Server_Ticket> issued_tickets;
+    std::map<std::pair<uint64, uint64>, bool> validation_results;
+
+    bool sapie_mode() const;
+    uint32 app_id() const;
+    bool request_server_ticket(uint32 &number, std::string &ticket);
+    bool request_server_validation(const Auth_Ticket_Data &data);
+    bool wait_for_validation(CSteamID id, uint64 number, bool &valid);
+
+    void on_ticket_response(uint32 number, const std::string &ticket);
+    void on_ticket_validate(bool valid, uint64 steam_id, uint32 number);
+    void expire_pending_validations();
+
+    static void ticket_response_trampoline(void *object, uint32 number, const std::string &ticket);
+    static void ticket_validate_trampoline(void *object, bool valid, uint64 steam_id, uint32 number);
+    static void ticket_tick_trampoline(void *object);
 public:
     Auth_Ticket_Manager(class Settings *settings, class Networking *network, class SteamCallBacks *callbacks);
 
     void Callback(Common_Message *msg);
+    bool sapie_mode_enabled() const { return sapie_mode(); }
     uint32 getTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket );
     void cancelTicket(uint32 number);
     EBeginAuthSessionResult beginAuth(const void *pAuthTicket, int cbAuthTicket, CSteamID steamID);
     bool endAuth(CSteamID id);
     uint32 countInboundAuth();
+    bool has_authenticated_ticket(CSteamID id);
     bool SendUserConnectAndAuthenticate( uint32 unIPClient, const void *pvAuthBlob, uint32 cubAuthBlobSize, CSteamID *pSteamIDUser, CSteamID expectedSteamID = k_steamIDNil );
     CSteamID fakeUser();
     Auth_Ticket_Data getTicketData( void *pTicket, int cbMaxTicket, uint32 *pcbTicket );

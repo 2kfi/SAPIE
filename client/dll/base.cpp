@@ -17,6 +17,9 @@
 
 #include "base.h"
 #include "auth_ticket_validation.h"
+#include "sapie.pb.h"
+
+#include <thread>
 
 #ifdef __WINDOWS__
 
@@ -325,9 +328,158 @@ Auth_Ticket_Manager::Auth_Ticket_Manager(class Settings *settings, class Network
 
     this->network->setCallback(CALLBACK_ID_AUTH_TICKET, settings->get_local_steam_id(), &steam_auth_ticket_callback, this);
     this->network->setCallback(CALLBACK_ID_USER_STATUS, settings->get_local_steam_id(), &steam_auth_ticket_callback, this);
+    this->network->setTicketCallbacks(this, &Auth_Ticket_Manager::ticket_response_trampoline,
+        &Auth_Ticket_Manager::ticket_validate_trampoline, &Auth_Ticket_Manager::ticket_tick_trampoline);
 }
 
 #define STEAM_TICKET_PROCESS_TIME 0.03
+
+void Auth_Ticket_Manager::ticket_response_trampoline(void *object, uint32 number, const std::string &ticket)
+{
+    reinterpret_cast<Auth_Ticket_Manager *>(object)->on_ticket_response(number, ticket);
+}
+
+void Auth_Ticket_Manager::ticket_validate_trampoline(void *object, bool valid, uint64 steam_id, uint32 number)
+{
+    reinterpret_cast<Auth_Ticket_Manager *>(object)->on_ticket_validate(valid, steam_id, number);
+}
+
+void Auth_Ticket_Manager::ticket_tick_trampoline(void *object)
+{
+    reinterpret_cast<Auth_Ticket_Manager *>(object)->expire_pending_validations();
+}
+
+bool Auth_Ticket_Manager::sapie_mode() const
+{
+    // Settings flag covers the client-side manager; the game-server manager
+    // shares the client Settings-less connection, so a live SAPIE connection
+    // also selects server-backed tickets there.
+    return (settings && settings->sapie_enabled) || (network && network->sapie_connected());
+}
+
+uint32 Auth_Ticket_Manager::app_id() const
+{
+    return settings ? settings->get_local_game_id().AppID() : 0;
+}
+
+void Auth_Ticket_Manager::on_ticket_response(uint32 number, const std::string &ticket)
+{
+    issued_tickets.push_back(Issued_Server_Ticket{number, ticket});
+}
+
+void Auth_Ticket_Manager::on_ticket_validate(bool valid, uint64 steam_id, uint32 number)
+{
+    validation_results[std::make_pair(steam_id, static_cast<uint64>(number))] = valid;
+
+    auto entry = std::find_if(inbound.begin(), inbound.end(), [&](Auth_Ticket_Data const &item) {
+        return item.pending_validation && item.sync_validation == false &&
+            item.id.ConvertToUint64() == steam_id && item.number == number;
+    });
+    if (entry == inbound.end()) {
+        // Sync (SendUserConnectAndAuthenticate) entries resolve through
+        // validation_results; stray results for unknown tickets are dropped.
+        return;
+    }
+
+    if (valid) {
+        entry->pending_validation = false;
+        entry->validation_resolved = true;
+        entry->validation_ok = true;
+        launch_callback(entry->id, k_EAuthSessionResponseOK, STEAM_TICKET_PROCESS_TIME);
+    } else {
+        CSteamID rejected = entry->id;
+        inbound.erase(entry);
+        launch_callback(rejected, k_EAuthSessionResponseAuthTicketInvalid, STEAM_TICKET_PROCESS_TIME);
+    }
+}
+
+void Auth_Ticket_Manager::expire_pending_validations()
+{
+    auto now = std::chrono::high_resolution_clock::now();
+    auto entry = inbound.begin();
+    while (entry != inbound.end()) {
+        bool expired = entry->pending_validation && !entry->sync_validation &&
+            std::chrono::duration_cast<std::chrono::seconds>(now - entry->created).count() >= 10;
+        if (!expired) {
+            ++entry;
+            continue;
+        }
+        CSteamID rejected = entry->id;
+        entry = inbound.erase(entry);
+        PRINT_DEBUG("Auth_Ticket_Manager:: pending validation for %llu timed out\n", rejected.ConvertToUint64());
+        launch_callback(rejected, k_EAuthSessionResponseAuthTicketInvalid, STEAM_TICKET_PROCESS_TIME);
+    }
+}
+
+bool Auth_Ticket_Manager::request_server_ticket(uint32 &number, std::string &ticket)
+{
+    number = 0;
+    ticket.clear();
+    if (!network || app_id() == 0) return false;
+
+    std::size_t marker = issued_tickets.size();
+    sapie::Frame frame;
+    frame.mutable_ticket_request()->set_appid(app_id());
+    if (!network->send_frame(frame)) return false;
+
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (std::chrono::steady_clock::now() < deadline) {
+        network->Run();
+        if (issued_tickets.size() > marker) {
+            const auto &issued = issued_tickets[marker];
+            if (issued.number == 0 || issued.ticket.size() != steam_auth_ticket_server_size) return false;
+            number = issued.number;
+            ticket = issued.ticket;
+            issued_tickets.erase(issued_tickets.begin(), issued_tickets.begin() + (long)marker + 1);
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return false;
+}
+
+bool Auth_Ticket_Manager::request_server_validation(const Auth_Ticket_Data &data)
+{
+    if (!network || data.server_ticket.size() != steam_auth_ticket_server_size) return false;
+
+    // Drop any verdict from an earlier ticket with the same (id, number);
+    // numbers restart when the issuer reconnects.
+    validation_results.erase(std::make_pair(data.id.ConvertToUint64(), data.number));
+
+    sapie::Frame frame;
+    auto *request = frame.mutable_ticket_validate();
+    request->set_ticket(data.server_ticket);
+    request->set_steam_id(data.id.ConvertToUint64());
+    request->set_appid(app_id());
+    request->set_number(static_cast<uint32>(data.number));
+    return network->send_frame(frame);
+}
+
+bool Auth_Ticket_Manager::wait_for_validation(CSteamID id, uint64 number, bool &valid)
+{
+    if (!network) return false;
+
+    auto key = std::make_pair(id.ConvertToUint64(), number);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (std::chrono::steady_clock::now() < deadline) {
+        network->Run();
+        auto result = validation_results.find(key);
+        if (result != validation_results.end()) {
+            valid = result->second;
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return false;
+}
+
+bool Auth_Ticket_Manager::has_authenticated_ticket(CSteamID id)
+{
+    return std::find_if(inbound.begin(), inbound.end(), [&](Auth_Ticket_Data const &item) {
+        return item.id == id && !item.pending_validation && item.validation_resolved && item.validation_ok;
+    }) != inbound.end();
+}
+
 
 void Auth_Ticket_Manager::launch_callback(CSteamID id, EAuthSessionResponse resp, double delay)
 {
@@ -359,6 +511,38 @@ Auth_Ticket_Data Auth_Ticket_Manager::getTicketData( void *pTicket, int cbMaxTic
     if (!pTicket || cbMaxTicket < STEAM_TICKET_MIN_SIZE) return ticket_data;
 
     uint64 steam_id = settings->get_local_steam_id().ConvertToUint64();
+
+    if (sapie_mode()) {
+        // SAPIE mode: the ticket bytes come from the server. Anything less
+        // than honest server issuance must fail instead of fabricating a
+        // locally acceptable ticket.
+        if (cbMaxTicket < (int)steam_auth_ticket_sapie_size) {
+            if (pcbTicket) *pcbTicket = (uint32)steam_auth_ticket_sapie_size;
+            return ticket_data;
+        }
+        uint32 number = 0;
+        std::string server_ticket;
+        if (!request_server_ticket(number, server_ticket)) {
+            PRINT_DEBUG("Auth_Ticket_Manager:: server ticket issuance failed\n");
+            if (pcbTicket) *pcbTicket = 0;
+            return ticket_data;
+        }
+        std::size_t written = write_steam_auth_ticket(pTicket, (std::size_t)cbMaxTicket, steam_id, number,
+            reinterpret_cast<const std::uint8_t *>(server_ticket.data()), server_ticket.size());
+        if (!written) {
+            if (pcbTicket) *pcbTicket = 0;
+            return ticket_data;
+        }
+        if (pcbTicket) *pcbTicket = (uint32)written;
+        ticket_data.id = settings->get_local_steam_id();
+        ticket_data.number = number;
+        ticket_data.created = std::chrono::high_resolution_clock::now();
+        ticket_data.server_ticket = server_ticket;
+        return ticket_data;
+    }
+
+    // Local (non-SAPIE) mode: legacy compatibility envelope with no server
+    // backing. Peers in SAPIE mode reject these during server validation.
     memset(pTicket, 123, cbMaxTicket);
     ((char *)pTicket)[0] = 0x14;
     ((char *)pTicket)[1] = 0;
@@ -389,6 +573,13 @@ uint32 Auth_Ticket_Manager::getTicket( void *pTicket, int cbMaxTicket, uint32 *p
     uint32 ttt = ticket_data.number;
     GetAuthSessionTicketResponse_t data;
     data.m_hAuthTicket = ttt;
+    if (ttt == 0) {
+        // Issuance failed (server unreachable, buffer too small, or the
+        // server refused). Report failure instead of a fabricated ticket.
+        data.m_eResult = k_EResultFail;
+        callbacks->addCBResult(data.k_iCallback, &data, sizeof(data), STEAM_TICKET_PROCESS_TIME);
+        return 0;
+    }
     data.m_eResult = k_EResultOK;
     callbacks->addCBResult(data.k_iCallback, &data, sizeof(data), STEAM_TICKET_PROCESS_TIME);
 
@@ -419,6 +610,18 @@ void Auth_Ticket_Manager::cancelTicket(uint32 number)
     msg.set_allocated_auth_ticket(auth_ticket);
     network->sendToAll(&msg, true);
 
+    if (!ticket->server_ticket.empty() && network) {
+        // Revoke server-side too, so a later validation of the same bytes
+        // fails even if the peer never saw the P2P cancel above.
+        sapie::Frame frame;
+        auto *cancel = frame.mutable_ticket_cancel();
+        cancel->set_ticket(ticket->server_ticket);
+        cancel->set_steam_id(settings->get_local_steam_id().ConvertToUint64());
+        cancel->set_appid(app_id());
+        cancel->set_number(number);
+        network->send_frame(frame);
+    }
+
     outbound.erase(ticket);
 }
 
@@ -441,6 +644,35 @@ bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, con
         return item.id == data.id && item.number == data.number;
     });
     if (existing != inbound.end()) return false;
+
+    if (sapie_mode()) {
+        // This API is synchronous, so wait for the server's verdict before
+        // reporting anything. Local parsing alone never authorizes a user.
+        if (!fields.has_server_ticket) return false;
+        data.server_ticket.assign(reinterpret_cast<const char *>(fields.server_ticket.data()),
+                                  fields.server_ticket.size());
+        data.pending_validation = true;
+        data.sync_validation = true;
+        inbound.push_back(data);
+        bool valid = false;
+        bool answered = request_server_validation(data) && wait_for_validation(data.id, data.number, valid);
+        auto entry = std::find_if(inbound.begin(), inbound.end(), [&](Auth_Ticket_Data const &item) {
+            return item.id == data.id && item.number == data.number;
+        });
+        if (entry != inbound.end()) {
+            entry->pending_validation = false;
+            entry->validation_resolved = answered;
+            entry->validation_ok = answered && valid;
+        }
+        if (!answered || !valid) {
+            if (entry != inbound.end()) inbound.erase(entry);
+            launch_callback_gs(data.id, false);
+            return false;
+        }
+        *pSteamIDUser = data.id;
+        launch_callback_gs(data.id, true);
+        return true;
+    }
 
     *pSteamIDUser = data.id;
     inbound.push_back(data);
@@ -471,6 +703,25 @@ EBeginAuthSessionResult Auth_Ticket_Manager::beginAuth(const void *pAuthTicket, 
         return item.id == data.id && item.number == data.number;
     });
     if (existing != inbound.end()) return k_EBeginAuthSessionResultDuplicateRequest;
+
+    if (sapie_mode()) {
+        // Accepted for validation; the ValidateAuthTicketResponse_t callback
+        // carries the server's verdict. No success is reported before the
+        // server confirms the ticket (on_ticket_validate / expiry tick).
+        if (!fields.has_server_ticket) {
+            return k_EBeginAuthSessionResultInvalidTicket;
+        }
+        data.server_ticket.assign(reinterpret_cast<const char *>(fields.server_ticket.data()),
+                                  fields.server_ticket.size());
+        data.pending_validation = true;
+        data.sync_validation = false;
+        inbound.push_back(data);
+        if (!request_server_validation(data)) {
+            inbound.pop_back();
+            return k_EBeginAuthSessionResultInvalidTicket;
+        }
+        return k_EBeginAuthSessionResultOK;
+    }
 
     inbound.push_back(data);
     launch_callback(steamID, k_EAuthSessionResponseOK, STEAM_TICKET_PROCESS_TIME);

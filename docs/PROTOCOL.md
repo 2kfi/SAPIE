@@ -90,20 +90,31 @@ is available). The hint is advisory; the server never trusts a client-supplied
 
 ## App tickets
 
-After login a client may send `TicketRequest{appid, data}`; the server replies
-`TicketResponse{ticket, number}`. `ticket` is 32 opaque bytes derived from a
-fresh random nonce plus the authenticated SteamID and requested appid; `number`
-is a per-session counter starting at 1. Each issued ticket is recorded in the
-existing `auth_tickets` table with its nonce, SteamID, appid, number and a
-10-minute expiry. `POST /api/v1/tickets/verify` lets an admin check that a
-presented ticket was issued by this server to the given SteamID/appid/number
-and has not expired. That proves issuance only: it does not check game ownership
-with Steam, does not redeem or consume tickets, and game clients do not call it.
+After login a client may send TicketRequest{appid, data}; the server replies
+TicketResponse{ticket, number}. 	icket is 32 opaque bytes derived from a
+server-side nonce, the SteamID, the appid, the per-ticket number and the time;
 
-The shipped C++ client does **not** send `TicketRequest` and has no branch that
-reads a server `TicketResponse`; it still synthesizes `encrypted_app_ticket`
-locally. The server-side ticket path is therefore available but unused by the
-current game client.
+umber is a per-session counter starting at 1. The server stores only a
+SHA-256 hash of the ticket bytes plus SteamID/appid/number/issued/expiry/consumed
+metadata in uth_tickets (no raw nonce). Expiry is 10 minutes.
+
+Validation is server-side over the game socket: a peer sends
+TicketValidateRequest{ticket, steam_id, appid, number} and receives
+TicketValidateResponse{valid, steam_id, number}. Validation consumes the ticket
+atomically on success (single-use). Invalid, expired, consumed, altered, or
+identity/app-mismatched tickets are rejected and never authorize identity.
+TicketCancel{ticket, steam_id, appid, number} revokes an unconsumed ticket
+bound to the sender's authenticated identity/app.
+
+POST /api/v1/tickets/verify remains an admin issuance check (non-consuming):
+it confirms this server issued that ticket record for the given SteamID/appid/number
+and that it is not expired/consumed. This is a SAPIE issuance record only - not a
+Steam ticket, not interoperable with Steam, and not proof of Steam ownership.
+
+SAPIE-mode C++ clients request server tickets and authorize peers only after a
+server TicketValidateResponse. Local/non-SAPIE mode keeps a legacy local
+envelope for compatibility but it has no server backing and is not a SAPIE
+server-authenticated ticket.
 
 ## Supported frames
 
@@ -206,8 +217,7 @@ in a game are UNVERIFIED.
 
 ## Not supported yet
 
-Tickets can be checked for issuance by an admin but are not redeemed or
-consumed, and no Steam ownership check exists. Tickets are not one-time nor
+Tickets are validated/consumed server-side for SAPIE game auth (single-use) and can be revoked by the owning session. Admin verify is a non-consuming issuance/expiry/consumed check. No Steam ownership check exists.
 bound to a peer. P2P game traffic (direct and relay) ships in 0.2; the old 0.1
 P2P notice is superseded and G0 no longer gates the wording. A headless
 two-client C++ to Go session is recorded in `docs/verification/0.4-two-client.md`;

@@ -122,6 +122,23 @@ func Open(path string) (*Store, error) {
 			}
 		}
 	}
+	// auth_tickets gained consumed_at (single-use validation / cancellation).
+	// Tickets live at most 10 minutes, so rows from older databases simply
+	// expire; the column backfills as unconsumed.
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('auth_tickets') WHERE name = 'consumed_at'`).Scan(&columns); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if columns == 0 {
+		if _, err := db.Exec(`ALTER TABLE auth_tickets ADD COLUMN consumed_at INTEGER NOT NULL DEFAULT 0`); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if _, err := db.Exec(`DELETE FROM auth_tickets WHERE expires_at <= CAST(strftime('%s', 'now') AS INTEGER)`); err != nil {
+		db.Close()
+		return nil, err
+	}
 	var max sql.NullInt64
 	if err := db.QueryRow(`SELECT MAX(steam_id) FROM accounts`).Scan(&max); err != nil {
 		db.Close()
@@ -251,40 +268,124 @@ func TicketHash(steamID uint64, appid uint32, nonce []byte) []byte {
 	return sum[:]
 }
 
-// IssueTicket records a ticket so it can be verified later. data holds the
-// per-session number (4 bytes) followed by the nonce the ticket was derived from.
-func (s *Store) IssueTicket(steamID uint64, appid, number uint32, nonce []byte, expiresAt time.Time) error {
-	data := make([]byte, 4+len(nonce))
+// ticketDataVersion marks rows that store sha256(ticket) instead of the raw
+// nonce, so a database leak does not reveal forgeable ticket material. Rows
+// without the version byte hold the legacy number+nonce layout; they expire
+// within ticketLifetime of the upgrade.
+const ticketDataVersion = 2
+
+func ticketRecord(steamID uint64, appid, number uint32, nonce []byte) []byte {
+	sum := sha256.Sum256(TicketHash(steamID, appid, nonce))
+	data := make([]byte, 4+1+len(sum))
 	binary.BigEndian.PutUint32(data[:4], number)
-	copy(data[4:], nonce)
+	data[4] = ticketDataVersion
+	copy(data[5:], sum[:])
+	return data
+}
+
+func ticketMatches(data, ticket []byte, steamID uint64, appid, number uint32) bool {
+	if len(data) < 4 || binary.BigEndian.Uint32(data[:4]) != number {
+		return false
+	}
+	if len(data) == 4+1+sha256.Size && data[4] == ticketDataVersion {
+		sum := sha256.Sum256(ticket)
+		return subtle.ConstantTimeCompare(data[5:], sum[:]) == 1
+	}
+	// Legacy row: number followed by the raw nonce the ticket was derived from.
+	if len(data) == 4+ticketNonceSize {
+		return subtle.ConstantTimeCompare(ticket, TicketHash(steamID, appid, data[4:])) == 1
+	}
+	return false
+}
+
+// IssueTicket records a ticket so it can be verified later. Only a hash of
+// the issued ticket bytes is stored, never the nonce it was derived from.
+func (s *Store) IssueTicket(steamID uint64, appid, number uint32, nonce []byte, expiresAt time.Time) error {
+	if steamID == 0 || appid == 0 || number == 0 || len(nonce) != ticketNonceSize {
+		return errors.New("ticket requires a steam ID, app ID, number, and 32-byte nonce")
+	}
+	if _, err := s.db.Exec(`DELETE FROM auth_tickets WHERE expires_at <= CAST(strftime('%s', 'now') AS INTEGER)`); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`INSERT INTO auth_tickets (steam_id, appid, data, expires_at) VALUES (?, ?, ?, ?)`,
-		steamID, appid, data, expiresAt.Unix())
+		steamID, appid, ticketRecord(steamID, appid, number, nonce), expiresAt.Unix())
 	return err
 }
 
+type ticketRow struct {
+	rowID     int64
+	data      []byte
+	expiresAt int64
+	consumed  int64
+}
+
+func (s *Store) findTicket(tx *sql.Tx, ticket []byte, steamID uint64, appid, number uint32, requireLive bool) (int64, bool, error) {
+	query := func(rows *sql.Rows, err error) (int64, bool, error) {
+		if err != nil {
+			return 0, false, err
+		}
+		defer rows.Close()
+		now := time.Now().Unix()
+		for rows.Next() {
+			var row ticketRow
+			if err := rows.Scan(&row.rowID, &row.data, &row.expiresAt, &row.consumed); err != nil {
+				return 0, false, err
+			}
+			if row.consumed != 0 || (requireLive && row.expiresAt <= now) {
+				continue
+			}
+			if ticketMatches(row.data, ticket, steamID, appid, number) {
+				return row.rowID, true, rows.Err()
+			}
+		}
+		return 0, false, rows.Err()
+	}
+	if tx != nil {
+		return query(tx.Query(`SELECT number, data, expires_at, consumed_at FROM auth_tickets WHERE steam_id = ? AND appid = ?`, steamID, appid))
+	}
+	return query(s.db.Query(`SELECT number, data, expires_at, consumed_at FROM auth_tickets WHERE steam_id = ? AND appid = ?`, steamID, appid))
+}
+
 // VerifyTicket reports whether ticket was issued to steamID for appid with
-// that number and has not expired.
+// that number, has not expired, and has not been consumed or cancelled. It
+// does not consume the ticket (admin issuance check).
 func (s *Store) VerifyTicket(ticket []byte, steamID uint64, appid, number uint32) (bool, error) {
-	rows, err := s.db.Query(`SELECT data, expires_at FROM auth_tickets WHERE steam_id = ? AND appid = ?`, steamID, appid)
+	_, ok, err := s.findTicket(nil, ticket, steamID, appid, number, true)
+	return ok, err
+}
+
+// ValidateTicket is VerifyTicket plus consumption: a ticket validates at
+// most once, so a copied ticket cannot be replayed to a second peer.
+func (s *Store) ValidateTicket(ticket []byte, steamID uint64, appid, number uint32) (bool, error) {
+	tx, err := s.db.Begin()
 	if err != nil {
 		return false, err
 	}
-	defer rows.Close()
-	now := time.Now().Unix()
-	for rows.Next() {
-		var data []byte
-		var expiresAt int64
-		if err := rows.Scan(&data, &expiresAt); err != nil {
-			return false, err
-		}
-		if expiresAt <= now || len(data) != 4+ticketNonceSize || binary.BigEndian.Uint32(data[:4]) != number {
-			continue
-		}
-		if subtle.ConstantTimeCompare(ticket, TicketHash(steamID, appid, data[4:])) == 1 {
-			return true, nil
-		}
+	defer tx.Rollback()
+	rowID, ok, err := s.findTicket(tx, ticket, steamID, appid, number, true)
+	if err != nil || !ok {
+		return ok, err
 	}
-	return false, rows.Err()
+	if _, err := tx.Exec(`UPDATE auth_tickets SET consumed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE number = ?`, rowID); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// CancelTicket revokes a live ticket so later verification fails.
+func (s *Store) CancelTicket(ticket []byte, steamID uint64, appid, number uint32) (bool, error) {
+	rowID, ok, err := s.findTicket(nil, ticket, steamID, appid, number, false)
+	if err != nil || !ok {
+		return ok, err
+	}
+	_, err = s.db.Exec(`UPDATE auth_tickets SET consumed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE number = ?`, rowID)
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 const (
@@ -990,17 +1091,39 @@ type Stat struct {
 	Appid uint32 `json:"-"`
 }
 
- // SetStats atomically upserts a batch of per-app statistics for one account.
- // Empty names and duplicate names are rejected so a malformed batch cannot
- // partially overwrite previously persisted values.
+// SetStats atomically upserts a batch of per-app statistics for one account.
+// Empty or oversized names/values and duplicate names are rejected so a
+// malformed batch cannot partially overwrite previously persisted values.
+const (
+	// Steamworks caps stat names at 128 bytes (k_cchStatNameMax). Values are
+	// opaque to the server (int32 = 4, float = 4, avg-rate = 16 bytes from
+	// the shipped client); 1024 leaves room for future encodings without
+	// letting one client bloat the database with megabyte blobs.
+	maxStatNameBytes  = 128
+	maxStatValueBytes = 1024
+	maxStatsPerBatch  = 2048
+)
+
 func (s *Store) SetStats(steamID uint64, appid uint32, stats []Stat) error {
 	if steamID == 0 || appid == 0 || len(stats) == 0 {
 		return errors.New("steam ID, app ID, and at least one stat are required")
+	}
+	if len(stats) > maxStatsPerBatch {
+		return errors.New("too many stats in one batch")
 	}
 	seen := make(map[string]struct{}, len(stats))
 	for _, stat := range stats {
 		if stat.Name == "" {
 			return errors.New("stat name must not be empty")
+		}
+		if len(stat.Name) > maxStatNameBytes {
+			return errors.New("stat name exceeds 128 bytes")
+		}
+		if len(stat.Value) == 0 {
+			return errors.New("stat value must not be empty")
+		}
+		if len(stat.Value) > maxStatValueBytes {
+			return errors.New("stat value exceeds 1024 bytes")
 		}
 		if _, exists := seen[stat.Name]; exists {
 			return errors.New("duplicate stat name in batch")

@@ -357,7 +357,20 @@ void CancelAuthTicket( HAuthTicket hAuthTicket )
 EUserHasLicenseForAppResult UserHasLicenseForApp( CSteamID steamID, AppId_t appID )
 {
     PRINT_DEBUG("Steam_User::UserHasLicenseForApp\n");
-    return k_EUserHasLicenseResultHasLicense;
+    // SAPIE has no entitlement store and never claims Valve ownership. The
+    // only license SAPIE can truthfully assert is its own local session:
+    // the authenticated local user playing the configured app. Anything
+    // else is reported as not authenticated / no license rather than
+    // inventing ownership for an arbitrary SteamID+app pair. Local
+    // (non-SAPIE) mode keeps the legacy emulator answer.
+    if (!settings->sapie_enabled) return k_EUserHasLicenseResultHasLicense;
+    CSteamID local_id = settings->get_local_steam_id();
+    AppId_t local_app = settings->get_local_game_id().AppID();
+    if (steamID == local_id && appID == local_app && local_id.IsValid()) {
+        return k_EUserHasLicenseResultHasLicense;
+    }
+    if (steamID != local_id) return k_EUserHasLicenseResultNoAuth;
+    return k_EUserHasLicenseResultDoesNotHaveLicense;
 }
 
 // returns true if this users looks like they are behind a NAT device. Only valid once the user has connected to steam 
@@ -385,6 +398,16 @@ SteamAPICall_t RequestEncryptedAppTicket( void *pDataToInclude, int cbDataToIncl
     PRINT_DEBUG("Steam_User::RequestEncryptedAppTicket %i\n", cbDataToInclude);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     EncryptedAppTicketResponse_t data;
+
+    if (settings->sapie_enabled) {
+        // SAPIE cannot mint an app-key-encrypted ticket: that needs an app
+        // secret SAPIE does not have. Report failure explicitly instead of
+        // handing out a synthesized ticket with a zero CRC as if valid.
+        data.m_eResult = k_EResultFail;
+        encrypted_app_ticket.clear();
+        return callback_results->addCallResult(data.k_iCallback, &data, sizeof(data));
+    }
+
 	data.m_eResult = k_EResultOK;
 
     DecryptedAppTicket ticket;

@@ -833,6 +833,262 @@ func (x *TicketResponse) GetNumber() uint32 {
 	return 0
 }
 
+// Asks the server whether a SAPIE-issued ticket is valid for the claimed
+// identity/app. A successful validation consumes the ticket (single-use):
+// later validations of the same ticket bytes fail.
+type TicketValidateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ticket        []byte                 `protobuf:"bytes,1,opt,name=ticket,proto3" json:"ticket,omitempty"`
+	SteamId       uint64                 `protobuf:"varint,2,opt,name=steam_id,json=steamId,proto3" json:"steam_id,omitempty"`
+	Appid         uint32                 `protobuf:"varint,3,opt,name=appid,proto3" json:"appid,omitempty"`
+	Number        uint32                 `protobuf:"varint,4,opt,name=number,proto3" json:"number,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TicketValidateRequest) Reset() {
+	*x = TicketValidateRequest{}
+	mi := &file_sapie_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TicketValidateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TicketValidateRequest) ProtoMessage() {}
+
+func (x *TicketValidateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sapie_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TicketValidateRequest.ProtoReflect.Descriptor instead.
+func (*TicketValidateRequest) Descriptor() ([]byte, []int) {
+	return file_sapie_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *TicketValidateRequest) GetTicket() []byte {
+	if x != nil {
+		return x.Ticket
+	}
+	return nil
+}
+
+func (x *TicketValidateRequest) GetSteamId() uint64 {
+	if x != nil {
+		return x.SteamId
+	}
+	return 0
+}
+
+func (x *TicketValidateRequest) GetAppid() uint32 {
+	if x != nil {
+		return x.Appid
+	}
+	return 0
+}
+
+func (x *TicketValidateRequest) GetNumber() uint32 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+type TicketValidateResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Valid         bool                   `protobuf:"varint,1,opt,name=valid,proto3" json:"valid,omitempty"`
+	Number        uint32                 `protobuf:"varint,2,opt,name=number,proto3" json:"number,omitempty"`
+	SteamId       uint64                 `protobuf:"varint,3,opt,name=steam_id,json=steamId,proto3" json:"steam_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TicketValidateResponse) Reset() {
+	*x = TicketValidateResponse{}
+	mi := &file_sapie_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TicketValidateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TicketValidateResponse) ProtoMessage() {}
+
+func (x *TicketValidateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sapie_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TicketValidateResponse.ProtoReflect.Descriptor instead.
+func (*TicketValidateResponse) Descriptor() ([]byte, []int) {
+	return file_sapie_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *TicketValidateResponse) GetValid() bool {
+	if x != nil {
+		return x.Valid
+	}
+	return false
+}
+
+func (x *TicketValidateResponse) GetNumber() uint32 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *TicketValidateResponse) GetSteamId() uint64 {
+	if x != nil {
+		return x.SteamId
+	}
+	return 0
+}
+
+// Revokes a ticket issued to the authenticated session's own account. The
+// server stamps the sender's identity; steam_id is accepted only when it
+// matches that identity.
+type TicketCancel struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ticket        []byte                 `protobuf:"bytes,1,opt,name=ticket,proto3" json:"ticket,omitempty"`
+	SteamId       uint64                 `protobuf:"varint,2,opt,name=steam_id,json=steamId,proto3" json:"steam_id,omitempty"`
+	Appid         uint32                 `protobuf:"varint,3,opt,name=appid,proto3" json:"appid,omitempty"`
+	Number        uint32                 `protobuf:"varint,4,opt,name=number,proto3" json:"number,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TicketCancel) Reset() {
+	*x = TicketCancel{}
+	mi := &file_sapie_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TicketCancel) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TicketCancel) ProtoMessage() {}
+
+func (x *TicketCancel) ProtoReflect() protoreflect.Message {
+	mi := &file_sapie_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TicketCancel.ProtoReflect.Descriptor instead.
+func (*TicketCancel) Descriptor() ([]byte, []int) {
+	return file_sapie_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *TicketCancel) GetTicket() []byte {
+	if x != nil {
+		return x.Ticket
+	}
+	return nil
+}
+
+func (x *TicketCancel) GetSteamId() uint64 {
+	if x != nil {
+		return x.SteamId
+	}
+	return 0
+}
+
+func (x *TicketCancel) GetAppid() uint32 {
+	if x != nil {
+		return x.Appid
+	}
+	return 0
+}
+
+func (x *TicketCancel) GetNumber() uint32 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+// Acknowledgement for StatsSet. ok=false means nothing from the batch was
+// persisted; error carries the server's validation reason.
+type StatsSetResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StatsSetResponse) Reset() {
+	*x = StatsSetResponse{}
+	mi := &file_sapie_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StatsSetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StatsSetResponse) ProtoMessage() {}
+
+func (x *StatsSetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sapie_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StatsSetResponse.ProtoReflect.Descriptor instead.
+func (*StatsSetResponse) Descriptor() ([]byte, []int) {
+	return file_sapie_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *StatsSetResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *StatsSetResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type StatValue struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -843,7 +1099,7 @@ type StatValue struct {
 
 func (x *StatValue) Reset() {
 	*x = StatValue{}
-	mi := &file_sapie_proto_msgTypes[10]
+	mi := &file_sapie_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -855,7 +1111,7 @@ func (x *StatValue) String() string {
 func (*StatValue) ProtoMessage() {}
 
 func (x *StatValue) ProtoReflect() protoreflect.Message {
-	mi := &file_sapie_proto_msgTypes[10]
+	mi := &file_sapie_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -868,7 +1124,7 @@ func (x *StatValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatValue.ProtoReflect.Descriptor instead.
 func (*StatValue) Descriptor() ([]byte, []int) {
-	return file_sapie_proto_rawDescGZIP(), []int{10}
+	return file_sapie_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *StatValue) GetName() string {
@@ -897,7 +1153,7 @@ type AchievementState struct {
 
 func (x *AchievementState) Reset() {
 	*x = AchievementState{}
-	mi := &file_sapie_proto_msgTypes[11]
+	mi := &file_sapie_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -909,7 +1165,7 @@ func (x *AchievementState) String() string {
 func (*AchievementState) ProtoMessage() {}
 
 func (x *AchievementState) ProtoReflect() protoreflect.Message {
-	mi := &file_sapie_proto_msgTypes[11]
+	mi := &file_sapie_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -922,7 +1178,7 @@ func (x *AchievementState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AchievementState.ProtoReflect.Descriptor instead.
 func (*AchievementState) Descriptor() ([]byte, []int) {
-	return file_sapie_proto_rawDescGZIP(), []int{11}
+	return file_sapie_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *AchievementState) GetName() string {
@@ -964,7 +1220,7 @@ type StatsGet struct {
 
 func (x *StatsGet) Reset() {
 	*x = StatsGet{}
-	mi := &file_sapie_proto_msgTypes[12]
+	mi := &file_sapie_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -976,7 +1232,7 @@ func (x *StatsGet) String() string {
 func (*StatsGet) ProtoMessage() {}
 
 func (x *StatsGet) ProtoReflect() protoreflect.Message {
-	mi := &file_sapie_proto_msgTypes[12]
+	mi := &file_sapie_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -989,7 +1245,7 @@ func (x *StatsGet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatsGet.ProtoReflect.Descriptor instead.
 func (*StatsGet) Descriptor() ([]byte, []int) {
-	return file_sapie_proto_rawDescGZIP(), []int{12}
+	return file_sapie_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *StatsGet) GetAppid() uint32 {
@@ -1024,7 +1280,7 @@ type StatsSet struct {
 
 func (x *StatsSet) Reset() {
 	*x = StatsSet{}
-	mi := &file_sapie_proto_msgTypes[13]
+	mi := &file_sapie_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1036,7 +1292,7 @@ func (x *StatsSet) String() string {
 func (*StatsSet) ProtoMessage() {}
 
 func (x *StatsSet) ProtoReflect() protoreflect.Message {
-	mi := &file_sapie_proto_msgTypes[13]
+	mi := &file_sapie_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1049,7 +1305,7 @@ func (x *StatsSet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatsSet.ProtoReflect.Descriptor instead.
 func (*StatsSet) Descriptor() ([]byte, []int) {
-	return file_sapie_proto_rawDescGZIP(), []int{13}
+	return file_sapie_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *StatsSet) GetAppid() uint32 {
@@ -1084,7 +1340,7 @@ type StatsResponse struct {
 
 func (x *StatsResponse) Reset() {
 	*x = StatsResponse{}
-	mi := &file_sapie_proto_msgTypes[14]
+	mi := &file_sapie_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1352,7 @@ func (x *StatsResponse) String() string {
 func (*StatsResponse) ProtoMessage() {}
 
 func (x *StatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sapie_proto_msgTypes[14]
+	mi := &file_sapie_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1365,7 @@ func (x *StatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatsResponse.ProtoReflect.Descriptor instead.
 func (*StatsResponse) Descriptor() ([]byte, []int) {
-	return file_sapie_proto_rawDescGZIP(), []int{14}
+	return file_sapie_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *StatsResponse) GetStats() []*StatValue {
@@ -1142,7 +1398,7 @@ type ContentServerRequest struct {
 
 func (x *ContentServerRequest) Reset() {
 	*x = ContentServerRequest{}
-	mi := &file_sapie_proto_msgTypes[15]
+	mi := &file_sapie_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1154,7 +1410,7 @@ func (x *ContentServerRequest) String() string {
 func (*ContentServerRequest) ProtoMessage() {}
 
 func (x *ContentServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sapie_proto_msgTypes[15]
+	mi := &file_sapie_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1167,7 +1423,7 @@ func (x *ContentServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContentServerRequest.ProtoReflect.Descriptor instead.
 func (*ContentServerRequest) Descriptor() ([]byte, []int) {
-	return file_sapie_proto_rawDescGZIP(), []int{15}
+	return file_sapie_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ContentServerRequest) GetAppid() uint32 {
@@ -1186,7 +1442,7 @@ type ContentServerResponse struct {
 
 func (x *ContentServerResponse) Reset() {
 	*x = ContentServerResponse{}
-	mi := &file_sapie_proto_msgTypes[16]
+	mi := &file_sapie_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1198,7 +1454,7 @@ func (x *ContentServerResponse) String() string {
 func (*ContentServerResponse) ProtoMessage() {}
 
 func (x *ContentServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sapie_proto_msgTypes[16]
+	mi := &file_sapie_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1211,7 +1467,7 @@ func (x *ContentServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContentServerResponse.ProtoReflect.Descriptor instead.
 func (*ContentServerResponse) Descriptor() ([]byte, []int) {
-	return file_sapie_proto_rawDescGZIP(), []int{16}
+	return file_sapie_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ContentServerResponse) GetOk() bool {
@@ -1242,6 +1498,10 @@ type Frame struct {
 	//	*Frame_EndpointSignal
 	//	*Frame_LobbyListRequest
 	//	*Frame_LobbyListResponse
+	//	*Frame_TicketValidate
+	//	*Frame_TicketValidateResponse
+	//	*Frame_TicketCancel
+	//	*Frame_StatsSetResponse
 	Payload       isFrame_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1249,7 +1509,7 @@ type Frame struct {
 
 func (x *Frame) Reset() {
 	*x = Frame{}
-	mi := &file_sapie_proto_msgTypes[17]
+	mi := &file_sapie_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1261,7 +1521,7 @@ func (x *Frame) String() string {
 func (*Frame) ProtoMessage() {}
 
 func (x *Frame) ProtoReflect() protoreflect.Message {
-	mi := &file_sapie_proto_msgTypes[17]
+	mi := &file_sapie_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1274,7 +1534,7 @@ func (x *Frame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Frame.ProtoReflect.Descriptor instead.
 func (*Frame) Descriptor() ([]byte, []int) {
-	return file_sapie_proto_rawDescGZIP(), []int{17}
+	return file_sapie_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Frame) GetPayload() isFrame_Payload {
@@ -1437,6 +1697,42 @@ func (x *Frame) GetLobbyListResponse() *LobbyListResponse {
 	return nil
 }
 
+func (x *Frame) GetTicketValidate() *TicketValidateRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*Frame_TicketValidate); ok {
+			return x.TicketValidate
+		}
+	}
+	return nil
+}
+
+func (x *Frame) GetTicketValidateResponse() *TicketValidateResponse {
+	if x != nil {
+		if x, ok := x.Payload.(*Frame_TicketValidateResponse); ok {
+			return x.TicketValidateResponse
+		}
+	}
+	return nil
+}
+
+func (x *Frame) GetTicketCancel() *TicketCancel {
+	if x != nil {
+		if x, ok := x.Payload.(*Frame_TicketCancel); ok {
+			return x.TicketCancel
+		}
+	}
+	return nil
+}
+
+func (x *Frame) GetStatsSetResponse() *StatsSetResponse {
+	if x != nil {
+		if x, ok := x.Payload.(*Frame_StatsSetResponse); ok {
+			return x.StatsSetResponse
+		}
+	}
+	return nil
+}
+
 type isFrame_Payload interface {
 	isFrame_Payload()
 }
@@ -1509,6 +1805,22 @@ type Frame_LobbyListResponse struct {
 	LobbyListResponse *LobbyListResponse `protobuf:"bytes,17,opt,name=lobby_list_response,json=lobbyListResponse,proto3,oneof"`
 }
 
+type Frame_TicketValidate struct {
+	TicketValidate *TicketValidateRequest `protobuf:"bytes,18,opt,name=ticket_validate,json=ticketValidate,proto3,oneof"`
+}
+
+type Frame_TicketValidateResponse struct {
+	TicketValidateResponse *TicketValidateResponse `protobuf:"bytes,19,opt,name=ticket_validate_response,json=ticketValidateResponse,proto3,oneof"`
+}
+
+type Frame_TicketCancel struct {
+	TicketCancel *TicketCancel `protobuf:"bytes,20,opt,name=ticket_cancel,json=ticketCancel,proto3,oneof"`
+}
+
+type Frame_StatsSetResponse struct {
+	StatsSetResponse *StatsSetResponse `protobuf:"bytes,21,opt,name=stats_set_response,json=statsSetResponse,proto3,oneof"`
+}
+
 func (*Frame_Login) isFrame_Payload() {}
 
 func (*Frame_LoginResponse) isFrame_Payload() {}
@@ -1542,6 +1854,14 @@ func (*Frame_EndpointSignal) isFrame_Payload() {}
 func (*Frame_LobbyListRequest) isFrame_Payload() {}
 
 func (*Frame_LobbyListResponse) isFrame_Payload() {}
+
+func (*Frame_TicketValidate) isFrame_Payload() {}
+
+func (*Frame_TicketValidateResponse) isFrame_Payload() {}
+
+func (*Frame_TicketCancel) isFrame_Payload() {}
+
+func (*Frame_StatsSetResponse) isFrame_Payload() {}
 
 var File_sapie_proto protoreflect.FileDescriptor
 
@@ -1622,7 +1942,24 @@ const file_sapie_proto_rawDesc = "" +
 	"\x04data\x18\x02 \x01(\fR\x04data\"@\n" +
 	"\x0eTicketResponse\x12\x16\n" +
 	"\x06ticket\x18\x01 \x01(\fR\x06ticket\x12\x16\n" +
-	"\x06number\x18\x02 \x01(\rR\x06number\"5\n" +
+	"\x06number\x18\x02 \x01(\rR\x06number\"x\n" +
+	"\x15TicketValidateRequest\x12\x16\n" +
+	"\x06ticket\x18\x01 \x01(\fR\x06ticket\x12\x19\n" +
+	"\bsteam_id\x18\x02 \x01(\x04R\asteamId\x12\x14\n" +
+	"\x05appid\x18\x03 \x01(\rR\x05appid\x12\x16\n" +
+	"\x06number\x18\x04 \x01(\rR\x06number\"a\n" +
+	"\x16TicketValidateResponse\x12\x14\n" +
+	"\x05valid\x18\x01 \x01(\bR\x05valid\x12\x16\n" +
+	"\x06number\x18\x02 \x01(\rR\x06number\x12\x19\n" +
+	"\bsteam_id\x18\x03 \x01(\x04R\asteamId\"o\n" +
+	"\fTicketCancel\x12\x16\n" +
+	"\x06ticket\x18\x01 \x01(\fR\x06ticket\x12\x19\n" +
+	"\bsteam_id\x18\x02 \x01(\x04R\asteamId\x12\x14\n" +
+	"\x05appid\x18\x03 \x01(\rR\x05appid\x12\x16\n" +
+	"\x06number\x18\x04 \x01(\rR\x06number\"8\n" +
+	"\x10StatsSetResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"5\n" +
 	"\tStatValue\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value\"\x8d\x01\n" +
@@ -1647,7 +1984,8 @@ const file_sapie_proto_rawDesc = "" +
 	"\x14ContentServerRequest\x12\x14\n" +
 	"\x05appid\x18\x01 \x01(\rR\x05appid\"'\n" +
 	"\x15ContentServerResponse\x12\x0e\n" +
-	"\x02ok\x18\x01 \x01(\bR\x02ok\"\xfe\a\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"\xa7\n" +
+	"\n" +
 	"\x05Frame\x12+\n" +
 	"\x05login\x18\x01 \x01(\v2\x13.sapie.LoginRequestH\x00R\x05login\x12=\n" +
 	"\x0elogin_response\x18\x02 \x01(\v2\x14.sapie.LoginResponseH\x00R\rloginResponse\x12'\n" +
@@ -1666,7 +2004,11 @@ const file_sapie_proto_rawDesc = "" +
 	"\x0fendpoint_report\x18\x0e \x01(\v2\x15.sapie.EndpointReportH\x00R\x0eendpointReport\x12@\n" +
 	"\x0fendpoint_signal\x18\x0f \x01(\v2\x15.sapie.EndpointSignalH\x00R\x0eendpointSignal\x12G\n" +
 	"\x12lobby_list_request\x18\x10 \x01(\v2\x17.sapie.LobbyListRequestH\x00R\x10lobbyListRequest\x12J\n" +
-	"\x13lobby_list_response\x18\x11 \x01(\v2\x18.sapie.LobbyListResponseH\x00R\x11lobbyListResponseB\t\n" +
+	"\x13lobby_list_response\x18\x11 \x01(\v2\x18.sapie.LobbyListResponseH\x00R\x11lobbyListResponse\x12G\n" +
+	"\x0fticket_validate\x18\x12 \x01(\v2\x1c.sapie.TicketValidateRequestH\x00R\x0eticketValidate\x12Y\n" +
+	"\x18ticket_validate_response\x18\x13 \x01(\v2\x1d.sapie.TicketValidateResponseH\x00R\x16ticketValidateResponse\x12:\n" +
+	"\rticket_cancel\x18\x14 \x01(\v2\x13.sapie.TicketCancelH\x00R\fticketCancel\x12G\n" +
+	"\x12stats_set_response\x18\x15 \x01(\v2\x17.sapie.StatsSetResponseH\x00R\x10statsSetResponseB\t\n" +
 	"\apayloadB<H\x03Z8github.com/sapie/sapie/server/internal/protocol;protocolb\x06proto3"
 
 var (
@@ -1682,7 +2024,7 @@ func file_sapie_proto_rawDescGZIP() []byte {
 }
 
 var file_sapie_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_sapie_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_sapie_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_sapie_proto_goTypes = []any{
 	(LobbyMetadataFilter_Comparison)(0), // 0: sapie.LobbyMetadataFilter.Comparison
 	(LoginResponse_Status)(0),           // 1: sapie.LoginResponse.Status
@@ -1696,50 +2038,58 @@ var file_sapie_proto_goTypes = []any{
 	(*LoginResponse)(nil),               // 9: sapie.LoginResponse
 	(*TicketRequest)(nil),               // 10: sapie.TicketRequest
 	(*TicketResponse)(nil),              // 11: sapie.TicketResponse
-	(*StatValue)(nil),                   // 12: sapie.StatValue
-	(*AchievementState)(nil),            // 13: sapie.AchievementState
-	(*StatsGet)(nil),                    // 14: sapie.StatsGet
-	(*StatsSet)(nil),                    // 15: sapie.StatsSet
-	(*StatsResponse)(nil),               // 16: sapie.StatsResponse
-	(*ContentServerRequest)(nil),        // 17: sapie.ContentServerRequest
-	(*ContentServerResponse)(nil),       // 18: sapie.ContentServerResponse
-	(*Frame)(nil),                       // 19: sapie.Frame
-	nil,                                 // 20: sapie.FriendSnapshot.RichPresenceEntry
-	(*Common_Message)(nil),              // 21: Common_Message
-	(*AchievementUnlock)(nil),           // 22: AchievementUnlock
+	(*TicketValidateRequest)(nil),       // 12: sapie.TicketValidateRequest
+	(*TicketValidateResponse)(nil),      // 13: sapie.TicketValidateResponse
+	(*TicketCancel)(nil),                // 14: sapie.TicketCancel
+	(*StatsSetResponse)(nil),            // 15: sapie.StatsSetResponse
+	(*StatValue)(nil),                   // 16: sapie.StatValue
+	(*AchievementState)(nil),            // 17: sapie.AchievementState
+	(*StatsGet)(nil),                    // 18: sapie.StatsGet
+	(*StatsSet)(nil),                    // 19: sapie.StatsSet
+	(*StatsResponse)(nil),               // 20: sapie.StatsResponse
+	(*ContentServerRequest)(nil),        // 21: sapie.ContentServerRequest
+	(*ContentServerResponse)(nil),       // 22: sapie.ContentServerResponse
+	(*Frame)(nil),                       // 23: sapie.Frame
+	nil,                                 // 24: sapie.FriendSnapshot.RichPresenceEntry
+	(*Common_Message)(nil),              // 25: Common_Message
+	(*AchievementUnlock)(nil),           // 26: AchievementUnlock
 }
 var file_sapie_proto_depIdxs = []int32{
-	20, // 0: sapie.FriendSnapshot.rich_presence:type_name -> sapie.FriendSnapshot.RichPresenceEntry
+	24, // 0: sapie.FriendSnapshot.rich_presence:type_name -> sapie.FriendSnapshot.RichPresenceEntry
 	3,  // 1: sapie.EndpointSignal.endpoints:type_name -> sapie.EndpointReport
 	0,  // 2: sapie.LobbyMetadataFilter.comparison:type_name -> sapie.LobbyMetadataFilter.Comparison
 	5,  // 3: sapie.LobbyListRequest.filters:type_name -> sapie.LobbyMetadataFilter
 	3,  // 4: sapie.LoginRequest.endpoints:type_name -> sapie.EndpointReport
 	1,  // 5: sapie.LoginResponse.status:type_name -> sapie.LoginResponse.Status
 	2,  // 6: sapie.LoginResponse.friends:type_name -> sapie.FriendSnapshot
-	12, // 7: sapie.StatsSet.stats:type_name -> sapie.StatValue
-	13, // 8: sapie.StatsSet.achievements:type_name -> sapie.AchievementState
-	12, // 9: sapie.StatsResponse.stats:type_name -> sapie.StatValue
-	13, // 10: sapie.StatsResponse.achievements:type_name -> sapie.AchievementState
+	16, // 7: sapie.StatsSet.stats:type_name -> sapie.StatValue
+	17, // 8: sapie.StatsSet.achievements:type_name -> sapie.AchievementState
+	16, // 9: sapie.StatsResponse.stats:type_name -> sapie.StatValue
+	17, // 10: sapie.StatsResponse.achievements:type_name -> sapie.AchievementState
 	8,  // 11: sapie.Frame.login:type_name -> sapie.LoginRequest
 	9,  // 12: sapie.Frame.login_response:type_name -> sapie.LoginResponse
-	21, // 13: sapie.Frame.steam:type_name -> Common_Message
+	25, // 13: sapie.Frame.steam:type_name -> Common_Message
 	10, // 14: sapie.Frame.ticket_request:type_name -> sapie.TicketRequest
 	11, // 15: sapie.Frame.ticket_response:type_name -> sapie.TicketResponse
-	14, // 16: sapie.Frame.stats_get:type_name -> sapie.StatsGet
-	15, // 17: sapie.Frame.stats_set:type_name -> sapie.StatsSet
-	16, // 18: sapie.Frame.stats_response:type_name -> sapie.StatsResponse
-	22, // 19: sapie.Frame.achievement_unlock:type_name -> AchievementUnlock
-	17, // 20: sapie.Frame.content_server_request:type_name -> sapie.ContentServerRequest
-	18, // 21: sapie.Frame.content_server_response:type_name -> sapie.ContentServerResponse
+	18, // 16: sapie.Frame.stats_get:type_name -> sapie.StatsGet
+	19, // 17: sapie.Frame.stats_set:type_name -> sapie.StatsSet
+	20, // 18: sapie.Frame.stats_response:type_name -> sapie.StatsResponse
+	26, // 19: sapie.Frame.achievement_unlock:type_name -> AchievementUnlock
+	21, // 20: sapie.Frame.content_server_request:type_name -> sapie.ContentServerRequest
+	22, // 21: sapie.Frame.content_server_response:type_name -> sapie.ContentServerResponse
 	3,  // 22: sapie.Frame.endpoint_report:type_name -> sapie.EndpointReport
 	4,  // 23: sapie.Frame.endpoint_signal:type_name -> sapie.EndpointSignal
 	6,  // 24: sapie.Frame.lobby_list_request:type_name -> sapie.LobbyListRequest
 	7,  // 25: sapie.Frame.lobby_list_response:type_name -> sapie.LobbyListResponse
-	26, // [26:26] is the sub-list for method output_type
-	26, // [26:26] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	12, // 26: sapie.Frame.ticket_validate:type_name -> sapie.TicketValidateRequest
+	13, // 27: sapie.Frame.ticket_validate_response:type_name -> sapie.TicketValidateResponse
+	14, // 28: sapie.Frame.ticket_cancel:type_name -> sapie.TicketCancel
+	15, // 29: sapie.Frame.stats_set_response:type_name -> sapie.StatsSetResponse
+	30, // [30:30] is the sub-list for method output_type
+	30, // [30:30] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_sapie_proto_init() }
@@ -1752,7 +2102,7 @@ func file_sapie_proto_init() {
 		(*LobbyMetadataFilter_StringValue)(nil),
 		(*LobbyMetadataFilter_NumericValue)(nil),
 	}
-	file_sapie_proto_msgTypes[17].OneofWrappers = []any{
+	file_sapie_proto_msgTypes[21].OneofWrappers = []any{
 		(*Frame_Login)(nil),
 		(*Frame_LoginResponse)(nil),
 		(*Frame_Steam)(nil),
@@ -1770,6 +2120,10 @@ func file_sapie_proto_init() {
 		(*Frame_EndpointSignal)(nil),
 		(*Frame_LobbyListRequest)(nil),
 		(*Frame_LobbyListResponse)(nil),
+		(*Frame_TicketValidate)(nil),
+		(*Frame_TicketValidateResponse)(nil),
+		(*Frame_TicketCancel)(nil),
+		(*Frame_StatsSetResponse)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1777,7 +2131,7 @@ func file_sapie_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sapie_proto_rawDesc), len(file_sapie_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   19,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

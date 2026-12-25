@@ -188,7 +188,21 @@ class Networking {
     void run_callback_user(CSteamID steam_id, bool online, uint32 appid);
     void do_callbacks_message(Common_Message *msg);
     void fire_achievement_callbacks(uint64 steam_id, const std::string &def_id);
-    void fire_stats_callbacks(uint64 steam_id, bool stored);
+    void fire_stats_callbacks(uint64 steam_id, int stored_result);
+
+    // The user and game-server ticket managers share one Networking, so
+    // ticket results broadcast to every registered handler; each manager
+    // only acts on tickets it actually issued or is validating.
+    struct Ticket_Handler {
+        void *object;
+        void (*ticket_response_cb)(void *object, uint32 number, const std::string &ticket);
+        void (*ticket_validate_cb)(void *object, bool valid, uint64 steam_id, uint32 number);
+        void (*ticket_tick_cb)(void *object);
+    };
+    std::vector<Ticket_Handler> ticket_handlers;
+    void fire_ticket_response(uint32 number, const std::string &ticket);
+    void fire_ticket_validate(bool valid, uint64 steam_id, uint32 number);
+    void fire_ticket_tick();
 
     Common_Message create_announce(bool request);
 public:
@@ -215,6 +229,13 @@ public:
     Direct_Punch punchState(uint64_t steam_id) const;
 
     bool setCallback(Callback_Ids id, CSteamID steam_id, void (*message_callback)(void *object, Common_Message *msg), void *object);
+    // Ticket frames arrive outside Common_Message; the auth ticket manager
+    // registers here to receive issuance/validation results and a Run tick.
+    void setTicketCallbacks(void *object,
+        void (*ticket_response_cb)(void *object, uint32 number, const std::string &ticket),
+        void (*ticket_validate_cb)(void *object, bool valid, uint64 steam_id, uint32 number),
+        void (*ticket_tick_cb)(void *object));
+    bool sapie_connected() const;
     uint16 get_udp_port() const { return udp_port; } // host order, the port this client actually bound
     uint32 getIP(CSteamID id);
     uint32 getOwnIP();

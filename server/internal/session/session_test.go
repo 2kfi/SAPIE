@@ -1488,6 +1488,270 @@ func readLoginResponse(t *testing.T, c net.Conn) *protocol.LoginResponse {
 	return response.LoginResponse
 }
 
+func waitFrame(t *testing.T, c net.Conn, what string, match func(*protocol.Frame) bool) *protocol.Frame {
+	t.Helper()
+	for i := 0; i < 16; i++ {
+		frame := readSessionFrame(t, c)
+		if match(frame) {
+			return frame
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+	return nil
+}
+
+func TestTicketValidateAndStatsOverTCPWithRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sapie.db")
+	store, err := state.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := auth.HashPassword("pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	aliceID, err := store.CreateAccount("alice", hash, "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateAccount("bob", hash, "Bob"); err != nil {
+		t.Fatal(err)
+	}
+
+	var cancel context.CancelFunc
+	var ln net.Listener
+	startServer := func() {
+		ln, err = net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ctx context.Context
+		ctx, cancel = context.WithCancel(context.Background())
+		go New(store, auth.NewLimiter(nil)).Serve(ctx, ln)
+	}
+	startServer()
+
+	login := func(username string) (net.Conn, *protocol.LoginResponse) {
+		c, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		frame := &protocol.Frame{Payload: &protocol.Frame_Login{Login: &protocol.LoginRequest{
+			Username: username, Password: "pw", Appid: 480,
+		}}}
+		if err := protocol.WriteFrame(c, frame); err != nil {
+			t.Fatal(err)
+		}
+		response := readLoginResponse(t, c)
+		if response.GetStatus() != protocol.LoginResponse_OK {
+			t.Fatalf("%s login = %v", username, response.GetStatus())
+		}
+		return c, response
+	}
+	requestTicket := func(c net.Conn) *protocol.TicketResponse {
+		t.Helper()
+		frame := &protocol.Frame{Payload: &protocol.Frame_TicketRequest{TicketRequest: &protocol.TicketRequest{Appid: 480}}}
+		if err := protocol.WriteFrame(c, frame); err != nil {
+			t.Fatal(err)
+		}
+		found := waitFrame(t, c, "TicketResponse", func(f *protocol.Frame) bool {
+			_, ok := f.Payload.(*protocol.Frame_TicketResponse)
+			return ok
+		})
+		return found.GetTicketResponse()
+	}
+	validate := func(c net.Conn, ticket []byte, steamID uint64, appid, number uint32) bool {
+		t.Helper()
+		frame := &protocol.Frame{Payload: &protocol.Frame_TicketValidate{TicketValidate: &protocol.TicketValidateRequest{
+			Ticket: ticket, SteamId: steamID, Appid: appid, Number: number,
+		}}}
+		if err := protocol.WriteFrame(c, frame); err != nil {
+			t.Fatal(err)
+		}
+		found := waitFrame(t, c, "TicketValidateResponse", func(f *protocol.Frame) bool {
+			_, ok := f.Payload.(*protocol.Frame_TicketValidateResponse)
+			return ok
+		})
+		return found.GetTicketValidateResponse().GetValid()
+	}
+	statsSet := func(c net.Conn, set *protocol.StatsSet) *protocol.StatsSetResponse {
+		t.Helper()
+		frame := &protocol.Frame{Payload: &protocol.Frame_StatsSet{StatsSet: set}}
+		if err := protocol.WriteFrame(c, frame); err != nil {
+			t.Fatal(err)
+		}
+		found := waitFrame(t, c, "StatsSetResponse", func(f *protocol.Frame) bool {
+			_, ok := f.Payload.(*protocol.Frame_StatsSetResponse)
+			return ok
+		})
+		return found.GetStatsSetResponse()
+	}
+	statsGet := func(c net.Conn, appid uint32, steamID uint64) *protocol.StatsResponse {
+		t.Helper()
+		frame := &protocol.Frame{Payload: &protocol.Frame_StatsGet{StatsGet: &protocol.StatsGet{
+			Appid: appid, SteamId: steamID,
+		}}}
+		if err := protocol.WriteFrame(c, frame); err != nil {
+			t.Fatal(err)
+		}
+		found := waitFrame(t, c, "StatsResponse", func(f *protocol.Frame) bool {
+			_, ok := f.Payload.(*protocol.Frame_StatsResponse)
+			return ok
+		})
+		return found.GetStatsResponse()
+	}
+	statValue := func(resp *protocol.StatsResponse, name string) (string, bool) {
+		for _, s := range resp.GetStats() {
+			if s.GetName() == name {
+				return string(s.GetValue()), true
+			}
+		}
+		return "", false
+	}
+
+	alice, _ := login("alice")
+	defer alice.Close()
+	bob, bobLogin := login("bob")
+	defer bob.Close()
+	bobID := bobLogin.GetSteamId()
+
+	// A ticket with no appid is refused with an explicitly empty ticket.
+	zeroApp := &protocol.Frame{Payload: &protocol.Frame_TicketRequest{TicketRequest: &protocol.TicketRequest{}}}
+	if err := protocol.WriteFrame(alice, zeroApp); err != nil {
+		t.Fatal(err)
+	}
+	found := waitFrame(t, alice, "empty TicketResponse", func(f *protocol.Frame) bool {
+		_, ok := f.Payload.(*protocol.Frame_TicketResponse)
+		return ok
+	})
+	if len(found.GetTicketResponse().GetTicket()) != 0 || found.GetTicketResponse().GetNumber() != 0 {
+		t.Fatalf("zero-appid ticket response = %+v, want empty ticket/number 0", found.GetTicketResponse())
+	}
+
+	// Bob (a second client) validates Alice's ticket exactly once.
+	first := requestTicket(alice)
+	if len(first.GetTicket()) != 32 || first.GetNumber() == 0 {
+		t.Fatalf("issued ticket = %d bytes number %d", len(first.GetTicket()), first.GetNumber())
+	}
+	if !validate(bob, first.GetTicket(), aliceID, 480, first.GetNumber()) {
+		t.Fatal("bob could not validate alice's fresh ticket")
+	}
+	if validate(bob, first.GetTicket(), aliceID, 480, first.GetNumber()) {
+		t.Fatal("replayed ticket validated a second time")
+	}
+
+	// Identity mismatch fails without consuming the ticket.
+	second := requestTicket(alice)
+	if validate(bob, second.GetTicket(), bobID, 480, second.GetNumber()) {
+		t.Fatal("ticket validated under the wrong identity")
+	}
+	if validate(bob, second.GetTicket(), aliceID, 900, second.GetNumber()) {
+		t.Fatal("ticket validated under the wrong app")
+	}
+	if !validate(bob, second.GetTicket(), aliceID, 480, second.GetNumber()) {
+		t.Fatal("ticket lost after failed mismatch attempts")
+	}
+
+	// Altered ticket bytes fail; the intact ticket still validates.
+	third := requestTicket(alice)
+	tampered := append([]byte(nil), third.GetTicket()...)
+	tampered[0] ^= 0xff
+	if validate(bob, tampered, aliceID, 480, third.GetNumber()) {
+		t.Fatal("tampered ticket validated")
+	}
+	if !validate(bob, third.GetTicket(), aliceID, 480, third.GetNumber()) {
+		t.Fatal("intact ticket rejected after tamper attempt")
+	}
+
+	// Expired server-side record fails.
+	nonce := make([]byte, 32)
+	for i := range nonce {
+		nonce[i] = byte(i)
+	}
+	if err := store.IssueTicket(aliceID, 480, 99, nonce, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	expired := state.TicketHash(aliceID, 480, nonce)
+	if validate(bob, expired, aliceID, 480, 99) {
+		t.Fatal("expired ticket validated")
+	}
+
+	// A ticket issued before the restart remains validatable after it.
+	survivor := requestTicket(alice)
+
+	// Stats: valid upload acknowledged, invalid upload rejected and harmless.
+	if ack := statsSet(alice, &protocol.StatsSet{Appid: 480, Stats: []*protocol.StatValue{
+		{Name: "kills", Value: []byte{12, 0, 0, 0}},
+	}}); !ack.GetOk() {
+		t.Fatalf("valid StatsSet ack = %+v, want ok", ack)
+	}
+	if ack := statsSet(alice, &protocol.StatsSet{Appid: 480, Stats: []*protocol.StatValue{
+		{Name: "kills", Value: []byte{99, 0, 0, 0}},
+		{Name: "kills", Value: []byte{99, 0, 0, 0}},
+	}}); ack.GetOk() || ack.GetError() == "" {
+		t.Fatalf("duplicate StatsSet ack = %+v, want ok=false with reason", ack)
+	}
+	if ack := statsSet(alice, &protocol.StatsSet{Appid: 900, Stats: []*protocol.StatValue{
+		{Name: "wins", Value: []byte{3, 0, 0, 0}},
+	}}); !ack.GetOk() {
+		t.Fatalf("app-900 StatsSet ack = %+v, want ok", ack)
+	}
+	// Bob's own stats write must not touch Alice's rows.
+	if ack := statsSet(bob, &protocol.StatsSet{Appid: 480, Stats: []*protocol.StatValue{
+		{Name: "kills", Value: []byte{77, 0, 0, 0}},
+	}}); !ack.GetOk() {
+		t.Fatalf("bob StatsSet ack = %+v, want ok", ack)
+	}
+
+	view480 := statsGet(bob, 480, aliceID)
+	if v, ok := statValue(view480, "kills"); !ok || v != string([]byte{12, 0, 0, 0}) {
+		t.Fatalf("bob's app-480 view of alice kills = %q, %v; want 12 from alice's accepted upload", v, ok)
+	}
+	if _, ok := statValue(view480, "wins"); ok {
+		t.Fatal("app-900 stat leaked into app-480 response")
+	}
+	viewAll := statsGet(bob, 0, aliceID)
+	if _, ok := statValue(viewAll, "wins"); !ok {
+		t.Fatal("app-900 stat missing from unfiltered response")
+	}
+	bobOwn, err := store.StatsOf(bobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bobOwn.Stats) != 1 || string(bobOwn.Stats[0].Value) != string([]byte{77, 0, 0, 0}) {
+		t.Fatalf("bob's own stats after writes = %+v", bobOwn.Stats)
+	}
+
+	// Restart the server on the same database file.
+	alice.Close()
+	bob.Close()
+	cancel()
+	ln.Close()
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = state.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	startServer()
+	defer cancel()
+	defer ln.Close()
+
+	alice2, _ := login("alice")
+	defer alice2.Close()
+	bob2, _ := login("bob")
+	defer bob2.Close()
+	if !validate(bob2, survivor.GetTicket(), aliceID, 480, survivor.GetNumber()) {
+		t.Fatal("pre-restart ticket rejected after restart")
+	}
+	afterRestart := statsGet(alice2, 480, 0)
+	if v, ok := statValue(afterRestart, "kills"); !ok || v != string([]byte{12, 0, 0, 0}) {
+		t.Fatalf("stats after restart = %q, %v; want persisted 12", v, ok)
+	}
+}
+
 type gameServerRemoteConn struct {
 	net.Conn
 	remote net.Addr

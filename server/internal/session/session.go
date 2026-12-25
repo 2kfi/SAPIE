@@ -290,22 +290,11 @@ func (s *Server) handle(conn net.Conn) {
 		case *protocol.Frame_Steam:
 			s.handleSteam(session, payload.Steam)
 		case *protocol.Frame_TicketRequest:
-			var nonce [32]byte
-			if _, err := rand.Read(nonce[:]); err != nil {
-				log.Printf("session %d: ticket nonce: %v", session.steamID, err)
-				continue
-			}
-			session.ticketNumber++
-			appid := payload.TicketRequest.GetAppid()
-			ticket := state.TicketHash(session.steamID, appid, nonce[:])
-			if err := s.store.IssueTicket(session.steamID, appid, session.ticketNumber, nonce[:], time.Now().Add(ticketLifetime)); err != nil {
-				log.Printf("session %d: store ticket: %v", session.steamID, err)
-				continue
-			}
-			response := &protocol.TicketResponse{Ticket: ticket, Number: session.ticketNumber}
-			if err := session.Send(&protocol.Frame{Payload: &protocol.Frame_TicketResponse{TicketResponse: response}}); err != nil {
-				log.Printf("session %d: ticket response: %v", session.steamID, err)
-			}
+			s.handleTicketRequest(session, payload.TicketRequest)
+		case *protocol.Frame_TicketValidate:
+			s.handleTicketValidate(session, payload.TicketValidate)
+		case *protocol.Frame_TicketCancel:
+			s.handleTicketCancel(session, payload.TicketCancel)
 		case *protocol.Frame_StatsGet:
 			s.handleStatsGet(session, payload.StatsGet)
 		case *protocol.Frame_StatsSet:
@@ -660,6 +649,85 @@ func stampSourceHint(remote net.Addr, msg *protocol.Common_Message) {
 }
 
 
+// handleTicketRequest issues a SAPIE ticket to the authenticated session's
+// own account. Every failure path replies with an empty ticket and number 0
+// so the caller can never mistake a failed issuance for a usable ticket.
+func (s *Server) handleTicketRequest(session *Session, req *protocol.TicketRequest) {
+	fail := func(reason string) {
+		response := &protocol.TicketResponse{}
+		if err := session.Send(&protocol.Frame{Payload: &protocol.Frame_TicketResponse{TicketResponse: response}}); err != nil {
+			log.Printf("session %d: ticket failure response (%s): %v", session.steamID, reason, err)
+		}
+	}
+	appid := req.GetAppid()
+	if appid == 0 {
+		log.Printf("session %d: ticket request without appid rejected", session.steamID)
+		fail("missing appid")
+		return
+	}
+	var nonce [32]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		log.Printf("session %d: ticket nonce: %v", session.steamID, err)
+		fail("nonce generation failed")
+		return
+	}
+	number := session.ticketNumber + 1
+	if err := s.store.IssueTicket(session.steamID, appid, number, nonce[:], time.Now().Add(ticketLifetime)); err != nil {
+		log.Printf("session %d: store ticket: %v", session.steamID, err)
+		fail("ticket storage failed")
+		return
+	}
+	session.ticketNumber = number
+	response := &protocol.TicketResponse{
+		Ticket: state.TicketHash(session.steamID, appid, nonce[:]),
+		Number: number,
+	}
+	if err := session.Send(&protocol.Frame{Payload: &protocol.Frame_TicketResponse{TicketResponse: response}}); err != nil {
+		log.Printf("session %d: ticket response: %v", session.steamID, err)
+	}
+}
+
+// handleTicketValidate checks a presented ticket against server-side
+// issuance records and consumes it on success. Any authenticated session may
+// validate (the peer receiving the ticket), but the ticket must have been
+// issued to the claimed SteamID for the claimed app and number.
+func (s *Server) handleTicketValidate(session *Session, req *protocol.TicketValidateRequest) {
+	if req == nil {
+		return
+	}
+	valid, err := s.store.ValidateTicket(req.GetTicket(), req.GetSteamId(), req.GetAppid(), req.GetNumber())
+	if err != nil {
+		log.Printf("session %d: validate ticket for %d: %v", session.steamID, req.GetSteamId(), err)
+	}
+	if !valid {
+		log.Printf("session %d: rejected ticket validation for steam %d app %d number %d",
+			session.steamID, req.GetSteamId(), req.GetAppid(), req.GetNumber())
+	}
+	response := &protocol.TicketValidateResponse{
+		Valid: valid, Number: req.GetNumber(), SteamId: req.GetSteamId(),
+	}
+	if err := session.Send(&protocol.Frame{Payload: &protocol.Frame_TicketValidateResponse{TicketValidateResponse: response}}); err != nil {
+		log.Printf("session %d: ticket validate response: %v", session.steamID, err)
+	}
+}
+
+// handleTicketCancel revokes a ticket owned by the authenticated session.
+// The claimed SteamID is never trusted: only tickets issued to the session's
+// own account can be cancelled through this path.
+func (s *Server) handleTicketCancel(session *Session, req *protocol.TicketCancel) {
+	if req == nil {
+		return
+	}
+	cancelled, err := s.store.CancelTicket(req.GetTicket(), session.steamID, req.GetAppid(), req.GetNumber())
+	if err != nil {
+		log.Printf("session %d: cancel ticket: %v", session.steamID, err)
+		return
+	}
+	if cancelled {
+		log.Printf("session %d: ticket %d for app %d cancelled", session.steamID, req.GetNumber(), req.GetAppid())
+	}
+}
+
 func (s *Server) handleStatsGet(session *Session, req *protocol.StatsGet) {
 	if req == nil {
 		return
@@ -711,22 +779,36 @@ func (s *Server) handleStatsSet(session *Session, req *protocol.StatsSet) {
 	if req == nil {
 		return
 	}
-	if len(req.GetAchievements()) > 0 {
-		log.Printf("session %d: StatsSet achievement states ignored; use AchievementUnlock frames", session.steamID)
+	// Every StatsSet is acknowledged; ok=false means nothing from the batch
+	// was persisted, so the client must not report the upload as stored.
+	ack := func(ok bool, reason string) {
+		if session.conn == nil {
+			return // handler-level tests drive handleStatsSet without a socket
+		}
+		response := &protocol.StatsSetResponse{Ok: ok, Error: reason}
+		if err := session.Send(&protocol.Frame{Payload: &protocol.Frame_StatsSetResponse{StatsSetResponse: response}}); err != nil {
+			log.Printf("session %d: stats set response: %v", session.steamID, err)
+		}
 	}
-	if req.GetAppid() == 0 || len(req.GetStats()) == 0 {
+	if len(req.GetAchievements()) > 0 {
+		log.Printf("session %d: StatsSet achievement states rejected; use AchievementUnlock frames", session.steamID)
+		ack(false, "achievements must be sent with AchievementUnlock frames")
 		return
 	}
 	stats := make([]state.Stat, 0, len(req.GetStats()))
 	for _, stat := range req.GetStats() {
 		if stat == nil {
+			ack(false, "nil stat entry")
 			return
 		}
 		stats = append(stats, state.Stat{Name: stat.GetName(), Value: append([]byte(nil), stat.GetValue()...)})
 	}
 	if err := s.store.SetStats(session.steamID, req.GetAppid(), stats); err != nil {
 		log.Printf("session %d: set stats for app %d: %v", session.steamID, req.GetAppid(), err)
+		ack(false, err.Error())
+		return
 	}
+	ack(true, "")
 }
 
 func (s *Server) handleAchievementUnlock(session *Session, unlock *protocol.AchievementUnlock) {

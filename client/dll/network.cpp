@@ -1033,14 +1033,51 @@ void Networking::fire_achievement_callbacks(uint64 steam_id, const std::string &
     steam_callbacks->addCBResult(achievement.k_iCallback, &achievement, sizeof(achievement), true);
 }
 
-void Networking::fire_stats_callbacks(uint64 steam_id, bool stored)
+void Networking::setTicketCallbacks(void *object,
+    void (*ticket_response_cb_)(void *object, uint32 number, const std::string &ticket),
+    void (*ticket_validate_cb_)(void *object, bool valid, uint64 steam_id, uint32 number),
+    void (*ticket_tick_cb_)(void *object))
+{
+    for (const auto &handler : ticket_handlers) {
+        if (handler.object == object && handler.ticket_response_cb == ticket_response_cb_) return;
+    }
+    ticket_handlers.push_back(Ticket_Handler{object, ticket_response_cb_, ticket_validate_cb_, ticket_tick_cb_});
+}
+
+bool Networking::sapie_connected() const
+{
+    return server_connection && server_connection->connected();
+}
+
+void Networking::fire_ticket_response(uint32 number, const std::string &ticket)
+{
+    for (const auto &handler : ticket_handlers) {
+        if (handler.ticket_response_cb) handler.ticket_response_cb(handler.object, number, ticket);
+    }
+}
+
+void Networking::fire_ticket_validate(bool valid, uint64 steam_id, uint32 number)
+{
+    for (const auto &handler : ticket_handlers) {
+        if (handler.ticket_validate_cb) handler.ticket_validate_cb(handler.object, valid, steam_id, number);
+    }
+}
+
+void Networking::fire_ticket_tick()
+{
+    for (const auto &handler : ticket_handlers) {
+        if (handler.ticket_tick_cb) handler.ticket_tick_cb(handler.object);
+    }
+}
+
+void Networking::fire_stats_callbacks(uint64 steam_id, int stored_result)
 {
     if (!steam_callbacks) return;
 
-    if (stored) {
+    if (stored_result != 0) {
         UserStatsStored_t result = {};
         result.m_nGameID = CGameID(appid).ToUint64();
-        result.m_eResult = k_EResultOK;
+        result.m_eResult = stored_result > 0 ? k_EResultOK : k_EResultFail;
         steam_callbacks->addCBResult(result.k_iCallback, &result, sizeof(result), true);
     }
 
@@ -1123,12 +1160,20 @@ void Server_Connection::pump()
             const auto &signal = frame.endpoint_signal();
             network->setPeerEndpoints(signal.steam_id(), signal.endpoints());
             network->startPunch(signal.steam_id(), signal.endpoints());
+        } else if (frame.has_stats_set_response()) {
+            sapie::local_mirror().apply_stats_set_response(frame.stats_set_response().ok());
+        } else if (frame.has_ticket_response()) {
+            const auto &response = frame.ticket_response();
+            network->fire_ticket_response(response.number(), response.ticket());
+        } else if (frame.has_ticket_validate_response()) {
+            const auto &response = frame.ticket_validate_response();
+            network->fire_ticket_validate(response.valid(), response.steam_id(), response.number());
         } else if (frame.has_stats_response()) {
             const auto &response = frame.stats_response();
             for (const auto &name : sapie::local_mirror().apply_stats_response(response, network->appid)) {
                 network->fire_achievement_callbacks(response.steam_id(), name);
             }
-            network->fire_stats_callbacks(response.steam_id(), sapie::local_mirror().consume_stats_store());
+            network->fire_stats_callbacks(response.steam_id(), sapie::local_mirror().consume_stats_store_result());
         } else if (frame.has_steam()) {
             Common_Message *steam = frame.mutable_steam();
             steam->set_dest_id(0);
@@ -1325,6 +1370,7 @@ void Networking::Run()
     last_run = now;
 
     if (server_connection) server_connection->pump();
+    fire_ticket_tick();
 
     if (!enabled || ids.size() == 0) {
         return;
