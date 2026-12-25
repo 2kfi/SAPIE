@@ -159,19 +159,21 @@ if(BUILD_TESTING)
     COMMAND sapie_auth_ticket_validation_test)
 
   # Runtime Steamworks callback proof (GetAuthSessionTicketResponse_t,
-  # ValidateAuthTicketResponse_t, UserStatsStored_t). Built for CI; executed on
-  # native targets by ci_new/build_new with a running SAPIE server.
-  add_executable(sapie_callback_runtime_test
-    harness/callback_runtime_test.cpp)
-  target_include_directories(sapie_callback_runtime_test PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/dll"
-    "${CMAKE_CURRENT_SOURCE_DIR}/sapie"
-    "${SAPIE_PROTO_GEN_DIR}")
-  if(SAPIE_PROTOBUF_INCLUDE_DIR)
-    target_include_directories(sapie_callback_runtime_test PRIVATE "${SAPIE_PROTOBUF_INCLUDE_DIR}")
+  # ValidateAuthTicketResponse_t, UserStatsStored_t). Built/executed on native
+  # linux-x64 (can link internal symbols); other targets use protocol harness.
+  if(SAPIE_ARCH STREQUAL "x64" AND NOT WIN32)
+    add_executable(sapie_callback_runtime_test
+      harness/callback_runtime_test.cpp)
+    target_include_directories(sapie_callback_runtime_test PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/dll"
+      "${CMAKE_CURRENT_SOURCE_DIR}/sapie"
+      "${SAPIE_PROTO_GEN_DIR}")
+    if(SAPIE_PROTOBUF_INCLUDE_DIR)
+      target_include_directories(sapie_callback_runtime_test PRIVATE "${SAPIE_PROTOBUF_INCLUDE_DIR}")
+    endif()
+    target_link_libraries(sapie_callback_runtime_test PRIVATE
+      steam_api ${SAPIE_PROTOBUF_LIBRARY} Threads::Threads)
   endif()
-  target_link_libraries(sapie_callback_runtime_test PRIVATE
-    steam_api ${SAPIE_PROTOBUF_LIBRARY} Threads::Threads)
 
   # Spec-vs-header ABI test: runs under ctest wherever BUILD_TESTING is on
   # (CI builds are Release+CTest; -DBUILD_TESTING=OFF release packaging
