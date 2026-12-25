@@ -114,6 +114,7 @@ int main(int argc, char **argv)
     SteamCallResults results;
     SteamCallBacks callbacks(&results);
     Networking net(settings_client.get_local_steam_id(), 480, 0, &broadcasts, false, &callbacks);
+    net.connect_to_server(&settings_client);
 
     TicketResponseCb tcb;
     ValidateCb vcb;
