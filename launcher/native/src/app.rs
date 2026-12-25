@@ -3,9 +3,9 @@ use crate::preview;
 use crate::tokens;
 use gilrs::{Axis, Button, EventType, Gilrs};
 use rune::{
-    AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Key, KeyEvent, Latest, ScrollSpec,
-    SecretInput, SurfaceFit, TextEdit, TextStyle, Transition, Tx, Waker, col, el, row, spacer, text,
-    text_input, secret_input,
+    Align, AppSpec, Color, Cx, Cursor, El, Image, ImageCache, Key, KeyEvent, Latest, ScrollSpec,
+    SecretInput, Side, SurfaceFit, TextEdit, TextStyle, Transition, Tx, Waker, col, el, row,
+    spacer, text, text_input, secret_input,
 };
 use sapie_core::metadata::{preferred_cover_path, ArtworkAsset, ArtworkKind, GameMetadata, GameRating};
 use sapie_core::platform::{Platform, SystemPlatform};
@@ -169,6 +169,9 @@ pub struct SapieApp {
     error: Option<String>,
     error_title: Option<String>,
     notice: Option<String>,
+    notification_signature: Option<String>,
+    notification_deadline: Option<f64>,
+    game_config_open: bool,
     log_cache: String,
     worker: Latest<Result<WorkResult, String>>,
     metadata_worker: Latest<Result<HashMap<String, GameMetadata>, String>>,
@@ -284,6 +287,9 @@ impl SapieApp {
             error_title: initial_error.as_ref().map(|_| "Local profile problem".to_owned()),
             error: initial_error,
             notice: None,
+            notification_signature: None,
+            notification_deadline: None,
+            game_config_open: false,
             log_cache: if preview_mode {
                 String::new()
             } else {
@@ -362,6 +368,9 @@ impl SapieApp {
         self.about_feedback = None;
         self.licenses_open = false;
         self.page = page;
+        if page != Page::Game {
+            self.game_config_open = false;
+        }
         if self.preview_mode {
             self.social = preview_social_page(page, &self.preview_social);
             self.social_page = self.social.as_ref().map(|_| page);
@@ -841,6 +850,15 @@ impl SapieApp {
             .replace_text(record.appid.map(|value| value.to_string()).unwrap_or_default());
     }
 
+    fn open_game_configuration(&mut self, path: String) {
+        self.selected_game = Some(path);
+        self.load_selected_game_options();
+        self.game_config_open = true;
+        self.pending_remove = None;
+        self.metadata_menu_open = None;
+        self.nav_menu_open = None;
+    }
+
     fn selected_record(&self) -> Option<GameRecord> {
         self.selected_game
             .as_ref()
@@ -1070,6 +1088,10 @@ fn controller_back(s: &mut SapieApp) -> bool {
         s.licenses_open = false;
         return true;
     }
+    if s.game_config_open {
+        s.game_config_open = false;
+        return true;
+    }
     if s.screenshot_open.take().is_some()
         || s.nav_menu_open.take().is_some()
         || s.metadata_menu_open.take().is_some()
@@ -1185,7 +1207,41 @@ fn poll_gamepad(s: &mut SapieApp, now: f64, tx: &mut Tx) -> bool {
     input_changed
 }
 
+fn poll_notification(s: &mut SapieApp, now: f64, tx: &mut Tx) -> bool {
+    let current = if let Some(error) = s.error.as_deref() {
+        Some(("error", error.to_owned()))
+    } else {
+        s.notice.as_deref().map(|notice| ("notice", notice.to_owned()))
+    };
+    let Some((kind, message)) = current else {
+        s.notification_signature = None;
+        s.notification_deadline = None;
+        return false;
+    };
+
+    let signature = format!("{kind}:{message}");
+    if s.notification_signature.as_deref() != Some(signature.as_str()) {
+        s.notification_signature = Some(signature);
+        s.notification_deadline = Some(now + if kind == "error" { 5.0 } else { 3.8 });
+    }
+    let deadline = s.notification_deadline.unwrap_or(now + 3.8);
+    if now >= deadline {
+        if kind == "error" {
+            s.error = None;
+            s.error_title = None;
+        } else {
+            s.notice = None;
+        }
+        s.notification_signature = None;
+        s.notification_deadline = None;
+        return true;
+    }
+    tx.wake_after(std::time::Duration::from_secs_f64((deadline - now).max(0.01)));
+    false
+}
+
 fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
+    let notification_changed = poll_notification(s, _now, tx);
     let gamepad_changed = poll_gamepad(s, _now, tx);
     let mut metadata_changed = false;
     let mut progress_changed = false;
@@ -1230,7 +1286,7 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             }
             tx.instant();
         }
-        return gamepad_changed || metadata_changed || progress_changed;
+        return notification_changed || gamepad_changed || metadata_changed || progress_changed;
     };
     s.busy = false;
     let refresh_metadata_after_state = matches!(&result, Ok(WorkResult::State { .. }))
