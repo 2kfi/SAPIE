@@ -20,7 +20,7 @@ These labels describe code paths, not Steam equivalence. A locally synthesized t
 
 ## Interface construction and version routing
 
-Audit baseline: `dev-client` at `e2ba80120828fc549061c50e1c24ea1f922e5b9c` (2026-12-26). PRs [#72](https://github.com/2kfi/SAPIE/pull/72) and [#83](https://github.com/2kfi/SAPIE/pull/83) are merged baseline work and are reused. The shared version matcher is exact and rejects null strings. Generic routing uses a family prefix only to select a factory; the selected factory still performs exact version matching.
+Audit baseline: `dev-client` at `e2ba80120828fc549061c50e1c24ea1f922e5b9c` (2026-12-26). PRs [#72](https://github.com/2kfi/SAPIE/pull/72) and [#83](https://github.com/2kfi/SAPIE/pull/83) are merged baseline work and are reused. The shared version matcher is exact and rejects null strings. Generic routing uses a family prefix only to select a factory; the selected factory still performs exact version matching. V1-01B additionally guards null version strings at the public SteamInternal factory boundaries before diagnostic formatting and routing.
 
 The table is a source audit of **currently returned pointers**, not a statement that each layout is verified. “Current macro” is the exact interface-version macro value for the build; it is not a latest-version fallback. A version marked **unverified** is currently returned by code but must not be advertised as ABI-verified.
 
@@ -60,7 +60,7 @@ The table is a source audit of **currently returned pointers**, not a statement 
 
 - `client/harness/spec_abi_header_test.cpp` compares selected SKYNET method specs with vendored SDK headers. Its checked-in pair list is not exhaustive for the routes above. A spec file's presence is not proof: the method names, order, full signatures, and authoritative origin must be checked against the corresponding declaration.
 - The current parser checks selected method ordering and a subset of return/argument types. It does not establish calling conventions, ABI-visible structure size/alignment/field offsets, enum values, multiple-inheritance pointer adjustments, or all adapter slot forwarding. Unknown/incomplete signature fields must be treated as unverified, not passed.
-- `client/harness/legacy_vtable_test.cpp` and `legacy_dispatch_test.cpp` exercise selected historical interfaces and adapters; they do not cover every successfully returned version.
+- `client/harness/legacy_vtable_test.cpp` and `legacy_dispatch_test.cpp` exercise selected historical interfaces and adapters; they do not cover every successfully returned version. The V1-01B branch extends `legacy_dispatch_test.cpp` to check null-version rejection for every current `ISteamClient` direct getter, unknown/malformed versions on representative getter families, and null/malformed `SteamInternal` requests.
 - Known layout gaps: `SteamMatchMaking001` is rejected by V1-01A; `SteamUtils001` and `SteamInput007` remain returned but unverified pending historical declaration comparison and regression coverage. The remaining successfully returned mappings are not collectively ABI-verified by this inventory update.
 - There is no blanket latest-version fallback in the audited direct factories. Keep “recognized generic family,” “successfully returned interface,” and “ABI verified interface” as three separate states.
 
