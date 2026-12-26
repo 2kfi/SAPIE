@@ -2,7 +2,7 @@
 
 Status: **Phase A source inventory**. This is a source-backed snapshot, not a title-support claim.
 
-Inventory baseline: `dev-client` at `fd5472fc15d946912dcc4a9008bd8caa10b70da6` (2026-12-22).
+Inventory baseline: `dev-client` at `e2ba80120828fc549061c50e1c24ea1f922e5b9c` (2026-12-26).
 
 This document distinguishes an interface that is exposed from an operation that is actually implemented, server-backed, and verified in a game. No Call of Duty title is marked game-tested by this inventory.
 
@@ -20,24 +20,51 @@ These labels describe code paths, not Steam equivalence. A locally synthesized t
 
 ## Interface construction and version routing
 
-The main client constructs the principal interfaces in `client/dll/steam_client.cpp` and routes interface requests through `GetISteam*` methods. The implementation classes inherit multiple historical SDK interface types.
+Audit baseline: `dev-client` at `e2ba80120828fc549061c50e1c24ea1f922e5b9c` (2026-12-26). PRs [#72](https://github.com/2kfi/SAPIE/pull/72) and [#83](https://github.com/2kfi/SAPIE/pull/83) are merged baseline work and are reused. The shared version matcher is exact and rejects null strings. Generic routing uses a family prefix only to select a factory; the selected factory still performs exact version matching.
 
-| Interface factory | Explicit historical versions found in the factory | Audit notes |
+The table is a source audit of **currently returned pointers**, not a statement that each layout is verified. “Current macro” is the exact interface-version macro value for the build; it is not a latest-version fallback. A version marked **unverified** is currently returned by code but must not be advertised as ABI-verified.
+
+| Factory family | Currently returned versions / routes | ABI evidence and rejection notes |
 | --- | --- | --- |
-| `GetISteamUser` | `SteamUser009` through `SteamUser022`, plus current macro | Unrecognized version strings fall through to the current interface pointer. |
-| `GetISteamFriends` | `SteamFriends003` through `SteamFriends016`, plus current macro | Unrecognized version strings fall through to the current interface pointer. |
-| `GetISteamUtils` | `SteamUtils002` through `SteamUtils009`, plus current macro | Client/server pipes select different `Steam_Utils` instances. |
-| `GetISteamMatchmaking` | `SteamMatchMaking001` through `SteamMatchMaking008`, plus current macro | Version 001 has an explicit TODO and is returned as the 002 interface type. |
-| `GetISteamMatchmakingServers` | `SteamMatchMakingServers001`, plus current macro | Older interface family only has an explicit 001 case. |
-| `GetISteamUserStats` | `STEAMUSERSTATS_INTERFACE_VERSION001` through `011`, plus current macro | Versions 001 and 002 have TODOs and are returned as interface 003. |
-| `GetISteamNetworking` | `SteamNetworking001` through `005`, plus current macro | The legacy networking API is separate from NetworkingSockets. |
-| Generic networking | Sockets 001/002/003/004/006/008/009; serialized 002-005; NetworkingUtils 001-003; NetworkingMessages | Some generic-interface branches return the current interface for unrecognized versions. |
+| `GetISteamUser` | `SteamUser001` adapter, `SteamUser008` adapter, `SteamUser009`–`SteamUser022`, current macro | `SteamUser002`, `004`–`007` explicitly return null; unmatched versions return null. Each returned version still needs a declaration/test link in the final layout matrix. |
+| `GetISteamGameServer` | `SteamGameServer001`–`005`, `008`–`014`, current macro | `006` and `007` explicitly return null; unmatched versions return null. |
+| `GetISteamFriends` | `SteamFriends001` and `002` adapters, `003`–`016`, `018` adapter, current macro | `017` has no successful route; unmatched versions return null. |
+| `GetISteamUtils` | `SteamUtils002`–`009`, current macro | `SteamUtils001` and `SteamUtils011` return null. 001 is rejected because no authoritative historical 001 declaration is vendored; an initial-slot comment is not ABI evidence. |
+| `GetISteamMatchmaking` | `SteamMatchMaking002`–`008`, current macro | `SteamMatchMaking001` is rejected by V1-01A because no authoritative historical header establishes its 002 alias; a SKYNET spec alone does not establish the declaration. |
+| `GetISteamMatchmakingServers` | `SteamMatchMakingServers001`, current macro | `003` explicitly returns null because the required historical response type is unavailable; unmatched versions return null. |
+| `GetISteamUserStats` | `STEAMUSERSTATS_INTERFACE_VERSION001`–`013`, current macro | 001, 002, and 013 use legacy adapters; other explicit branches select versioned declarations. Complete per-version signature/structure proof remains outstanding. |
+| `GetISteamGameServerStats` | Current macro only | Other versions return null. |
+| `GetISteamApps` | `STEAMAPPS_INTERFACE_VERSION001`–`008`, current macro | `009` explicitly returns null; other unknown versions return null. |
+| `GetISteamNetworking` | `SteamNetworking001`–`005`, current macro | This legacy API is distinct from NetworkingSockets. |
+| `GetISteamRemoteStorage` | `STEAMREMOTESTORAGE_INTERFACE_VERSION001`–`015`, current macro | Exact branch mapping exists; historical method/structure proof is not yet complete. |
+| `GetISteamScreenshots` | `STEAMSCREENSHOTS_INTERFACE_VERSION001`, current macro | Other versions return null. |
+| `GetISteamHTTP` | `STEAMHTTP_INTERFACE_VERSION001`, `002`, current macro | Other versions return null. |
+| `GetISteamUnifiedMessages` | Current macro only | Other versions return null. The deprecated generic getter follows the same exact check. |
+| `GetISteamController` | Legacy `STEAMCONTROLLER_INTERFACE_VERSION` alias, `SteamController003`–`007`, current macro | `SteamController002` and `STEAMCONTROLLER_INTERFACE_VERSION_002` explicitly return null because slot order differs from the local v003 declaration. |
+| `GetISteamUGC` | Legacy `STEAMUGC_INTERFACE_VERSION` alias, `STEAMUGC_INTERFACE_VERSION001`–`016`, `018`–`021`, current macro | 018+ use legacy adapters. There is no explicit successful 017 branch. Each historical declaration and adapter needs independent proof. |
+| `GetISteamAppList`, `GetISteamMusic`, `GetISteamMusicRemote`, `GetISteamParentalSettings`, `GetISteamMasterServerUpdater` | Current macro only for each factory | Unknown versions return null. |
+| `GetISteamHTMLSurface` | `STEAMHTMLSURFACE_INTERFACE_VERSION001`–`004`, current macro | Other versions return null. |
+| `GetISteamInventory` | `STEAMINVENTORY_INTERFACE_V001`, `V002`, current macro | Other versions return null. |
+| `GetISteamVideo` | `STEAMVIDEO_INTERFACE_V007`, current macro | Other versions return null. |
+| `GetISteamGameSearch` | `SteamMatchGameSearch001` only | Other versions return null. |
+| `GetISteamInput` | `SteamInput001`, `002`, `005`, current macro | `SteamInput007` now returns null: its previous v006 alias was justified only by a slot-equivalence comment, and no authoritative v007 header is vendored. |
+| `GetISteamParties` | `SteamParties002` only | Other versions return null. |
+| `GetISteamRemotePlay` | `STEAMREMOTEPLAY_INTERFACE_VERSION002` adapter, current macro | `003` and `004` explicitly return null because required SDK types are missing. |
+| Generic NetworkingSockets | `001`–`004`, `006`, `008`–`010`, `013`, current macro | 010 and 013 use dedicated legacy adapters; each exact branch is selected by the generic family router. |
+| Generic serialized sockets | `002`–`005` | Other versions in this family return null. |
+| Generic NetworkingUtils | `001`–`003`, current macro | Other versions in this family return null. |
+| Generic NetworkingMessages | Current macro only | Other versions return null. |
+| Other generic families | GameCoordinator `001`/current; GameServerItems `001`–`004`; UserItems `001`–`004`; AppDisableUpdate `001`; AppTicket current; GameStats `001`; SteamTV current | Billing and NetworkingFakeUDPPort names are recognized but return null. Timeline and ContentServer getters return null and are not supported routes. |
 
-**Compatibility risk:** accepting an unknown version by returning the current interface pointer is not proof that its vtable layout matches the caller's expectation. The explicit historical casts also need ABI validation against the exact SDK headers used by target games. Do not add or reorder virtual methods as a shortcut to support a new title.
+### ABI evidence status
 
-The generic factory also routes several additional interfaces (Apps, RemoteStorage, HTTP, UGC, Controller/Input, Inventory, GameServer, GameCoordinator, and others). Their presence in the factory is not evidence that every method is implemented or relevant to these four titles; audit those only when traces show that a target build requests them.
+- `client/harness/spec_abi_header_test.cpp` compares selected SKYNET method specs with vendored SDK headers. Its checked-in pair list is not exhaustive for the routes above. A spec file's presence is not proof: the method names, order, full signatures, and authoritative origin must be checked against the corresponding declaration.
+- The current parser checks selected method ordering and a subset of return/argument types. It does not establish calling conventions, ABI-visible structure size/alignment/field offsets, enum values, multiple-inheritance pointer adjustments, or all adapter slot forwarding. Unknown/incomplete signature fields must be treated as unverified, not passed.
+- `client/harness/legacy_vtable_test.cpp` and `legacy_dispatch_test.cpp` exercise selected historical interfaces and adapters; they do not cover every successfully returned version.
+- Known layout gaps: `SteamMatchMaking001` is rejected by V1-01A; `SteamUtils001` and `SteamInput007` remain returned but unverified pending historical declaration comparison and regression coverage. The remaining successfully returned mappings are not collectively ABI-verified by this inventory update.
+- There is no blanket latest-version fallback in the audited direct factories. Keep “recognized generic family,” “successfully returned interface,” and “ABI verified interface” as three separate states.
 
-Source: [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_client.cpp).
+Source links at the audited baseline: [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_client.cpp), [interface_version.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/interface_version.h), [spec_abi_header_test.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/harness/spec_abi_header_test.cpp), [legacy_vtable_test.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/harness/legacy_vtable_test.cpp).
 
 ## Priority interface/method inventory
 
@@ -57,7 +84,7 @@ Source: [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912d
 
 The Go service issues SAPIE tickets (`TicketRequest`/`TicketResponse`), stores only a SHA-256 ticket hash with SteamID/appid/number/expiry/consumed state, validates/consumes tickets server-side (`TicketValidateRequest/Response`), supports session-bound cancellation, and exposes a non-consuming admin issuance check. SAPIE-mode DLL auth paths use this server validation; local/non-SAPIE mode remains legacy/local only. SAPIE ticket issuance/validation is not proof of Steam ownership.
 
-Sources: [steam_user.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_user.h), [PROTOCOL.md](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/docs/PROTOCOL.md), [session.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/session/session.go).
+Sources: [steam_user.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_user.h), [PROTOCOL.md](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/docs/PROTOCOL.md), [session.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/session/session.go).
 
 ### ISteamFriends: friends, presence, and invites
 
@@ -73,7 +100,7 @@ Sources: [steam_user.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4
 
 Do not treat a method's successful return as proof that the corresponding social service exists. In particular, clan chat and coplay are not supplied by the SAPIE friends/lobby protocol.
 
-Source: [steam_friends.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_friends.h).
+Source: [steam_friends.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_friends.h).
 
 ### ISteamMatchmaking: lobbies and invites
 
@@ -93,7 +120,7 @@ Known limits:
 
 Classification: **Implemented (SAPIE-backed), with semantic gaps to audit.**
 
-Sources: [steam_matchmaking.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_matchmaking.h), [sapie.proto](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/proto/sapie.proto), [session.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/session/session.go).
+Sources: [steam_matchmaking.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_matchmaking.h), [sapie.proto](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/proto/sapie.proto), [session.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/session/session.go).
 
 ### ISteamMatchmakingServers: server discovery
 
@@ -112,7 +139,7 @@ Classification: **Partial local/in-memory list behavior; Internet directory inte
 
 Priority: keep LAN discovery separate from Internet directory providers. Add an adapter only after the exact title's query/heartbeat wire behavior and the provider contract are verified.
 
-Source: [steam_matchmaking_servers.cpp](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_matchmaking_servers.cpp), [session.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/session/session.go), [router.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/router/router.go).
+Source: [steam_matchmaking_servers.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_matchmaking_servers.cpp), [session.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/session/session.go), [router.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/router/router.go).
 
 ### ISteamMasterServerUpdater: DP master-server registration
 
@@ -175,7 +202,7 @@ The protocol handles `StatsSet` server-side: it validates authenticated caller/a
 
 Classification: **Partial; read/achievement paths exist, stat persistence from game clients does not.**
 
-Sources: [steam_user_stats.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_user_stats.h), [sapie.proto](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/proto/sapie.proto), [session.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/session/session.go).
+Sources: [steam_user_stats.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_user_stats.h), [sapie.proto](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/proto/sapie.proto), [session.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/session/session.go).
 
 ### ISteamNetworking / ISteamNetworkingSockets
 
@@ -185,7 +212,7 @@ This is not evidence of complete SteamNetworkingSockets compatibility. The sourc
 
 Classification: **Partial SAPIE-backed P2P transport; method-by-method Steam semantic coverage remains unknown.**
 
-Sources: [steam_networking.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_networking.h), [steam_networking_sockets.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_networking_sockets.h), [router.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/router/router.go).
+Sources: [steam_networking.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_networking.h), [steam_networking_sockets.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_networking_sockets.h), [router.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/router/router.go).
 
 ### ISteamApps / ownership-facing behavior
 
@@ -193,7 +220,7 @@ The Apps interface is constructed and routed through the generic factory. Its me
 
 Classification: **Local/emulated; no Valve ownership validation.** A focused per-method audit is still required before claiming a particular Call of Duty build works.
 
-Source: [steam_apps.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_apps.h), [PROTOCOL.md](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/docs/PROTOCOL.md).
+Source: [steam_apps.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_apps.h), [PROTOCOL.md](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/docs/PROTOCOL.md).
 
 ### ISteamUtils: timing, metadata, images, and call results
 
@@ -215,7 +242,7 @@ The Utils implementation exposes useful local functionality but several values a
 
 The central `Steam_Client::RunCallbacks` path drives network polling and the client/server callback queues, but the Utils call-result helpers' immediate-completion behavior means asynchronous semantics need a separate audit. Do not mark a method compatible merely because a callback result can be retrieved.
 
-Sources: [steam_utils.h](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_utils.h), [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/client/dll/steam_client.cpp).
+Sources: [steam_utils.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_utils.h), [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_client.cpp).
 
 ## Current Go game-protocol dispatch
 
@@ -236,7 +263,7 @@ After the first login frame, the Go session loop explicitly handles:
 
 There is no protocol hello/version negotiation before login. The first frame must be `LoginRequest`; unsupported first payloads close the connection. Framing is a four-byte big-endian length prefix followed by a protobuf `sapie.Frame`, capped at 1 MiB.
 
-Sources: [session.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/session/session.go), [frame.go](https://github.com/2kfi/SAPIE/blob/fd5472fc15d946912dcc4a9008bd8caa10b70da6/server/internal/protocol/frame.go).
+Sources: [session.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/session/session.go), [frame.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/protocol/frame.go).
 
 ## Per-title evidence status
 
