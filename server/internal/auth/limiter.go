@@ -16,6 +16,7 @@ const (
 type LimitStore interface {
 	RateCount(bucket string, since int64) (int64, error)
 	AddRateEvent(bucket string, at int64) error
+	AllowRateEvent(bucket string, limit, since, at int64) (bool, error)
 	ResetRate(bucket string) error
 }
 
