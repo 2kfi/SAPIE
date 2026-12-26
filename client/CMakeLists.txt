@@ -105,6 +105,13 @@ target_link_libraries(steam_api PRIVATE
   Threads::Threads
   ${CMAKE_DL_LIBS})
 
+# Match the Windows DLL's declared Steamworks export surface on ELF. This
+# prevents implementation/runtime symbols from becoming accidental ABI.
+if(UNIX AND NOT APPLE)
+  target_link_options(steam_api PRIVATE
+    "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/steamworks-exports.map")
+endif()
+
 if(WIN32)
   # MinGW + the Steamworks headers otherwise switch to void-return virtuals
   # that Goldberg's implementations do not override.
