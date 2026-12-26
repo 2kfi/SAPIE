@@ -194,6 +194,12 @@ int main()
           client->GetISteamMatchmaking(user, pipe, "SteamMatchMaking001") == NULL);
     check("generic SteamMatchMaking001 returns NULL",
           client->GetISteamGenericInterface(user, pipe, "SteamMatchMaking001") == NULL);
+    check("SteamUtils001 returns NULL (no verified historical layout)",
+          client->GetISteamUtils(pipe, "SteamUtils001") == NULL);
+    check("generic SteamUtils001 returns NULL",
+          client->GetISteamGenericInterface(user, pipe, "SteamUtils001") == NULL);
+    check("SteamInput007 returns NULL (no verified historical layout)",
+          client->GetISteamInput(user, pipe, "SteamInput007") == NULL);
 
     /* Every current ISteamClient direct factory must reject null and
      * malformed versions. This catches accidental family-prefix fallbacks
