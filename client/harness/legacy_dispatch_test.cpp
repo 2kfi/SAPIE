@@ -241,6 +241,67 @@ int main()
     CHECK_NULL_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects malformed", SteamInternal_FindOrCreateGameServerInterface(user, "SteamGameServer014-extra"));
 #undef CHECK_NULL_VERSION
 
+    /* Unknown and malformed versions are rejected by every direct getter. */
+#define CHECK_REJECTED_VERSION(label, expression) check(label, (expression) == NULL)
+    CHECK_REJECTED_VERSION("GetISteamUser rejects unknown version", client->GetISteamUser(user, pipe, "SteamUser999"));
+    CHECK_REJECTED_VERSION("GetISteamUser rejects malformed version", client->GetISteamUser(user, pipe, "SteamUser022-extra"));
+    CHECK_REJECTED_VERSION("GetISteamGameServer rejects unknown version", client->GetISteamGameServer(user, pipe, "SteamGameServer999"));
+    CHECK_REJECTED_VERSION("GetISteamGameServer rejects malformed version", client->GetISteamGameServer(user, pipe, "SteamGameServer014-extra"));
+    CHECK_REJECTED_VERSION("GetISteamFriends rejects unknown version", client->GetISteamFriends(user, pipe, "SteamFriends999"));
+    CHECK_REJECTED_VERSION("GetISteamFriends rejects malformed version", client->GetISteamFriends(user, pipe, "SteamFriends016-extra"));
+    CHECK_REJECTED_VERSION("GetISteamUtils rejects unknown version", client->GetISteamUtils(pipe, "SteamUtils999"));
+    CHECK_REJECTED_VERSION("GetISteamUtils rejects malformed version", client->GetISteamUtils(pipe, "SteamUtils009-extra"));
+    CHECK_REJECTED_VERSION("GetISteamMatchmaking rejects unknown version", client->GetISteamMatchmaking(user, pipe, "SteamMatchMaking999"));
+    CHECK_REJECTED_VERSION("GetISteamMatchmaking rejects malformed version", client->GetISteamMatchmaking(user, pipe, "SteamMatchMaking008-extra"));
+    CHECK_REJECTED_VERSION("GetISteamMatchmakingServers rejects unknown version", client->GetISteamMatchmakingServers(user, pipe, "SteamMatchMakingServers999"));
+    CHECK_REJECTED_VERSION("GetISteamMatchmakingServers rejects malformed version", client->GetISteamMatchmakingServers(user, pipe, "SteamMatchMakingServers001-extra"));
+    CHECK_REJECTED_VERSION("GetISteamGenericInterface rejects unknown version", client->GetISteamGenericInterface(user, pipe, "UnknownInterface999"));
+    CHECK_REJECTED_VERSION("GetISteamGenericInterface rejects malformed version", client->GetISteamGenericInterface(user, pipe, "SteamNetworkingSockets010-extra"));
+    CHECK_REJECTED_VERSION("GetISteamUserStats rejects unknown version", client->GetISteamUserStats(user, pipe, "STEAMUSERSTATS_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamUserStats rejects malformed version", client->GetISteamUserStats(user, pipe, "STEAMUSERSTATS_INTERFACE_VERSION013-extra"));
+    CHECK_REJECTED_VERSION("GetISteamGameServerStats rejects unknown version", client->GetISteamGameServerStats(user, pipe, "SteamGameServerStats999"));
+    CHECK_REJECTED_VERSION("GetISteamGameServerStats rejects malformed version", client->GetISteamGameServerStats(user, pipe, "SteamGameServerStats001-extra"));
+    CHECK_REJECTED_VERSION("GetISteamApps rejects unknown version", client->GetISteamApps(user, pipe, "STEAMAPPS_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamApps rejects malformed version", client->GetISteamApps(user, pipe, "STEAMAPPS_INTERFACE_VERSION008-extra"));
+    CHECK_REJECTED_VERSION("GetISteamNetworking rejects unknown version", client->GetISteamNetworking(user, pipe, "SteamNetworking999"));
+    CHECK_REJECTED_VERSION("GetISteamNetworking rejects malformed version", client->GetISteamNetworking(user, pipe, "SteamNetworking005-extra"));
+    CHECK_REJECTED_VERSION("GetISteamRemoteStorage rejects unknown version", client->GetISteamRemoteStorage(user, pipe, "STEAMREMOTESTORAGE_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamRemoteStorage rejects malformed version", client->GetISteamRemoteStorage(user, pipe, "STEAMREMOTESTORAGE_INTERFACE_VERSION015-extra"));
+    CHECK_REJECTED_VERSION("GetISteamScreenshots rejects unknown version", client->GetISteamScreenshots(user, pipe, "STEAMSCREENSHOTS_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamScreenshots rejects malformed version", client->GetISteamScreenshots(user, pipe, "STEAMSCREENSHOTS_INTERFACE_VERSION001-extra"));
+    CHECK_REJECTED_VERSION("GetISteamGameSearch rejects unknown version", client->GetISteamGameSearch(user, pipe, "SteamMatchGameSearch999"));
+    CHECK_REJECTED_VERSION("GetISteamGameSearch rejects malformed version", client->GetISteamGameSearch(user, pipe, "SteamMatchGameSearch001-extra"));
+    CHECK_REJECTED_VERSION("GetISteamHTTP rejects unknown version", client->GetISteamHTTP(user, pipe, "STEAMHTTP_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamHTTP rejects malformed version", client->GetISteamHTTP(user, pipe, "STEAMHTTP_INTERFACE_VERSION002-extra"));
+    CHECK_REJECTED_VERSION("GetISteamController rejects unknown version", client->GetISteamController(user, pipe, "SteamController999"));
+    CHECK_REJECTED_VERSION("GetISteamController rejects malformed version", client->GetISteamController(user, pipe, "SteamController007-extra"));
+    CHECK_REJECTED_VERSION("GetISteamUGC rejects unknown version", client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamUGC rejects malformed version", client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION021-extra"));
+    CHECK_REJECTED_VERSION("GetISteamAppList rejects unknown version", client->GetISteamAppList(user, pipe, "SteamAppList999"));
+    CHECK_REJECTED_VERSION("GetISteamAppList rejects malformed version", client->GetISteamAppList(user, pipe, "SteamAppList001-extra"));
+    CHECK_REJECTED_VERSION("GetISteamMusic rejects unknown version", client->GetISteamMusic(user, pipe, "STEAMMUSIC_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamMusic rejects malformed version", client->GetISteamMusic(user, pipe, "STEAMMUSIC_INTERFACE_VERSION001-extra"));
+    CHECK_REJECTED_VERSION("GetISteamMusicRemote rejects unknown version", client->GetISteamMusicRemote(user, pipe, "STEAMMUSICREMOTE_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamMusicRemote rejects malformed version", client->GetISteamMusicRemote(user, pipe, "STEAMMUSICREMOTE_INTERFACE_VERSION001-extra"));
+    CHECK_REJECTED_VERSION("GetISteamHTMLSurface rejects unknown version", client->GetISteamHTMLSurface(user, pipe, "STEAMHTMLSURFACE_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamHTMLSurface rejects malformed version", client->GetISteamHTMLSurface(user, pipe, "STEAMHTMLSURFACE_INTERFACE_VERSION004-extra"));
+    CHECK_REJECTED_VERSION("GetISteamInventory rejects unknown version", client->GetISteamInventory(user, pipe, "STEAMINVENTORY_INTERFACE_V999"));
+    CHECK_REJECTED_VERSION("GetISteamInventory rejects malformed version", client->GetISteamInventory(user, pipe, "STEAMINVENTORY_INTERFACE_V002-extra"));
+    CHECK_REJECTED_VERSION("GetISteamVideo rejects unknown version", client->GetISteamVideo(user, pipe, "STEAMVIDEO_INTERFACE_V999"));
+    CHECK_REJECTED_VERSION("GetISteamVideo rejects malformed version", client->GetISteamVideo(user, pipe, "STEAMVIDEO_INTERFACE_V007-extra"));
+    CHECK_REJECTED_VERSION("GetISteamParentalSettings rejects unknown version", client->GetISteamParentalSettings(user, pipe, "SteamParentalSettings999"));
+    CHECK_REJECTED_VERSION("GetISteamParentalSettings rejects malformed version", client->GetISteamParentalSettings(user, pipe, "SteamParentalSettings001-extra"));
+    CHECK_REJECTED_VERSION("GetISteamInput rejects unknown version", client->GetISteamInput(user, pipe, "SteamInput999"));
+    CHECK_REJECTED_VERSION("GetISteamInput rejects malformed version", client->GetISteamInput(user, pipe, "SteamInput005-extra"));
+    CHECK_REJECTED_VERSION("GetISteamParties rejects unknown version", client->GetISteamParties(user, pipe, "SteamParties999"));
+    CHECK_REJECTED_VERSION("GetISteamParties rejects malformed version", client->GetISteamParties(user, pipe, "SteamParties002-extra"));
+    CHECK_REJECTED_VERSION("GetISteamRemotePlay rejects unknown version", client->GetISteamRemotePlay(user, pipe, "STEAMREMOTEPLAY_INTERFACE_VERSION999"));
+    CHECK_REJECTED_VERSION("GetISteamRemotePlay rejects malformed version", client->GetISteamRemotePlay(user, pipe, "STEAMREMOTEPLAY_INTERFACE_VERSION002-extra"));
+    CHECK_REJECTED_VERSION("SteamGameServerInternal_CreateInterface rejects null", SteamGameServerInternal_CreateInterface(NULL));
+    CHECK_REJECTED_VERSION("SteamGameServerInternal_CreateInterface rejects unknown", SteamGameServerInternal_CreateInterface("SteamGameServer999"));
+    CHECK_REJECTED_VERSION("SteamGameServerInternal_CreateInterface rejects malformed", SteamGameServerInternal_CreateInterface("SteamGameServer014-extra"));
+#undef CHECK_REJECTED_VERSION
+
     /* Direct factories must not accept a family prefix plus an unknown suffix. */
     check("GetISteamUser rejects malformed suffix",
           client->GetISteamUser(user, pipe, "SteamUser023-extra") == NULL);
