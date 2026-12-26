@@ -134,7 +134,12 @@ if(SAPIE_INTERFACE_ERA STREQUAL "legacy")
 endif()
 
 if(UNIX AND NOT CMAKE_CROSSCOMPILING)
-  add_executable(sapie_login_smoke harness/sapie_login_smoke.cpp)
+  # This harness uses generated Protobuf message classes directly. Compile
+  # those sources into the harness instead of depending on their former
+  # accidental visibility through the production Steamworks shared library.
+  add_executable(sapie_login_smoke
+    harness/sapie_login_smoke.cpp
+    ${SAPIE_PROTO_SRCS} ${SAPIE_PROTO_HDRS})
   target_include_directories(sapie_login_smoke PRIVATE
     "${SAPIE_PROTO_GEN_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/sdk_includes")
