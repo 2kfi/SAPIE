@@ -16,7 +16,7 @@ The inspected release artifacts from Actions run [51844685457](https://github.co
 
 ## Enforcement
 
-- Linux builds link with `client/steamworks-exports.map`, which exports only the manifest names and localizes every other defined symbol.
+- Linux production builds link with `client/steamworks-exports.map`, which exports only the manifest names and localizes every other defined symbol. The native callback-runtime harness links a separate test-support library without that map, so its private C++ references do not expand the production export surface.
 - `tools/verify_steamworks_exports.py` inspects actual built PE exports with GNU `objdump` and ELF dynamic definitions with `nm`; it checks target architecture using `objdump -f` or `readelf -h`.
 - The `ci_new.yml` client matrix runs the verifier for Windows x86/x64 and Linux x86/x64/ARM64, for both legacy and modern interface eras.
 - Each build artifact includes `steamworks-export-report.json`, including the binary SHA-256, architecture, expected/actual counts, and full missing/unexpected lists.
