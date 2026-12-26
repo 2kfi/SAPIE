@@ -604,10 +604,9 @@ ISteamMatchmaking *Steam_Client::GetISteamMatchmaking( HSteamUser hSteamUser, HS
     PRINT_DEBUG("GetISteamMatchmaking %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (steam_interface_version_matches(pchVersion, "SteamMatchMaking001")) {
-        //TODO
-        return (ISteamMatchmaking *)(void *)(ISteamMatchmaking002 *)steam_matchmaking;
-    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking002")) {
+    // SteamMatchMaking001 has no authoritative vendored ABI declaration.
+    // Do not alias it to the 002 vtable; unmatched versions fail closed.
+    if (steam_interface_version_matches(pchVersion, "SteamMatchMaking002")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking002 *)steam_matchmaking;
     } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking003")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking003 *)steam_matchmaking;
