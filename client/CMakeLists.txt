@@ -169,6 +169,31 @@ if(BUILD_TESTING)
   # ValidateAuthTicketResponse_t, UserStatsStored_t). Built/executed on native
   # linux-x64 (can link internal symbols); other targets use protocol harness.
   if(NOT CMAKE_CROSSCOMPILING AND UNIX AND NOT APPLE)
+    # The callback runtime harness exercises private C++ implementation
+    # symbols. Keep those available in a test-only library instead of
+    # exporting them from the production Steamworks ABI library.
+    add_library(steam_api_test_support SHARED
+      ${SAPIE_DLL_SRC} ${SAPIE_PROTO_SRCS} ${SAPIE_PROTO_HDRS})
+    target_include_directories(steam_api_test_support PRIVATE
+      "${SAPIE_PROTO_GEN_DIR}"
+      "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(SAPIE_PROTOBUF_INCLUDE_DIR)
+      target_include_directories(steam_api_test_support PRIVATE "${SAPIE_PROTOBUF_INCLUDE_DIR}")
+    endif()
+    if(SAPIE_PROTOBUF_ROOT)
+      target_link_directories(steam_api_test_support PRIVATE "${SAPIE_PROTOBUF_ROOT}/lib")
+    endif()
+    target_link_libraries(steam_api_test_support PRIVATE
+      ${SAPIE_PROTOBUF_LIBRARY} Threads::Threads ${CMAKE_DL_LIBS})
+    target_compile_definitions(steam_api_test_support PRIVATE
+      $<$<NOT:$<CONFIG:Debug>>:EMU_RELEASE_BUILD>)
+    if(SAPIE_INTERFACE_ERA STREQUAL "legacy")
+      target_compile_definitions(steam_api_test_support PRIVATE SAPIE_LEGACY_INTERFACES)
+    endif()
+    set_target_properties(steam_api_test_support PROPERTIES
+      OUTPUT_NAME "steam_api_test_support"
+      LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-support")
+
     add_executable(sapie_callback_runtime_test
       harness/callback_runtime_test.cpp)
     target_include_directories(sapie_callback_runtime_test PRIVATE
@@ -179,7 +204,7 @@ if(BUILD_TESTING)
       target_include_directories(sapie_callback_runtime_test PRIVATE "${SAPIE_PROTOBUF_INCLUDE_DIR}")
     endif()
     target_link_libraries(sapie_callback_runtime_test PRIVATE
-      steam_api ${SAPIE_PROTOBUF_LIBRARY} Threads::Threads)
+      steam_api_test_support ${SAPIE_PROTOBUF_LIBRARY} Threads::Threads)
   endif()
 
   # Spec-vs-header ABI test: runs under ctest wherever BUILD_TESTING is on
