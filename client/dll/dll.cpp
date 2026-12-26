@@ -191,6 +191,7 @@ bool steamclient_has_ipv6_functions()
 
 static void *create_client_interface(const char *ver)
 {
+    if (!ver) return NULL;
     if (strstr(ver, "SteamClient") == ver) {
         void *steam_client;
 
@@ -264,6 +265,7 @@ static void *create_client_interface(const char *ver)
 
 STEAMAPI_API void * S_CALLTYPE SteamInternal_CreateInterface( const char *ver )
 {
+    if (!ver) return NULL;
     PRINT_DEBUG("SteamInternal_CreateInterface %s\n", ver);
     if (!get_steam_client()->user_logged_in && !get_steam_client()->IsServerInit()) return NULL;
 
@@ -497,12 +499,14 @@ STEAMAPI_API void S_CALLTYPE SteamAPI_UnregisterCallResult( class CCallbackBase 
 
 STEAMAPI_API void *S_CALLTYPE SteamInternal_FindOrCreateUserInterface( HSteamUser hSteamUser, const char *pszVersion )
 {
+    if (!pszVersion) return NULL;
     PRINT_DEBUG("SteamInternal_FindOrCreateUserInterface %i %s\n", hSteamUser, pszVersion);
     return get_steam_client()->GetISteamGenericInterface(hSteamUser, SteamAPI_GetHSteamPipe(), pszVersion);
 }
 
 STEAMAPI_API void *S_CALLTYPE SteamInternal_FindOrCreateGameServerInterface( HSteamUser hSteamUser, const char *pszVersion )
 {
+    if (!pszVersion) return NULL;
     PRINT_DEBUG("SteamInternal_FindOrCreateGameServerInterface %i %s\n", hSteamUser, pszVersion);
     return get_steam_client()->GetISteamGenericInterface(hSteamUser, SteamGameServer_GetHSteamPipe(), pszVersion);
 }
@@ -629,6 +633,7 @@ STEAMAPI_API ISteamUnifiedMessages *SteamUnifiedMessages()      { PRINT_DEBUG("S
 
 STEAMAPI_API void * S_CALLTYPE SteamGameServerInternal_CreateInterface( const char *ver )
 {
+    if (!ver) return NULL;
     PRINT_DEBUG("SteamGameServerInternal_CreateInterface %s\n", ver);
     return SteamInternal_CreateInterface(ver);
 }
