@@ -11,7 +11,6 @@
  */
 
 #include <steam_api.h>
-#include "../sdk_includes/steam_api_internal.h"
 
 #include "../sdk_includes/isteamfriends001.h"
 #include "../sdk_includes/isteamnetworkingsockets010.h"
