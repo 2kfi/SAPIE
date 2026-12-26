@@ -73,7 +73,7 @@ jobs:
             ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-
       - name: Toolchain
         run: |
-          pacman -Syu --noconfirm cmake ninja git go python protobuf curl ccache mingw-w64-gcc aarch64-linux-gnu-gcc lib32-glibc lib32-gcc-libs
+          pacman -Syu --noconfirm binutils cmake ninja git go python protobuf curl ccache mingw-w64-gcc aarch64-linux-gnu-gcc lib32-glibc lib32-gcc-libs
           ccache --max-size=150M
           ccache --zero-stats
       - name: Protobuf for target
@@ -98,6 +98,25 @@ jobs:
             -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/out/${{ matrix.target }}-${{ matrix.era }}" \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build/${{ matrix.target }}-${{ matrix.era }} --parallel
+      - name: Verify compiled Steamworks exports
+        run: |
+          set -euo pipefail
+          target="${{ matrix.target }}"
+          era="${{ matrix.era }}"
+          outdir="out/${target}-${era}"
+          case "$target" in
+            windows-x86) binary="$outdir/steam_api.dll" ;;
+            windows-x64) binary="$outdir/steam_api64.dll" ;;
+            linux-x86|linux-x64|linux-arm64) binary="$outdir/libsteam_api.so" ;;
+            *) echo "Unsupported client target: $target" >&2; exit 2 ;;
+          esac
+          python3 tools/verify_steamworks_exports.py \
+            --binary "$binary" \
+            --manifest client/steamworks-exports.json \
+            --target "$target" \
+            --era "$era" \
+            --report-out "$outdir/steamworks-export-report.json"
+
       - name: Run native client tests
         if: matrix.target == 'linux-x64'
         run: ctest --test-dir build/${{ matrix.target }}-${{ matrix.era }} --output-on-failure

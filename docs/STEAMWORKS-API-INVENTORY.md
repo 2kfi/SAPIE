@@ -66,6 +66,18 @@ The table is a source audit of **currently returned pointers**, not a statement 
 
 Source links at the audited baseline: [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_client.cpp), [interface_version.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/interface_version.h), [spec_abi_header_test.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/harness/spec_abi_header_test.cpp), [legacy_vtable_test.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/harness/legacy_vtable_test.cpp).
 
+## Compiled binary export contract
+
+Gate 3 uses `client/steamworks-exports.json` as the frozen expected export set: **1,244 unique names** derived from the flat SteamAPI declarations, public/internal SteamAPI declarations, and exported client definitions. The sorted-name fingerprint is `fnv1a32:991beece`. The actual Windows x86 and x64 export name tables from release run [`51844685457`](https://github.com/2kfi/SAPIE/actions/runs/51844685457), across legacy and modern builds, match that set exactly.
+
+The baseline Linux binaries exposed additional implementation/runtime symbols (9,783–15,784 unexpected names depending on architecture). V1-01C adds `client/steamworks-exports.map` to localize all symbols not in the manifest and `tools/verify_steamworks_exports.py` to inspect actual PE/ELF artifacts in each CI matrix leg. Each report records target, era, detected architecture, expected/actual counts, missing/unexpected names, and binary SHA-256.
+
+**Gate 3 verified:** CI run [51920805480](https://github.com/2kfi/SAPIE/actions/runs/51920805480), code head `a3b9c882`, completed all ten architecture/era client jobs. Every verifier step passed with exact parity to the 1,244-name manifest: zero missing and zero unexpected exports. All ten artifacts with their `steamworks-export-report.json` reports were uploaded. A downloaded Linux x64 modern artifact was independently inspected; its report records `PASS`, ELF64 x86-64, 1,244 expected/actual exports, empty difference arrays, and binary SHA-256 `ba211121f219060db5b75b3f8e79c8f1ad82991e2f0348a61d10ada4037dc728`.
+
+The check is intentionally exact: a required missing export or an unexpected dynamic export fails CI. This gate verifies export names and machine architecture only; it does not prove interface vtable layouts, method signatures/calling conventions, pointer adjustments, or semantic compatibility.
+
+See [ABI export verification](ABI-EXPORT-VERIFICATION.md).
+
 ## Priority interface/method inventory
 
 ### ISteamUser: identity, tickets, and authentication
