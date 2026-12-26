@@ -104,7 +104,7 @@ func main() {
 			log.Printf("session cleanup: %v", err)
 		}
 		// One hour covers the longest limiter window (social requests).
-		before := time.Now().Add(-time.Hour).Unix()
+		before := time.Now().Add(-time.Hour).UnixNano()
 		if _, err := store.DeleteExpiredRates(before); err != nil {
 			log.Printf("rate cleanup: %v", err)
 		}

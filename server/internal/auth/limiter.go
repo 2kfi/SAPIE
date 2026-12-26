@@ -70,7 +70,7 @@ func (l *Limiter) Reset(ip string) {
 func (l *Limiter) AllowBucket(bucket string, limit int, window time.Duration) (bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	since := l.now().Add(-window).Unix()
+	since := l.now().Add(-window).UnixNano()
 	if l.store != nil {
 		n, err := l.store.RateCount(bucket, since)
 		if err != nil {
@@ -80,7 +80,7 @@ func (l *Limiter) AllowBucket(bucket string, limit int, window time.Duration) (b
 	}
 	recent := make([]time.Time, 0, len(l.hits[bucket]))
 	for _, at := range l.hits[bucket] {
-		if at.Unix() > since {
+		if at.UnixNano() > since {
 			recent = append(recent, at)
 		}
 	}
@@ -88,11 +88,43 @@ func (l *Limiter) AllowBucket(bucket string, limit int, window time.Duration) (b
 	return len(recent) < limit, nil
 }
 
+// AllowAndRecordBucket atomically checks the sliding-window limit and records
+// an accepted event. Unlike AllowBucket followed by RecordBucket, this cannot
+// admit more than limit concurrent events into the same window.
+func (l *Limiter) AllowAndRecordBucket(bucket string, limit int, window time.Duration) (bool, error) {
+	if limit <= 0 || window <= 0 {
+		return false, nil
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	now := l.now()
+	since := now.Add(-window).UnixNano()
+	at := now.UnixNano()
+	if l.store != nil {
+		return l.store.AllowRateEvent(bucket, int64(limit), since, at)
+	}
+
+	recent := make([]time.Time, 0, len(l.hits[bucket])+1)
+	for _, hit := range l.hits[bucket] {
+		if hit.UnixNano() > since {
+			recent = append(recent, hit)
+		}
+	}
+	if len(recent) >= limit {
+		l.hits[bucket] = recent
+		return false, nil
+	}
+	l.hits[bucket] = append(recent, now)
+	return true, nil
+}
+
 func (l *Limiter) RecordBucket(bucket string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.store != nil {
-		return l.store.AddRateEvent(bucket, l.now().Unix())
+		return l.store.AddRateEvent(bucket, l.now().UnixNano())
 	}
 	l.hits[bucket] = append(l.hits[bucket], l.now())
 	return nil

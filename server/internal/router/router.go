@@ -56,13 +56,10 @@ func (r *Router) Route(from uint64, msg *protocol.Common_Message) {
 	}
 	if isP2P(msg) && msg.DestId != 0 && r.relayLimiter != nil {
 		bucket := RelayBucket(from)
-		allowed, err := r.relayLimiter.AllowBucket(bucket, RelayPacketLimit, RelayWindow)
+		allowed, err := r.relayLimiter.AllowAndRecordBucket(bucket, RelayPacketLimit, RelayWindow)
 		if err != nil || !allowed {
 			log.Printf("route relay from=%d dropped: rate limit", from)
 			return
-		}
-		if err := r.relayLimiter.RecordBucket(bucket); err != nil {
-			log.Printf("route relay from=%d record: %v", from, err)
 		}
 	}
 	msg.SourceId = from
