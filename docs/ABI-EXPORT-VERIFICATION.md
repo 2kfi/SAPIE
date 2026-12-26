@@ -22,4 +22,8 @@ The inspected release artifacts from Actions run [51844685457](https://github.co
 - Each build artifact includes `steamworks-export-report.json`, including the binary SHA-256, architecture, expected/actual counts, and full missing/unexpected lists.
 - Any missing or unexpected named export fails the build.
 
-This gate verifies exported names and architecture of the compiled binary. It does **not** verify interface vtable layouts, calling conventions of methods reached through interfaces, or semantic compatibility; those are separate ABI gates.
+## Verification evidence — V1-01C
+
+CI run [51920805480](https://github.com/2kfi/SAPIE/actions/runs/51920805480), code head `a3b9c882`, completed all ten client target/era jobs. All ten compiled-binary verifier steps passed and all ten client artifacts were uploaded. Each step compares the full PE/ELF name set against the 1,244-name manifest; a successful result requires zero missing and zero unexpected exports. A downloaded Linux x64 modern artifact was independently inspected: its `steamworks-export-report.json` records `PASS`, ELF64 x86-64, expected/actual 1,244, empty missing/unexpected arrays, and SHA-256 `ba211121f219060db5b75b3f8e79c8f1ad82991e2f0348a61d10ada4037dc728`.
+
+V1-01C export-name and architecture verification is **verified**. This gate does **not** verify interface vtable layouts, method signatures/calling conventions, pointer adjustments, or semantic compatibility; those remain separate ABI gates.
