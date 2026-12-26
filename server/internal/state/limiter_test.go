@@ -9,11 +9,19 @@ import (
 )
 
 func TestAllowRateEventIsAtomicAndUsesNanosecondWindow(t *testing.T) {
-	store, err := Open(":memory:")
+	path := filepath.Join(t.TempDir(), "rates.db")
+	store, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+	otherStore, err := Open(path)
+	if err != nil {
+		store.db.Close()
+		t.Fatal(err)
+	}
 	defer store.db.Close()
+	defer otherStore.db.Close()
+	stores := []*Store{store, otherStore}
 
 	start := time.Unix(1000, 900_000_000)
 	const (
@@ -26,11 +34,12 @@ func TestAllowRateEventIsAtomicAndUsesNanosecondWindow(t *testing.T) {
 	errs := make(chan error, workers*perWork)
 
 	for worker := 0; worker < workers; worker++ {
+		currentStore := stores[worker%len(stores)]
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for i := 0; i < perWork; i++ {
-				ok, err := store.AllowRateEvent("relay:db-concurrent", limit, start.Add(-time.Second).UnixNano(), start.UnixNano())
+				ok, err := currentStore.AllowRateEvent("relay:db-concurrent", limit, start.Add(-time.Second).UnixNano(), start.UnixNano())
 				if err != nil {
 					errs <- err
 					continue
