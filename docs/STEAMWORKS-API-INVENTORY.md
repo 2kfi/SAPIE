@@ -29,7 +29,7 @@ The table is a source audit of **currently returned pointers**, not a statement 
 | `GetISteamUser` | `SteamUser001` adapter, `SteamUser008` adapter, `SteamUser009`–`SteamUser022`, current macro | `SteamUser002`, `004`–`007` explicitly return null; unmatched versions return null. Each returned version still needs a declaration/test link in the final layout matrix. |
 | `GetISteamGameServer` | `SteamGameServer001`–`005`, `008`–`014`, current macro | `006` and `007` explicitly return null; unmatched versions return null. |
 | `GetISteamFriends` | `SteamFriends001` and `002` adapters, `003`–`016`, `018` adapter, current macro | `017` has no successful route; unmatched versions return null. |
-| `GetISteamUtils` | `SteamUtils001` (cast to the local 002 declaration), `SteamUtils002`–`009`, current macro | `SteamUtils011` explicitly returns null. **001 unverified:** the historical 001 declaration is not vendored; the comment that the initial slots match 002 is not sufficient ABI evidence. |
+| `GetISteamUtils` | `SteamUtils002`–`009`, current macro | `SteamUtils001` and `SteamUtils011` return null. 001 is rejected because no authoritative historical 001 declaration is vendored; an initial-slot comment is not ABI evidence. |
 | `GetISteamMatchmaking` | `SteamMatchMaking002`–`008`, current macro | `SteamMatchMaking001` is rejected by V1-01A because no authoritative historical header establishes its 002 alias; a SKYNET spec alone does not establish the declaration. |
 | `GetISteamMatchmakingServers` | `SteamMatchMakingServers001`, current macro | `003` explicitly returns null because the required historical response type is unavailable; unmatched versions return null. |
 | `GetISteamUserStats` | `STEAMUSERSTATS_INTERFACE_VERSION001`–`013`, current macro | 001, 002, and 013 use legacy adapters; other explicit branches select versioned declarations. Complete per-version signature/structure proof remains outstanding. |
@@ -47,7 +47,7 @@ The table is a source audit of **currently returned pointers**, not a statement 
 | `GetISteamInventory` | `STEAMINVENTORY_INTERFACE_V001`, `V002`, current macro | Other versions return null. |
 | `GetISteamVideo` | `STEAMVIDEO_INTERFACE_V007`, current macro | Other versions return null. |
 | `GetISteamGameSearch` | `SteamMatchGameSearch001` only | Other versions return null. |
-| `GetISteamInput` | `SteamInput001`, `002`, `005`, `007`, current macro | **007 unverified:** source maps it to local `ISteamInput` v006 based on a slot-equivalence comment; a corresponding authoritative v007 header is absent from the vendored SDK include set. |
+| `GetISteamInput` | `SteamInput001`, `002`, `005`, current macro | `SteamInput007` now returns null: its previous v006 alias was justified only by a slot-equivalence comment, and no authoritative v007 header is vendored. |
 | `GetISteamParties` | `SteamParties002` only | Other versions return null. |
 | `GetISteamRemotePlay` | `STEAMREMOTEPLAY_INTERFACE_VERSION002` adapter, current macro | `003` and `004` explicitly return null because required SDK types are missing. |
 | Generic NetworkingSockets | `001`–`004`, `006`, `008`–`010`, `013`, current macro | 010 and 013 use dedicated legacy adapters; each exact branch is selected by the generic family router. |
