@@ -55,8 +55,15 @@ func (p *relayCounterPeer) Send(frame *protocol.Frame) error {
 	return nil
 }
 
+type relayLimitLookup map[uint64]Peer
+
+func (l relayLimitLookup) PeerFor(id uint64) (Peer, bool) {
+	peer, ok := l[id]
+	return peer, ok
+}
+
 func newRelayLimitRouter(clock func() time.Time, peer Peer) *Router {
-	r := NewWithResolver(fakeLookup{2: peer}, p2pResolver())
+	r := NewWithResolver(relayLimitLookup{2: peer}, p2pResolver())
 	r.SetRelayLimiter(auth.NewLimiter(clock))
 	return r
 }
