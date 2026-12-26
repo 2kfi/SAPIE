@@ -11,6 +11,7 @@
  */
 
 #include <steam_api.h>
+#include "../sdk_includes/steam_api_internal.h"
 
 #include "../sdk_includes/isteamfriends001.h"
 #include "../sdk_includes/isteamnetworkingsockets010.h"
@@ -194,6 +195,60 @@ int main()
           client->GetISteamMatchmaking(user, pipe, "SteamMatchMaking001") == NULL);
     check("generic SteamMatchMaking001 returns NULL",
           client->GetISteamGenericInterface(user, pipe, "SteamMatchMaking001") == NULL);
+
+    /* Every current ISteamClient direct factory must reject null and
+     * malformed versions. This catches accidental family-prefix fallbacks
+     * independently of the shared matcher unit test. */
+#define CHECK_NULL_VERSION(label, expression) check(label, (expression) == NULL)
+    CHECK_NULL_VERSION("GetISteamUser rejects null", client->GetISteamUser(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamGameServer rejects null", client->GetISteamGameServer(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamFriends rejects null", client->GetISteamFriends(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamUtils rejects null", client->GetISteamUtils(pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamMatchmaking rejects null", client->GetISteamMatchmaking(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamMatchmakingServers rejects null", client->GetISteamMatchmakingServers(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamGenericInterface rejects null", client->GetISteamGenericInterface(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamUserStats rejects null", client->GetISteamUserStats(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamGameServerStats rejects null", client->GetISteamGameServerStats(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamApps rejects null", client->GetISteamApps(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamNetworking rejects null", client->GetISteamNetworking(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamRemoteStorage rejects null", client->GetISteamRemoteStorage(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamScreenshots rejects null", client->GetISteamScreenshots(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamGameSearch rejects null", client->GetISteamGameSearch(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamHTTP rejects null", client->GetISteamHTTP(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamController rejects null", client->GetISteamController(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamUGC rejects null", client->GetISteamUGC(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamAppList rejects null", client->GetISteamAppList(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamMusic rejects null", client->GetISteamMusic(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamMusicRemote rejects null", client->GetISteamMusicRemote(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamHTMLSurface rejects null", client->GetISteamHTMLSurface(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamInventory rejects null", client->GetISteamInventory(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamVideo rejects null", client->GetISteamVideo(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamParentalSettings rejects null", client->GetISteamParentalSettings(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamInput rejects null", client->GetISteamInput(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamParties rejects null", client->GetISteamParties(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamRemotePlay rejects null", client->GetISteamRemotePlay(user, pipe, NULL));
+    CHECK_NULL_VERSION("SteamInternal_CreateInterface rejects null", SteamInternal_CreateInterface(NULL));
+    CHECK_NULL_VERSION("SteamInternal_CreateInterface rejects unknown client version", SteamInternal_CreateInterface("SteamClient999"));
+    CHECK_NULL_VERSION("SteamInternal_CreateInterface rejects malformed client version", SteamInternal_CreateInterface("SteamClient020-extra"));
+    CHECK_NULL_VERSION("SteamInternal_FindOrCreateUserInterface rejects null", SteamInternal_FindOrCreateUserInterface(user, NULL));
+    CHECK_NULL_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects null", SteamInternal_FindOrCreateGameServerInterface(user, NULL));
+    CHECK_NULL_VERSION("SteamInternal_FindOrCreateUserInterface rejects malformed", SteamInternal_FindOrCreateUserInterface(user, "SteamUser023-extra"));
+    CHECK_NULL_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects malformed", SteamInternal_FindOrCreateGameServerInterface(user, "SteamGameServer014-extra"));
+#undef CHECK_NULL_VERSION
+
+    /* Direct factories must not accept a family prefix plus an unknown suffix. */
+    check("GetISteamUser rejects malformed suffix",
+          client->GetISteamUser(user, pipe, "SteamUser023-extra") == NULL);
+    check("GetISteamFriends rejects malformed suffix",
+          client->GetISteamFriends(user, pipe, "SteamFriends018-extra") == NULL);
+    check("GetISteamMatchmaking rejects malformed suffix",
+          client->GetISteamMatchmaking(user, pipe, "SteamMatchMaking008-extra") == NULL);
+    check("GetISteamApps rejects malformed suffix",
+          client->GetISteamApps(user, pipe, "STEAMAPPS_INTERFACE_VERSION008-extra") == NULL);
+    check("GetISteamUGC rejects malformed suffix",
+          client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION021-extra") == NULL);
+    check("GetISteamGenericInterface rejects malformed socket suffix",
+          client->GetISteamGenericInterface(user, pipe, "SteamNetworkingSockets013-extra") == NULL);
 
     client->BReleaseSteamPipe(pipe);
     SteamAPI_Shutdown();
