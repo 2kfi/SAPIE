@@ -179,9 +179,9 @@ These are the twelve release gates from the compatibility checklist. A gate is c
 
 | Gate | Status | Evidence / remaining work |
 |---|---|---|
-| Interface layouts | In progress | PR [#72](https://github.com/2kfi/SAPIE/pull/72) adds stricter factory routing, but historical vtable layouts have not been fully verified. |
-| Unknown-version rejection | In progress | PR #72 adds exact version checks and a matcher test. The latest CI run is still running; factory-level regression coverage and full audit remain outstanding. |
-| Exported symbols | Not started | No architecture-by-architecture export-table verification recorded. |
+| Interface layouts | Not verified | PR #72 is merged and its exact version routing is reused. The existing spec/header test covers only selected versions and method declarations; it does not prove every returned layout, calling convention, inheritance adjustment, or ABI-visible structure. The current `SteamMatchMaking001` mapping is a known TODO alias to the 002 layout and must be rejected until proven. |
+| Unknown-version rejection | In progress | PR #72 is merged and the shared matcher is exact/non-null. The audit found an unchecked null dereference in `create_client_interface` (reachable through `SteamInternal_CreateInterface`) and no exhaustive rejection tests across factory families. |
+| Exported symbols | In progress | The current CI builds Windows x86/x64 and Linux x86/x64/ARM64 for both eras, but it does not inspect the resulting export tables. Manual inspection of release run `51844685457` found 1,244 named PE exports on both Windows architectures and all those names present on Linux; Linux additionally exposes internal/runtime symbols. A frozen manifest, strict policy, report, and CI verifier are still required. |
 | Historical ABI tests | Not started | Current tests cover version-string matching, not historical vtable dispatch, struct layout, or calling conventions. |
 | Callback/call-result lifecycles | Not started | No complete lifecycle regression suite recorded. |
 | Honest unsupported behavior | In progress | The inventory identifies stubs and misleading behavior, but a complete method-by-method correction and verification is outstanding. |
@@ -191,6 +191,42 @@ These are the twelve release gates from the compatibility checklist. A gate is c
 | Independent Internet discovery | Not started | Internet discovery still needs an implementation and tests independent of LAN discovery. |
 | Two real game clients | Not started | No reproducible two-client gameplay/networking test evidence recorded. |
 | Per-game profiles | Not started | Profiles with exact builds, features, limitations, and test evidence remain to be produced. |
+
+### V1-01A/B/C baseline gap analysis (2026-12-26)
+
+Audit baseline: `dev-client` at `e2ba80120828fc549061c50e1c24ea1f922e5b9c`. PRs [#72](https://github.com/2kfi/SAPIE/pull/72), [#83](https://github.com/2kfi/SAPIE/pull/83), and [#96](https://github.com/2kfi/SAPIE/pull/96) are merged baseline work. Their implementation is reused; none is counted as proof that a release gate is complete.
+
+#### V1-01A — advertised interface layouts
+
+- `client/harness/spec_abi_header_test.cpp` compares selected SKYNET method specs with selected vendored SDK headers. The checked-in pair list is not exhaustive for the versions currently returned by the factories. The parser compares method names/order and a subset of signature text; unknown signature fields can be reported as unverified rather than making the gate fail.
+- `client/harness/legacy_vtable_test.cpp` exercises selected adapters and a subset of runtime vtable slots. It does not establish all returned layouts, calling conventions, inheritance/pointer adjustment, ABI-visible structure size/alignment/offsets, or enum values.
+- `GetISteamMatchmaking` currently accepts `SteamMatchMaking001` but returns an `ISteamMatchmaking002` pointer behind a TODO. There is no matching `isteammatchmaking001.h` in the vendored SDK include set. This is not a verified alias and must be rejected unless an authoritative layout and test are added.
+- `GetISteamUtils` maps `SteamUtils001` to the 002 declaration based on a first-slots-match comment; the corresponding historical declaration is not present in the vendored SDK tree. `GetISteamInput` maps `SteamInput007` to the local v006 declaration based on a slot-equivalence comment, while the checked-in header set has no version-007 declaration. Both remain evidence gaps until a version-by-version comparison and regression proof is recorded.
+- The layout matrix in `docs/STEAMWORKS-API-INVENTORY.md` must distinguish versions that are returned, versions deliberately rejected, and names merely recognized by generic routing. A SKYNET spec file alone is not ABI evidence.
+
+#### V1-01B — unknown interface rejection
+
+- PR #72's strict matcher is present: `steam_interface_version_matches` rejects null pointers and uses exact string equality.
+- The main `GetISteam*` factories and generic family router are substantially fail-closed. Generic routing uses a family prefix only to select a factory; the target factory must still accept an exact version string.
+- `create_client_interface(const char *ver)` calls `strstr(ver, "SteamClient")` before checking `ver`. `SteamInternal_CreateInterface` and `SteamGameServerInternal_CreateInterface` reach this path, so a null version is not yet safely rejected. The two `SteamInternal_FindOrCreate*Interface` wrappers also format the supplied version with `%s` before generic validation.
+- Existing factory regression coverage is selective: `legacy_dispatch_test.cpp` checks a few supported and rejected versions, but not every direct factory family, all null-version cases, or malformed suffixes. Gate 2 remains open until factory-level coverage proves both accepted and rejected paths.
+
+#### V1-01C — compiled export verification
+
+- `.github/workflows/ci_new.yml` already builds the five requested target architectures for both `legacy` and `modern` interface eras and uploads each compiled client artifact. It currently runs no export-table inspection.
+- The release artifacts from Actions run [`51844685457`](https://github.com/2kfi/SAPIE/actions/runs/51844685457) were inspected directly. Windows x86 and x64 each contain 1,244 named exports; the two Windows architectures and both interface eras have identical name sets. Each Linux artifact contains all 1,244 Windows names, but also exposes additional internal/runtime symbols. This manual observation is a baseline only, not an automated release check.
+- Gate 3 requires a frozen machine-readable manifest, platform/architecture-aware inspection of each built binary, an explicit policy for extra ELF exports, CI failure on missing or unexpected names, and a readable artifact report. Source declarations alone do not satisfy this gate.
+
+#### Separate existing release-build failure (not part of V1-01)
+
+Actions release run `51844685457` failed in `server/internal/router/TestRelayPacketLimitDropsOverflow` at `router_test.go:409`: 201 frames were observed against a 200-frame limit. The current in-memory limiter computes its cutoff with `Unix()` and compares truncated second values; a wall-clock second boundary can discard events that are still within the one-second window. This is a server rate-limit defect to fix and test on a separate branch/PR. Do not combine router changes with ABI work.
+
+#### Focused implementation sequence
+
+1. **V1-01A:** reject mappings that cannot be proven; expand the per-version source/header and runtime vtable matrix; add regression evidence for method slots and ABI-visible types. Keep any version without authoritative layout evidence explicitly unsupported.
+2. **V1-01B:** guard null version strings at every public/internal factory boundary; exercise every factory family with exact supported versions, deliberately supported historical versions, unknown names, malformed suffixes, empty strings, and null pointers.
+3. **V1-01C:** freeze the expected export manifest from the compatibility declarations, apply the documented Linux export visibility policy, inspect the actual PE/ELF output for every matrix entry, and retain JSON plus readable reports with each build artifact.
+4. Run the existing client/server suites without folding unrelated fixes into the ABI commits. A passing compile or test suite is necessary but not sufficient to verify any gate.
 
 ### Active implementation PRs
 
