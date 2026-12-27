@@ -5,11 +5,17 @@ accounts, presence, lobbies, achievements and stats. A forked Goldberg `steam_ap
 the game forwards calls to that server. A native launcher sets the game up and starts it.
 
 This file is the entry point for coding agents. Read it before changing code. For UI work also read
-`AGENTS-UI.md` (visual direction), `AGENTS-BRANDING.md` (identity and asset rules),
-`design/DESIGN.md` (launcher direction), `design/identity.md` (identity source of truth),
-`design/tokens.css` (shared tokens) and the antislop core rules. When `AGENTS-UI.md` and the older design docs disagree,
-`AGENTS-UI.md` wins; the deliberate overrides are listed in `plan.md` section 13.3 and belong in
-`design/identity.md`.
+`AGENTS-UI.md` (implementation and layout rules), `AGENTS-BRANDING.md` (identity, voice and asset rules),
+`design/identity.md` (identity source of truth), `design/tokens.css` (canonical UI tokens), and the
+antislop core rules. The active desktop launcher is Rust/Rune in `launcher/native`; the React app in
+`web/` is the LAN web UI, and `client/src-tauri` is historical 0.4 source.
+
+Precedence: this file controls architecture, security and repository workflow. The current native
+launcher amendments in `plan.md` sections 13.4.8 to 13.4.10 and `design/identity.md` control the
+desktop direction; `design/tokens.css` is the literal token source. `AGENTS-UI.md` translates those
+decisions into implementation rules, and `AGENTS-BRANDING.md` governs brand usage. Do not carry
+retired Qt, Tauri, WebView, React-desktop, violet or crimson-accent guidance into the Rune launcher.
+When a stale document conflicts with a later native amendment, update the stale document in the same PR.
 
 ## Repository map
 
@@ -272,12 +278,13 @@ is in `plan.md` section 12. This section is the summary, not the source of truth
 The live 0.5 plan is `plan.md` section 13: M22 to M30, four gates G1 to G4, the full change
 inventory and the release definition. This section is the summary, not the source of truth.
 
-0.5 gives SAPIE an identity and two platform builds. The active Rust/Rune launcher is amended by plan sections 13.4.8 and 13.4.9.
+0.5 gives SAPIE an identity and two platform builds. The active Rust/Rune launcher is amended by plan sections 13.4.8, 13.4.9 and 13.4.10.
 
-- **Identity.** Name, mark, palette, type, voice and motion in `design/identity.md`. Quiet violet
-  accent `#B18AF0`, dark neutrals from `AGENTS-UI.md`, Manrope for UI, IBM Plex Mono for machine
-  values. No glass, no ember brand accent, no fake art. The ember is retired as identity and may
-  survive only as a warning status.
+- **Identity.** Name, mark, palette, type, voice and motion are defined in `design/identity.md`.
+  `design/tokens.css` is the canonical palette: warm charcoal surfaces, ivory primary actions,
+  dark ink on ivory, and semantic status colours. Use Manrope for UI and IBM Plex Mono for machine
+  values. No glass, decorative gradients, violet/crimson brand accent, ember identity or fake art.
+  The mark remains provisional until the G1 sign-off evidence says otherwise.
 - **Two platform builds, one core.** `launcher/native` is a Rust/Rune desktop app and
   links `launcher/core` directly as a Rust library. The C ABI remains available for non-GUI
   consumers; the GUI does not cross it.
@@ -320,10 +327,22 @@ the current head. Reviews: `code-review-and-quality`, `ponytail-review`, `securi
 and proto, `accessibility` and `webapp-testing` for UI.
 
 
+## Commit and branch hygiene
+
+Keep repository history intentional. Do not create empty, duplicate, typo-only, WIP, fixup or
+per-line commits. Prefer one coherent, reviewable commit for a small PR; use multiple commits only
+when each is a meaningful, independently understandable step. Squash local fixups before opening
+a PR. Use descriptive commit messages that state the actual change.
+
+Do not delete or rewrite commits already on shared branches such as `dev-client` or
+`main-client`, or on branches with active PRs, merely to make the log shorter. Historical cleanup
+requires explicit approval for a named branch and a check for dependent PRs and collaborators.
+Never force-push to `main-client`. Keep new PR branches clean and avoid unrelated changes.
+
 ## Desktop library direction
 
 The Rune desktop UI is library-first. Use the cover-grid and selected-game inspector patterns in
-`AGENTS-UI.md` section 19 and the implementation amendment in `plan.md` section 13.4.9.
+`AGENTS-UI.md` sections 19 and 20 and the implementation amendment in `plan.md` sections 13.4.9 and 13.4.10.
 Selecting a cover keeps the user in the collection and opens the compact details pane; the full
-Game page is a separate destination. Keep the approved SAPIE identity and user-provided artwork
-rules. Do not copy Playnite branding or imply metadata SAPIE does not store.
+Game page is a separate destination. Keep the current SAPIE identity direction and user-provided
+artwork rules; the Nested candidate remains provisional pending G1 sign-off. Do not copy Playnite branding or imply metadata SAPIE does not store.
