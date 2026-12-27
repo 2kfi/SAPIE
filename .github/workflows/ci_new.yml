@@ -193,6 +193,7 @@ jobs:
           go build -o "../out/SAPIE-package-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-package
 
   launcher-core:
+    needs: refresh-cargo-lockfiles
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -217,6 +218,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libdbus-1-dev libglib2.0-dev libxkbcommon-dev \
             libwayland-dev libx11-dev libxi-dev libxrandr-dev libgl1-mesa-dev
+      - name: Resolve launcher-core lockfile
+        run: cargo metadata --manifest-path launcher/Cargo.toml --format-version 1 > /dev/null
       - name: Cargo check
         run: cd launcher && cargo check
       - name: Cargo test
@@ -227,6 +230,7 @@ jobs:
         run: cd launcher && cargo clippy --all-targets -- -D warnings
 
   launcher-native:
+    needs: refresh-cargo-lockfiles
     env:
       # Preview metadata never uses the platform's normal user-data directory.
       SAPIE_PREVIEW_DATA_DIR: ${{ github.workspace }}/.sapie-preview-data/com.sapie.launcher
@@ -237,6 +241,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
@@ -281,6 +288,8 @@ jobs:
           name: sapie-rustfmt-${{ runner.os }}
           path: launcher/native/src/
           if-no-files-found: error
+      - name: Resolve native launcher lockfile
+        run: cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
       - name: Cargo check
         run: cargo check --locked --manifest-path launcher/native/Cargo.toml
       - name: UI, preview interaction and service tests
@@ -499,15 +508,14 @@ jobs:
   # One-time lockfile refresh for the platform credential-store migration.
   # Remove this bootstrap job after both lockfiles have been committed.
   refresh-cargo-lockfiles:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
@@ -516,6 +524,7 @@ jobs:
           cargo metadata --manifest-path launcher/Cargo.toml --format-version 1 > /dev/null
           cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
       - name: Commit regenerated lockfiles
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
@@ -530,6 +539,7 @@ jobs:
           git push origin "HEAD:${BRANCH}"
 
   dependency-audits:
+    needs: refresh-cargo-lockfiles
     runs-on: ubuntu-latest
     env:
       # Accepted only because the fix is a major vitest bump in both UI packages.
@@ -542,6 +552,9 @@ jobs:
         GHSA-qxg6-89mg-rqv8 GHSA-67mh-4wv8-2f99
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
       - name: Secret scan
         run: python3 tools/scan-secrets.py
       - name: Dependency policy allowlist
@@ -558,6 +571,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
+      - name: Resolve Rust dependency lockfiles
+        run: |
+          cargo metadata --manifest-path launcher/Cargo.toml --format-version 1 > /dev/null
+          cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
       - name: Install audit tools
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
