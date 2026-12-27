@@ -142,45 +142,6 @@ impl Paths for SystemPlatform {
     }
 }
 
-fn initialize_system_keyring_store() -> std::result::Result<(), String> {
-    static INITIALIZED: OnceLock<std::result::Result<(), String>> = OnceLock::new();
-
-    INITIALIZED
-        .get_or_init(|| {
-            #[cfg(target_os = "linux")]
-            {
-                let store = dbus_secret_service_keyring_store::Store::new().map_err(|error| {
-                    format!("Could not initialize the Linux Secret Service keychain: {error}")
-                })?;
-                keyring_core::set_default_store(store);
-                Ok(())
-            }
-
-            #[cfg(target_os = "macos")]
-            {
-                let store = apple_native_keyring_store::keychain::Store::new()
-                    .map_err(|error| format!("Could not initialize the macOS keychain: {error}"))?;
-                keyring_core::set_default_store(store);
-                Ok(())
-            }
-
-            #[cfg(target_os = "windows")]
-            {
-                let store = windows_native_keyring_store::Store::new().map_err(|error| {
-                    format!("Could not initialize Windows Credential Manager: {error}")
-                })?;
-                keyring_core::set_default_store(store);
-                Ok(())
-            }
-
-            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            {
-                Err("OS keychain integration is not supported on this platform.".to_owned())
-            }
-        })
-        .clone()
-}
-
 fn system_keyring_entry() -> std::result::Result<keyring_core::Entry, String> {
     initialize_system_keyring_store()?;
     keyring_core::Entry::new("com.sapie.launcher", "session-token")
