@@ -8560,7 +8560,7 @@ mod tests {
         runtime.frame(1.0 / 60.0);
     }
 
-    fn assert_single_route_surface(runtime: &Runtime<SapieApp>, route: &str) {
+    fn assert_single_route_surface(runtime: &Runtime<SapieApp>, _route: &str) {
         let elements = runtime.elements();
         let count_key = |key: &str| {
             elements
