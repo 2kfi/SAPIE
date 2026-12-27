@@ -299,6 +299,8 @@ int main()
     }, [&](const char *version) { return client->GetISteamRemotePlay(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamGenericInterface (direct-family routes)", generic_direct_versions,
         [&](const char *version) { return client->GetISteamGenericInterface(user, pipe, version); });
+    /* SteamGameServerItems001-004 are server-pipe-only and deliberately
+     * return NULL through this client pipe; they are not client-positive routes. */
     check_supported_versions("GetISteamGenericInterface (generic-only routes)", {
         "SteamNetworkingSocketsSerialized002",
         "SteamNetworkingSocketsSerialized003",
@@ -317,10 +319,6 @@ int main()
         "SteamNetworkingMessages002",
         "SteamGameCoordinator001",
         "STEAMTV_INTERFACE_V001",
-        "STEAMGAMESERVERITEMS_INTERFACE_VERSION001",
-        "STEAMGAMESERVERITEMS_INTERFACE_VERSION002",
-        "STEAMGAMESERVERITEMS_INTERFACE_VERSION003",
-        "STEAMGAMESERVERITEMS_INTERFACE_VERSION004",
         "STEAMUSERITEMS_INTERFACE_VERSION001",
         "STEAMUSERITEMS_INTERFACE_VERSION002",
         "STEAMUSERITEMS_INTERFACE_VERSION003",
