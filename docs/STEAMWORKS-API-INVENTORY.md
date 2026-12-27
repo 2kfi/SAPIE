@@ -29,7 +29,7 @@ The table is a source audit of **currently returned pointers**, not a statement 
 | `GetISteamUser` | `SteamUser001` adapter, `SteamUser008` adapter, `SteamUser009`–`SteamUser022`, current macro | `SteamUser002`, `004`–`007` explicitly return null; unmatched versions return null. Each returned version still needs a declaration/test link in the final layout matrix. |
 | `GetISteamGameServer` | `SteamGameServer001`–`005`, `008`–`014`, current macro | `006` and `007` explicitly return null; unmatched versions return null. |
 | `GetISteamFriends` | `SteamFriends001` and `002` adapters, `003`–`016`, `018` adapter, current macro | `017` has no successful route; unmatched versions return null. |
-| `GetISteamUtils` | `SteamUtils002`–`009`, current macro | `SteamUtils001` and `SteamUtils011` return null. 001 is rejected because no authoritative historical 001 declaration is vendored; an initial-slot comment is not ABI evidence. |
+| `GetISteamUtils` | `SteamUtils002`–`009`, current macro | `SteamUtils001` and `SteamUtils011` return null. 001 is rejected because no authoritative historical 001 declaration is in the vendored Valve SDK include set; a first-slots-match comment is not ABI evidence. |
 | `GetISteamMatchmaking` | `SteamMatchMaking002`–`008`, current macro | `SteamMatchMaking001` is rejected by V1-01A because no authoritative historical header establishes its 002 alias; a SKYNET spec alone does not establish the declaration. |
 | `GetISteamMatchmakingServers` | `SteamMatchMakingServers001`, current macro | `003` explicitly returns null because the required historical response type is unavailable; unmatched versions return null. |
 | `GetISteamUserStats` | `STEAMUSERSTATS_INTERFACE_VERSION001`–`013`, current macro | 001, 002, and 013 use legacy adapters; other explicit branches select versioned declarations. Complete per-version signature/structure proof remains outstanding. |
@@ -47,7 +47,7 @@ The table is a source audit of **currently returned pointers**, not a statement 
 | `GetISteamInventory` | `STEAMINVENTORY_INTERFACE_V001`, `V002`, current macro | Other versions return null. |
 | `GetISteamVideo` | `STEAMVIDEO_INTERFACE_V007`, current macro | Other versions return null. |
 | `GetISteamGameSearch` | `SteamMatchGameSearch001` only | Other versions return null. |
-| `GetISteamInput` | `SteamInput001`, `002`, `005`, current macro | `SteamInput007` now returns null: its previous v006 alias was justified only by a slot-equivalence comment, and no authoritative v007 header is vendored. |
+| `GetISteamInput` | `SteamInput001`, `002`, `005`, `007`, current macro | **007 unverified:** source maps it to local `ISteamInput` v006 based on a slot-equivalence comment; a corresponding authoritative v007 header is absent from the vendored SDK include set. |
 | `GetISteamParties` | `SteamParties002` only | Other versions return null. |
 | `GetISteamRemotePlay` | `STEAMREMOTEPLAY_INTERFACE_VERSION002` adapter, current macro | `003` and `004` explicitly return null because required SDK types are missing. |
 | Generic NetworkingSockets | `001`–`004`, `006`, `008`–`010`, `013`, current macro | 010 and 013 use dedicated legacy adapters; each exact branch is selected by the generic family router. |
@@ -65,6 +65,26 @@ The table is a source audit of **currently returned pointers**, not a statement 
 - There is no blanket latest-version fallback in the audited direct factories. Keep “recognized generic family,” “successfully returned interface,” and “ABI verified interface” as three separate states.
 
 Source links at the audited baseline: [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_client.cpp), [interface_version.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/interface_version.h), [spec_abi_header_test.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/harness/spec_abi_header_test.cpp), [legacy_vtable_test.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/harness/legacy_vtable_test.cpp).
+
+### V1-01B — unknown-version and null-factory rejection
+
+- PR #72's exact, case-sensitive matcher is reused. Generic factory routing uses family prefixes only to select a direct factory; the direct factory must still accept the complete exact version string.
+- Draft PR [#103](https://github.com/2kfi/SAPIE/pull/103) guards null strings before parsing or diagnostic formatting in `create_client_interface`, `SteamInternal_CreateInterface`, both `SteamInternal_FindOrCreate*Interface` entry points, and `SteamGameServerInternal_CreateInterface`.
+- PR #103's expanded native dispatch tests cover null and empty strings for all 31 direct `ISteamClient` getter families, unknown/malformed values for every direct getter family, and null/empty/unknown/malformed version requests through the SteamInternal creation and FindOrCreate entry points.
+- Previous tested PR #101 head `cb2c9619` passed both `ci` and `ci_new` (runs [51919610620](https://github.com/2kfi/SAPIE/actions/runs/51919610620) and [51919610682](https://github.com/2kfi/SAPIE/actions/runs/51919610682)). Expanded test commit `9647a691` is the current PR #103 head; it does not yet have a fresh Actions run. The full historical-supported-version acceptance matrix remains to be reconciled.
+- Gate 2 remains **in progress** until the expanded test head is exercised in CI and every supported/historical route is proven to return only its intended implementation.
+
+## Compiled binary export contract
+
+Gate 3 uses `client/steamworks-exports.json` as the frozen expected export set: **1,244 unique names** derived from the flat SteamAPI declarations, public/internal SteamAPI declarations, and exported client definitions. The sorted-name fingerprint is `fnv1a32:991beece`. The actual Windows x86 and x64 export name tables from release run [`51844685457`](https://github.com/2kfi/SAPIE/actions/runs/51844685457), across legacy and modern builds, match that set exactly.
+
+The baseline Linux binaries exposed additional implementation/runtime symbols (9,783–15,784 unexpected names depending on architecture). V1-01C adds `client/steamworks-exports.map` to localize all symbols not in the manifest and `tools/verify_steamworks_exports.py` to inspect actual PE/ELF artifacts in each CI matrix leg. Each report records target, era, detected architecture, expected/actual counts, missing/unexpected names, and binary SHA-256.
+
+**Gate 3 verified:** CI run [51920805480](https://github.com/2kfi/SAPIE/actions/runs/51920805480), code head `a3b9c882`, completed all ten architecture/era client jobs. Every verifier step passed with exact parity to the 1,244-name manifest: zero missing and zero unexpected exports. All ten artifacts with their `steamworks-export-report.json` reports were uploaded. A downloaded Linux x64 modern artifact was independently inspected; its report records `PASS`, ELF64 x86-64, 1,244 expected/actual exports, empty difference arrays, and binary SHA-256 `ba211121f219060db5b75b3f8e79c8f1ad82991e2f0348a61d10ada4037dc728`.
+
+The check is intentionally exact: a required missing export or an unexpected dynamic export fails CI. This gate verifies export names and machine architecture only; it does not prove interface vtable layouts, method signatures/calling conventions, pointer adjustments, or semantic compatibility.
+
+See [ABI export verification](ABI-EXPORT-VERIFICATION.md).
 
 ## Priority interface/method inventory
 
