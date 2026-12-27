@@ -1,0 +1,41 @@
+name: PR 107 lockfile regeneration
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate:
+    if: github.event.pull_request.number == 107
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - name: Regenerate workspace lockfile without updating pinned versions
+        run: cargo metadata --manifest-path launcher/Cargo.toml --format-version 1 > /dev/null
+      - name: Regenerate native launcher lockfile without updating pinned versions
+        run: cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
+      - name: Verify vulnerable zbus 4 dependency is gone
+        run: |
+          if grep -Eq '^name = "zbus"$' launcher/Cargo.lock && grep -A2 '^name = "zbus"$' launcher/Cargo.lock | grep -q 'version = "4\\.'; then
+            echo "::error::legacy zbus 4 remains in launcher/Cargo.lock"
+            exit 1
+          fi
+          if grep -Eq '^name = "zbus"$' launcher/native/Cargo.lock && grep -A2 '^name = "zbus"$' launcher/native/Cargo.lock | grep -q 'version = "4\\.'; then
+            echo "::error::legacy zbus 4 remains in launcher/native/Cargo.lock"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6
+        with:
+          name: pr107-regenerated-cargo-lockfiles
+          path: |
+            launcher/Cargo.lock
+            launcher/native/Cargo.lock
+          if-no-files-found: error
