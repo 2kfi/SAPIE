@@ -289,6 +289,7 @@ jobs:
           path: launcher/native/src/
           if-no-files-found: error
       - name: Resolve native launcher lockfile
+        shell: bash
         run: cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
       - name: Cargo check
         run: cargo check --locked --manifest-path launcher/native/Cargo.toml
