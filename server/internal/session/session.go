@@ -486,11 +486,11 @@ func (s *Server) handleGameServer(session *Session, message *protocol.Common_Mes
 	// offline flag, reserved product marker, and nonzero dest_id distinguish it
 	// from a real server shutdown advertisement.
 	if advertised.GetId() == 0 && advertised.GetOffline() &&
-		strings.HasPrefix(advertised.GetProduct(), gameServerDirectoryQueryPrefix) {
+		strings.HasPrefix(string(advertised.GetProduct()), gameServerDirectoryQueryPrefix) {
 		if message == nil || message.GetDestId() == 0 {
 			return
 		}
-		mode := strings.TrimPrefix(advertised.GetProduct(), gameServerDirectoryQueryPrefix)
+		mode := strings.TrimPrefix(string(advertised.GetProduct()), gameServerDirectoryQueryPrefix)
 		switch mode {
 		case "internet", "friends":
 			s.handleGameServerDirectoryRequest(session, message.GetDestId(), advertised.GetAppid(), mode == "friends")
