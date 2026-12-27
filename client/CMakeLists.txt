@@ -238,6 +238,15 @@ if(BUILD_TESTING)
   add_test(NAME sapie_spec_abi_header_test
     COMMAND sapie_spec_abi_header_test "${SAPIE_REPO_ROOT}")
 
+  # Verification-only source audit: reports advertised-version ABI evidence
+  # coverage (spec/header/signature/runtime mentions). Does not prove binary
+  # layout or calling convention compatibility.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME sapie_abi_coverage_audit
+      COMMAND "${Python3_EXECUTABLE}" "${SAPIE_REPO_ROOT}/tools/check_abi_coverage.py")
+  endif()
+
   # Old-game simulation: historical headers + public API only (see source).
   add_executable(sapie_old_client_sim_test
     harness/old_client_sim_test.cpp)
