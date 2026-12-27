@@ -224,6 +224,7 @@ fn quote_windows_argument(value: &str) -> String {
 }
 
 #[cfg(target_os = "windows")]
+#[allow(dead_code)]
 #[repr(C)]
 union ShellExecuteInfoIcon {
     h_icon: *mut std::ffi::c_void,
@@ -231,8 +232,9 @@ union ShellExecuteInfoIcon {
 }
 
 #[cfg(target_os = "windows")]
-#[repr(C)]
-#[cfg_attr(target_arch = "x86", repr(packed(1)))]
+#[allow(dead_code)]
+#[cfg_attr(target_arch = "x86", repr(C, packed(1)))]
+#[cfg_attr(not(target_arch = "x86"), repr(C))]
 struct ShellExecuteInfoW {
     cb_size: u32,
     f_mask: u32,
@@ -314,8 +316,8 @@ fn spawn_elevated_windows(exe: &Path, dir: &Path, args: &[String]) -> std::io::R
         None
     };
 
-    let pid = if launched != 0 && !info.h_process.is_null() {
-        let process_handle = info.h_process;
+    let process_handle = unsafe { std::ptr::addr_of!(info.h_process).read_unaligned() };
+    let pid = if launched != 0 && !process_handle.is_null() {
         let process_id = unsafe { GetProcessId(process_handle) };
         let _ = unsafe { CloseHandle(process_handle) };
         process_id
