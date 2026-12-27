@@ -828,7 +828,7 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
             .game
             .steam
             .as_ref()
-            .map_or(true, |steam| steam.appid == 0)
+            .is_none_or(|steam| steam.appid == 0)
         {
             return Err(invalid(format!(
                 "Steam game {expected_id} has no valid Steam App ID."
@@ -912,7 +912,7 @@ fn validate_metadata(metadata: &GameMetadata, expected_id: &str) -> Result<()> {
                 .install
                 .destination
                 .as_ref()
-                .map_or(true, |destination| {
+                .is_none_or(|destination| {
                     destination.root != "game" || clean_destination(&destination.path).is_err()
                 })
                 || !artifact.install.steps.is_empty()

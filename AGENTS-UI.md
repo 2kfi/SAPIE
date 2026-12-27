@@ -1,135 +1,211 @@
-# AGENTS.md — SAPIE UI & Design Guidelines
+# SAPIE UI implementation guide
 
-This document defines the visual language, design tokens, layout architecture, and component rules for **SAPIE** (`2kfi/SAPIE`). Any AI agent or developer generating or modifying UI screens must follow this specification strictly.
+Read `AGENTS.md` before changing UI. This guide applies to the active Rust/Rune desktop launcher
+and the React LAN web UI. Desktop-specific layout details live in sections 19 and 20.
 
----
+## 1. Scope and source of truth
 
-## 1. Design Philosophy: Adaptive Cinema
+- Active desktop app: `launcher/native`, implemented with Rust and Rune.
+- LAN web app: `web/`, implemented with React, TypeScript and Vite.
+- `client/src-tauri` is retained as historical 0.4 source. Do not add new desktop UI there.
+- Keep desktop command wiring, state, persistence and navigation in the existing Rust/Rune app.
+  Do not introduce Qt, QML, Tauri, WebView2, WebKitGTK, HTML or browser JavaScript into it.
+- `AGENTS.md` controls architecture and security. `design/identity.md` controls identity and
+  intentional exceptions. `design/tokens.css` is the canonical source for colour values.
+  `AGENTS-BRANDING.md` governs brand usage.
+- For the current Rune launcher, the latest amendments in `plan.md` sections 13.4.8 to 13.4.10
+  supersede older 0.4 and exploratory refresh notes.
 
-SAPIE uses the **Adaptive Cinema** dark theme: a warm, theater-inspired charcoal canvas that lets official game key art take center stage, paired with high-contrast ivory primary actions and restrained crimson accents.
+## 2. Design principles
 
-- **No generic neon purple.** Never use purple/violet gradients, glowing purple borders, or purple primary buttons.
-- **Borderless or hairline-framed surfaces.** Rely on tonal elevation (`cinema` → `cinema-surface` → `cinema-elevated`) and subtle `1px` translucent borders (`cinema-border`), never heavy drop shadows or thick outlines.
-- **Art-first hierarchy.** Game covers and hero banners carry the color; UI chrome stays neutral, crisp, and unobtrusive.
+SAPIE is a focused library for games the user already owns. Keep the interface quiet, precise,
+artwork-led and dense enough for desktop use. The game artwork provides the colour; the application
+chrome stays neutral. Prioritise hierarchy, legibility, predictable navigation and truthful state
+over decorative effects.
 
----
+Use a consistent 4px base spacing scale and prefer 8px multiples for section and page-level gaps.
+Keep related controls grouped, align values, and avoid duplicate headings, banners, navigation
+entries or repeated metrics.
 
-## 2. Color Tokens
+## 3. Canonical colour tokens
 
-Always configure these exact tokens (e.g., in `tailwind.config` or CSS variables) with `<html class="dark">`:
+Use the exact tokens in `design/tokens.css`. Do not create a parallel palette or hardcode variants
+inside a screen.
 
 | Token | Value | Usage |
 | :--- | :--- | :--- |
-| `cinema` | `#0D0A0B` | Primary page background |
-| `cinema-surface` | `#171214` | Cards, panels, inspector drawer, table containers |
-| `cinema-elevated` | `#211A1D` | Nested stat tiles, secondary buttons, hover states |
-| `cinema-glass` | `rgba(23, 18, 20, 0.72)` | Floating header pills & overlay badges (`backdrop-blur-md`) |
-| `cinema-border` | `rgba(255, 255, 255, 0.10)` | Hairline borders on pills, cards, and dividers |
-| `ivory` | `#F7F3F0` | Primary text, active nav pills, primary CTA button fill |
-| `on-accent` | `#0D0A0B` | Text and icon ink on ivory-filled primary buttons and selected pills |
-| `ivory-muted` | `#B5ACA8` | Secondary copy, descriptions, inactive nav labels |
-| `ivory-dim` | `#8E8480` | Metadata labels, table headers, muted timestamps (≥ 4.5:1 contrast) |
-| `crimson` | `#E5484D` | Brand accent, destructive actions, active highlights |
-| `crimson-light` | `#FF9EA2` | Crimson icon/text accents on dark surfaces |
-| `crimson-soft` | `rgba(229, 72, 77, 0.18)` | Soft crimson badge backgrounds |
-| `mint` | `#3DD68C` | Ready / Installed / Online / Favorable score indicators |
-| `amber` | `#F59E0B` | Not installed / Pending / Warning indicators |
+| `--bg-app` | `#0D0A0B` | Main application canvas |
+| `--bg-sidebar` | `#0D0A0B` | Continuous shell background |
+| `--bg-panel` | `#171214` | Panels, cards and dense rows |
+| `--bg-panel-hover` | `#211A1D` | Hover and nested surfaces |
+| `--bg-elevated` | `#241D20` | Menus and dialogs |
+| `--border-subtle` | `#342B2D` | Hairline dividers and card edges |
+| `--border-strong` | `#514448` | Strong focus and selected boundaries |
+| `--text-primary` | `#F7F3F0` | Main text |
+| `--text-secondary` | `#B5ACA8` | Secondary text |
+| `--text-muted` | `#8E8480` | Muted metadata, subject to contrast checks |
+| `--accent` | `#F7F3F0` | Active navigation, focus and primary actions |
+| `--accent-soft` | `#2C2426` | Quiet selected and preview surfaces |
+| `--on-accent` | `#0D0A0B` | Required ink on ivory-filled controls |
+| `--success` | `#3DD68C` | Real successful, ready or online state |
+| `--warning` | `#E5A84C` | Pending, away or warning state |
+| `--danger` | `#F07070` | Error and destructive state |
+| `--info` | `#93A4C8` | Informational state |
 
-```js
-// Tailwind config reference
-colors: {
-  cinema: '#0D0A0B',
-  'cinema-surface': '#171214',
-  'cinema-elevated': '#211A1D',
-  'cinema-glass': 'rgba(23, 18, 20, 0.72)',
-  'cinema-border': 'rgba(255, 255, 255, 0.10)',
-  ivory: '#F7F3F0',
-  'ivory-muted': '#B5ACA8',
-  'ivory-dim': '#8E8480',
-  crimson: '#E5484D',
-  'crimson-light': '#FF9EA2',
-  'crimson-soft': 'rgba(229, 72, 77, 0.18)',
-  mint: '#3DD68C',
-  amber: '#F59E0B',
-}
-```
+An ivory-filled primary button or selected pill must use `--on-accent` for every foreground
+label and glyph in default, hover and pressed states. Use `button_label_color(primary)` and
+`tokens::on_accent()` in Rune. Secondary controls use the neutral surface tokens. Status colour
+must always be accompanied by a readable text label.
 
----
+Do not use generic violet/purple, crimson or ember as a brand accent. Do not add gradients, glows,
+glass, blur or heavy shadows to create hierarchy. Semantic status colours remain allowed only for
+their defined state.
 
-### Button contrast (required)
+## 4. Typography and numeric data
 
-- Any primary button or selected control with an ivory fill (`#F7F3F0`) must use dark `on-accent` ink (`#0D0A0B`) for every text label and foreground glyph.
-- This pairing applies in default, hover, pressed, and selected states. Never put white or ivory text on an ivory surface.
-- Secondary buttons on dark cinema surfaces use ivory/primary text. Destructive actions use the danger token with a transparent or dark surface.
-- In the Rune app, use `tokens::on_accent()` for ivory surfaces and keep the shared `button_label_color(primary)` mapping in use. Do not hardcode white/dark values per button.
+- UI and headings: locally bundled **Manrope**.
+- Machine values: locally bundled **IBM Plex Mono** for paths, App IDs, Steam IDs, hashes and logs.
+- Do not fetch fonts remotely or silently substitute a new font family.
+- Keep to the identity scale: 12, 13, 14, 16, 20 and 24px. Use weight 400, 500, 600 or 700.
+- Align counts, scores, sizes, IDs and percentages with tabular numerals.
+- Do not use large marketing-style headings in launcher screens.
 
----
+## 5. Desktop shell and navigation
 
-## 3. Typography & Numbers
+The Rune launcher uses a compact floating top navigation. Do not add a persistent left sidebar.
 
-- **Display (`font-display`)**: `"Plus Jakarta Sans", sans-serif` (`600`, `700`, `800`) — page titles, game titles, section headers, primary CTA labels.
-- **Body (`font-sans`)**: `"Inter", sans-serif` (`400`, `500`, `600`) — descriptions, navigation, body copy.
-- **Monospace (`font-mono`)**: `"JetBrains Mono", monospace` (`400`, `500`) — App IDs, file sizes, percentages, table headers, technical tags, logs.
-- **Numeric alignment**: Always apply `tabular-nums` to playtimes, scores, percentages, counts, App IDs, and disk sizes.
+- Left: the committed SAPIE mark and SAPIE menu, followed by Home, Library and the Social menu
+  when server features are available.
+- Right: Server and Downloads pills when there is sufficient width, Add game when the Add Game
+  page is not active, Notifications when server features are available, and the Account menu.
+- The SAPIE menu owns secondary destinations such as Server Library, Downloads, Settings, Logs,
+  update checks and About. Avoid adding duplicate top-level entries for those destinations.
+- At narrow widths, collapse Home/Library labels rather than allowing the header to overflow.
+  Keep every remaining control reachable by keyboard.
+- In isolated UI fixture mode only, show one small `Preview` status pill in the top navigation.
+  Do not duplicate it in the account label, page heading or a second badge. Never show it in a
+  normal user session.
+- Menus must anchor to their trigger, open in the expected direction and remain above page cards.
+  All icon-only controls need a meaningful accessible label.
 
----
+## 6. Library and game surfaces
 
-## 4. Brand Mark (Required SVG)
+- The home page is a concise gaming hub based on saved activity: featured/recent games, favourites
+  and the user's actual collection. Empty states must offer real Add game and Library actions.
+- The dedicated Library remains the complete collection. Do not omit games to make a grid fit.
+- Use the latest Figma 3:4 portrait cover geometry. Use a responsive grid with five columns around
+  the 1280px reference width and six on wider desktops. Smaller widths use the existing tested
+  breakpoints.
+- Keep All, Recently Played, Favorites and Installed filters, search, sort by name or saved
+  last-played time, and Grid/List controls. Counts must be derived from saved game records.
+- Selecting a cover keeps the collection visible and opens the compact right-side inspector.
+  Closing it returns the collection to full width. The full Game page remains a separate route.
+- List rows stay compact, left-aligned and keyboard accessible. Keep the primary Play or Install
+  action visible at rest. A row opens details while its action buttons remain independently
+  operable.
+- The inspector shows only available, real data: cover, title, executable path, install/launch
+  state, App ID, last-launched information and valid actions. Do not invent playtime or disk size.
+- Cover status overlays must remain readable over bright artwork. Keep a dark backing or scrim
+  behind text when the actual artwork requires it.
 
-Always use the official **SAPIE keyhole-with-play-triangle** SVG inside an `ivory` rounded-md badge (`w-5 h-5 rounded-md bg-ivory text-cinema`). Never substitute a generic key, lock, or shield icon.
+## 7. Game details, settings and social pages
 
-```html
-<span class="w-5 h-5 rounded-md bg-ivory text-cinema flex items-center justify-center shrink-0">
-  <svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="currentColor" aria-hidden="true">
-    <path fill-rule="evenodd" clip-rule="evenodd" d="M12 3a5.5 5.5 0 0 0-3.2 9.97L7.3 21h9.4l-1.5-8.03A5.5 5.5 0 0 0 12 3Zm-1.35 3.65a.6.6 0 0 1 .9-.52l3.1 1.85a.6.6 0 0 1 0 1.04l-3.1 1.85a.6.6 0 0 1-.9-.52V6.65Z" />
-  </svg>
-</span>
-```
+- Game details lead with the best available verified artwork and title, then actual provider
+  metadata, install facts, detected interfaces and launch options.
+- Configuration belongs in its dedicated dialog or page, not mixed into the media showcase.
+- Settings, Logs and social surfaces use a readable maximum width near 760px. Prefer label/value
+  rows, compact controls and hairline dividers.
+- Use a critic-score meter for verified review data; never render five-star rating rows. Do not
+  show a score, genre, year, screenshot count or player count unless a trusted source supplied it.
+- The server social surface owns friends, requests, blocked users, lobbies and activity. Do not
+  create fake presence or sample accounts in production.
 
----
+## 8. Interaction and state requirements
 
-## 5. Shared App-Shell & Top Bar
+- Preserve existing Rune command wiring, persistent state, routes, keyboard focus, controller
+  navigation and accessibility roles.
+- Every action must do what its label says. Do not render dead controls or unsupported actions.
+- Every data surface needs explicit loading, empty, error and offline states where applicable.
+  Errors name the failed operation and a useful next step.
+- Destructive actions require a clear target and confirmation. Keep row actions independent from
+  row navigation.
+- Keep keyboard order aligned with visual order. Esc closes transient overlays where appropriate.
+  Focus must remain visible on dark surfaces.
 
-Every desktop screen uses a `max-w-[1280px] mx-auto px-7` container with the **Floating Pill Header**:
+## 9. Motion
 
-- **Left Cluster**:
-  - `SAPIE` dropdown pill (official SVG mark + `SAPIE` + chevron).
-  - Segmented navigation pill (`Home`, `Library`, `Social` dropdown). Active tab uses `bg-ivory text-cinema font-semibold`.
-- **Right Cluster**:
-  - `Server` pill (crimson-light `dns` icon + count badge) — always lives in the top bar.
-  - `Downloads` pill (mint `downloading` icon + live `%` badge) — always lives in the top bar.
-  - `Add game` pill (`add` icon).
-  - `Notifications` circular icon button.
-  - User pill (`2K` ivory avatar + `2kfi`).
-- **Hero-Backed Screens** (Home, Game Details): Float the header over the hero with a top-edge dark scrim (`bg-gradient-to-b from-cinema/90 via-cinema/45 to-transparent`) so header pills remain readable.
+Motion is functional feedback, not decoration. Keep hover transitions around 120-180ms and menus
+or dialogs around 140-200ms. Enter with ease-out and leave with ease-in. Respect reduced-motion
+preferences and keep an in-app reduced-motion control only when it changes actual behavior.
 
----
+Use Rune's native pressed/hover states for tactile feedback. Do not add bounce, spring, cursor
+spotlights, magnetic effects, animated number counters, per-card cascades, looping backgrounds or
+motion that competes with cover art. Navigation and popovers should remain responsive and
+interruptible.
 
-## 6. Core Component Standards
+## 10. Anti-patterns
 
-### Game Artwork & Grids
-- **Posters**: Use `aspect-[3/4]` (`rounded-2xl overflow-hidden`) with `object-cover` and a subtle bottom gradient scrim (`from-cinema/95 via-transparent to-transparent`) for status & playtime overlays.
-- **Heroes**: Use `aspect-video` or full-bleed hero banners (`16:9`) with smooth multi-stop gradients fading seamlessly into `cinema` (`#0D0A0B`) or `cinema-surface` (`#171214`).
-- **Completeness**: Never omit or truncate games from a collection view to save space. Show the full set cleanly.
+- No persistent left sidebar in the Rune desktop launcher.
+- No glass, fake acrylic, decorative gradient wash, glow, neon or heavy drop shadow.
+- No purple/violet or crimson brand accent; no obsolete ember identity.
+- No duplicated navigation, status banners, preview indicators or repeated KPI rows.
+- No invented artwork, game metadata, players, testimonials or activity.
+- No five-star game-review display.
+- No generic lock, shield or gamepad replacement for the committed SAPIE mark.
+- No dead buttons, unlabeled icon buttons, hidden primary actions or placeholder UI that looks real.
 
-### Critic Score Meter (No 5-Star Ratings)
-- **Never** render 5-star rating rows for game reviews.
-- Always use the **Critic Score** card/bar:
-  - `Metacritic` monospace pill + qualitative label (e.g., `Generally Favorable` in `text-mint`) on the left.
-  - Numeric score (`88 / 100` in `font-display font-bold tabular-nums`) on the right.
-  - Horizontal `h-1.5` progress bar (`bg-cinema` track, `bg-mint` or `bg-amber` fill).
+## 19. Rune desktop library direction
 
-### Library Views
-- **Grid View**: 5-column poster grid (`lg:grid-cols-5`) on full Library; 3-column poster grid (`lg:grid-cols-8` / `grid-cols-3`) when paired with the Inspector.
-- **Selected Inspector Drawer**: `lg:col-span-4` sticky card (`bg-cinema-surface border border-cinema-border rounded-2xl overflow-hidden`) featuring a full-bleed `h-48` hero header, 3-column quick stats (`Playtime`, `Last Played`, `Disk Size`), Critic Score bar, genre/App ID pills, and primary `Play` (ivory pill) + `Details` + `Folder` + `More` actions.
-- **List View**: Structured table inside `rounded-2xl bg-cinema-surface border border-cinema-border` with `TITLE`, `PLAYTIME`, `STORAGE`, and `STATUS & ACTION` columns. Keep primary `Play` / `Install` actions visible at rest (never `opacity-0` until hover).
+The active desktop executable is `launcher/native`, built with Rust and Rune. It links
+`launcher/core` directly as a Rust library. Keep the existing view/state/command boundary and
+extend the current native components rather than porting the design to a web framework.
 
----
+Home and Library are distinct destinations. Home provides a short path back into actual activity;
+Library owns the complete collection. Use the cover-grid and inline inspector pattern. The inspector
+must not replace or hide the collection, and the full Game page remains available separately.
 
-## 7. Anti-Patterns (Avoid)
+The local cover path is owned by the user's profile. Store the canonical path, do not modify or
+copy the original image, validate supported file types and sizes in the service layer, and use the
+deterministic App ID/SHA-256 monogram when no local cover exists. No App ID means no generated
+monogram.
 
-- Do **not** use purple/violet accents, gradients, or buttons.
-- Do **not** put `Server` or `Downloads` in a separate bottom dock on Home; they belong in the top bar.
-- Do **not** use 5-star rating icons; use the Critic Score meter bar.
-- Do **not** place text directly over bright `<img>` areas without a dark gradient scrim (`from-cinema/95` or `bg-black/60`).
-- Do **not** use placeholder grey boxes when real game artwork is available.
+## 20. Figma Library visual refresh
+
+The read-only `SAPIE — Library` Figma artboard is a geometry and visual reference, not a source
+of production artwork, names, account identity, counts or playtime. Its current Rune direction is
+a warm dark canvas, compact floating navigation, pill controls, 3:4 covers, status overlay and a
+five-column Library grid at the 1280px reference width.
+
+Use the white Nested candidate mark in the Rune shell and retain Manrope for UI and IBM Plex Mono
+for machine values. The candidate remains provisional until G1 sign-off. Keep the existing token
+palette, keyboard and controller behavior, server state, navigation and all empty/loading/error/
+offline states. Do not copy Playnite branding, game artwork or user/account data from the artboard.
+
+
+## UI Craft, Layout & Anti-Slop Rules
+
+- **Visual hierarchy first:** Surface the single primary metric, title, or state before secondary metadata.
+- **8-point spacing grid:** Use consistent 8px spacing multiples across sections, cards, and toolbars. Never mix arbitrary gaps (e.g., 32px in one panel and 8px in an adjacent panel).
+- **Constrained type scale:** Limit views to ~4 intentional font sizes rather than scattering ad-hoc sizes, weights, and colors.
+- **Restrained color & depth:** Avoid default/generic purple gradients and loud chrome. Use neutral surfaces with intentional accents, subtle ambient lighting, full-bleed hero media where appropriate, and translucent layered surfaces for overlaid details. The current native identity still prohibits glass, blur and decorative gradients.
+- **No filler or duplicated chrome:** Omit oversized welcome banners and cut redundant KPI rows when the same metric is already prominently visible in the main view.
+- **Action placement & clarity:** Keep primary actions accessible near the top of the view. Use hover labels to clarify context where helpful (e.g., specifying which month/item an action applies to).
+- **Grouping & navigation:** Group related cards together and give distinct categories their own breathing room. Prefer lighter top navigation over heavy sidebars where it simplifies hierarchy and reclaims space.
+- **Data polish:** Include meaningful detail in charts/graphs, visually stack grouped cards when helpful, and use recognizable logos/icons instead of generic placeholders.
+
+## Motion & Micro-Interaction Guidelines
+
+- **Button press feedback:** Scale buttons down slightly on press and return smoothly on release. Use Rune's native `.press_scale` and a short non-overshooting `.press_motion`.
+- **Sliding tab indicator:** Animate the active tab highlight across tabs with one stable `.matched(...).matched_in_place()` element.
+- **Animated number counters:** Count values smoothly when they change. Use keyed digit transitions and animate the counter's layout width; retain tabular alignment.
+- **Origin-anchored expansion:** Expand cards and panels from their original position so users retain spatial context. Use Rune's `.origin`, anchored overlays and short transitions.
+- **Pointer polish (subtle, desktop):** Use small hover feedback on actionable cards where it improves affordance. Do not add cursor-tracking spotlights or magnetic movement where it competes with artwork or reduces precision.
+- **Icon morphing:** Transition disclosure icons and toggle glyphs between states instead of hard-swapping them.
+- **Expanding icon buttons:** Reveal a readable label on hover or keyboard focus for compact icon-only controls.
+- **Directional slide transitions:** Move forward navigation in from the right and backward navigation in from the left. Keep the scroll viewport stable and animate only the route surface.
+- **Animated sorting & reflow:** Animate existing items into their new positions when sorting or filtering. Keep stable keys so motion can be interrupted and retargeted.
+- **Fluid drag-and-drop:** If a real drag-reorder operation exists, move surrounding items smoothly out of the way while dragging. Do not invent drag controls for a collection that has no reorder interaction.
+- **Interruptible animations:** Ensure transitions reverse cleanly mid-flight when user input changes direction. Prefer proportional tweens or retargetable springs.
+- **Animated undo:** If an operation has a real undo action, animate the removed item out and restore it to its exact previous position. Do not present undo UI for operations that cannot be reversed.
+
+For this launcher, the active Rune-native motion must respect the in-app reduced-motion setting and the OS setting. Keep motion functional and restrained: no per-card entrance cascade, looping ambient animation, sound, glass, glow or decorative bounce. The current local library has no drag-reorder or undo workflow, so those rules apply when such real interactions are introduced rather than creating unsupported controls.

@@ -456,27 +456,28 @@ ISteamGameServer *Steam_Client::GetISteamGameServer( HSteamUser hSteamUser, HSte
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer004")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer004 *)steam_gameserver;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer005")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer005 *)steam_gameserver;
+        // The SKYNET spec includes GetGameplayStats, absent from the
+        // vendored ISteamGameServer005 declaration (15 spec / 14 SDK slots).
+        PRINT_DEBUG("SteamGameServer005 unavailable: spec/header method counts differ; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer006") ||
                steam_interface_version_matches(pchVersion, "SteamGameServer007")) {
         PRINT_DEBUG("Requested SteamGameServer interface %s is unavailable: no matching local SDK declaration or verified vtable spec; returning NULL\n", pchVersion);
         return NULL;
-    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer008")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer008 *)steam_gameserver;
-    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer009")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer009 *)steam_gameserver;
-    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer010")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer010 *)steam_gameserver;
-    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer011")) {
-        return (ISteamGameServer *)(void *)(ISteamGameServer011 *)steam_gameserver;
+    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer008") ||
+               steam_interface_version_matches(pchVersion, "SteamGameServer009") ||
+               steam_interface_version_matches(pchVersion, "SteamGameServer010") ||
+               steam_interface_version_matches(pchVersion, "SteamGameServer011") ||
+               steam_interface_version_matches(pchVersion, "SteamGameServer014")) {
+        // These specs disagree with their matching SDK headers: 008 (17/15),
+        // 009 (19/17), 010 (23/21), 011 (44/43), and 014 (44/46) methods.
+        PRINT_DEBUG("Requested SteamGameServer interface %s is unavailable: spec/header method counts differ; returning NULL\n", pchVersion);
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer012")) {
         return (ISteamGameServer *)(void *)(ISteamGameServer012 *)steam_gameserver;
     } else if (steam_interface_version_matches(pchVersion, "SteamGameServer013")) {
         gameserver_has_ipv6_functions = true;
         return (ISteamGameServer *)(void *)(ISteamGameServer013 *)steam_gameserver;
-    } else if (steam_interface_version_matches(pchVersion, "SteamGameServer014")) {
-        gameserver_has_ipv6_functions = true;
-        return (ISteamGameServer *)(void *)(ISteamGameServer014 *)steam_gameserver;
     } else if (steam_interface_version_matches(pchVersion, STEAMGAMESERVER_INTERFACE_VERSION)) {
         gameserver_has_ipv6_functions = true;
         return (ISteamGameServer *)(void *)(ISteamGameServer *)steam_gameserver;
@@ -566,21 +567,19 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
         steam_utils_temp = steam_utils;
     }
 
-    // SteamUtils001/002 match the initial slots of the local ISteamUtils002 vtable.
-    if (steam_interface_version_matches(pchVersion, "SteamUtils001")) {
-        return (ISteamUtils *)(void *)(ISteamUtils002 *)steam_utils_temp;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUtils002")) {
-        return (ISteamUtils *)(void *)(ISteamUtils002 *)steam_utils_temp;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUtils003")) {
-        return (ISteamUtils *)(void *)(ISteamUtils003 *)steam_utils_temp;
+    // SteamUtils001 has no authoritative historical interface declaration in
+    // the vendored SDK. Versions 002/003/005/006/007/010 also disagree with
+    // their SDK headers on virtual method count, so fail closed for all six.
+    if (steam_interface_version_matches(pchVersion, "SteamUtils002") ||
+        steam_interface_version_matches(pchVersion, "SteamUtils003") ||
+        steam_interface_version_matches(pchVersion, "SteamUtils005") ||
+        steam_interface_version_matches(pchVersion, "SteamUtils006") ||
+        steam_interface_version_matches(pchVersion, "SteamUtils007") ||
+        steam_interface_version_matches(pchVersion, "SteamUtils010")) {
+        PRINT_DEBUG("SteamUtils002/003/005/006/007/010 unavailable: spec/header method counts differ; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils004")) {
         return (ISteamUtils *)(void *)(ISteamUtils004 *)steam_utils_temp;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUtils005")) {
-        return (ISteamUtils *)(void *)(ISteamUtils005 *)steam_utils_temp;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUtils006")) {
-        return (ISteamUtils *)(void *)(ISteamUtils006 *)steam_utils_temp;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUtils007")) {
-        return (ISteamUtils *)(void *)(ISteamUtils007 *)steam_utils_temp;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils008")) {
         return (ISteamUtils *)(void *)(ISteamUtils008 *)steam_utils_temp;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils009")) {
@@ -604,10 +603,9 @@ ISteamMatchmaking *Steam_Client::GetISteamMatchmaking( HSteamUser hSteamUser, HS
     PRINT_DEBUG("GetISteamMatchmaking %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (steam_interface_version_matches(pchVersion, "SteamMatchMaking001")) {
-        //TODO
-        return (ISteamMatchmaking *)(void *)(ISteamMatchmaking002 *)steam_matchmaking;
-    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking002")) {
+    // SteamMatchMaking001 has no authoritative vendored ABI declaration.
+    // Do not alias it to the 002 vtable; unmatched versions fail closed.
+    if (steam_interface_version_matches(pchVersion, "SteamMatchMaking002")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking002 *)steam_matchmaking;
     } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking003")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking003 *)steam_matchmaking;
@@ -638,9 +636,7 @@ ISteamMatchmakingServers *Steam_Client::GetISteamMatchmakingServers( HSteamUser 
     PRINT_DEBUG("GetISteamMatchmakingServers %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers001")) {
-        return (ISteamMatchmakingServers *)(void *)(ISteamMatchmakingServers001 *)steam_matchmaking_servers;
-    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers003")) {
+    if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers003")) {
         PRINT_DEBUG("SteamMatchMakingServers003 unavailable: vendored SDK missing authoritative ISteamMatchmakingServerFriendsResponse type declaration\n");
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION)) {
@@ -668,27 +664,7 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         }
     }
 
-    if (strstr(pchVersion, "SteamNetworkingSocketsSerialized") == pchVersion) {
-        Steam_Networking_Sockets_Serialized *steam_networking_sockets_serialized_temp;
-        if (server) {
-            steam_networking_sockets_serialized_temp = steam_gameserver_networking_sockets_serialized;
-        } else {
-            steam_networking_sockets_serialized_temp = steam_networking_sockets_serialized;
-        }
-
-        if (steam_interface_version_matches(pchVersion, "SteamNetworkingSocketsSerialized002")) {
-            return (void *)(ISteamNetworkingSocketsSerialized002 *)steam_networking_sockets_serialized_temp;
-        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSocketsSerialized003")) {
-            return (void *)(ISteamNetworkingSocketsSerialized003 *)steam_networking_sockets_serialized_temp;
-        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSocketsSerialized004")) {
-            return (void *)(ISteamNetworkingSocketsSerialized004 *)steam_networking_sockets_serialized_temp;
-        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSocketsSerialized005")) {
-            return (void *)(ISteamNetworkingSocketsSerialized005 *)steam_networking_sockets_serialized_temp;
-        } else {
-            PRINT_DEBUG("Unsupported/unknown %s; returning NULL\n", pchVersion);
-            return NULL;
-        }
-    } else if (strstr(pchVersion, "SteamNetworkingSockets") == pchVersion) {
+    if (strstr(pchVersion, "SteamNetworkingSockets") == pchVersion) {
         Steam_Networking_Sockets *steam_networking_sockets_temp;
         if (server) {
             steam_networking_sockets_temp = steam_gameserver_networking_sockets;
@@ -699,17 +675,33 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets001")) {
             return (void *)(ISteamNetworkingSockets001 *) steam_networking_sockets_temp;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets002")) {
-            return (void *)(ISteamNetworkingSockets002 *) steam_networking_sockets_temp;
+            // SKYNET spec has 28 methods; the matching SDK header has 29.
+            PRINT_DEBUG("SteamNetworkingSockets002 unavailable: spec/header method counts differ; returning NULL\n");
+            return NULL;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets003")) {
-            return (void *)(ISteamNetworkingSockets003 *) steam_networking_sockets_temp;
+            // SKYNET spec has 29 methods; the matching SDK header has 33.
+            PRINT_DEBUG("SteamNetworkingSockets003 unavailable: spec/header method counts differ; returning NULL\n");
+            return NULL;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets004")) {
-            return (void *)(ISteamNetworkingSockets004 *) steam_networking_sockets_temp;
+            // SKYNET spec has 31 methods; the matching SDK header has 33.
+            PRINT_DEBUG("SteamNetworkingSockets004 unavailable: spec/header method counts differ; returning NULL\n");
+            return NULL;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets006")) {
-            return (void *)(ISteamNetworkingSockets006 *) steam_networking_sockets_temp;
+            // SKYNET spec has 34 methods; the matching SDK header has 36.
+            PRINT_DEBUG("SteamNetworkingSockets006 unavailable: spec/header method counts differ; returning NULL\n");
+            return NULL;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets008")) {
-            return (void *)(ISteamNetworkingSockets008 *) steam_networking_sockets_temp;
+            // SKYNET spec has 39 methods; the matching SDK header has 44.
+            PRINT_DEBUG("SteamNetworkingSockets008 unavailable: spec/header method counts differ; returning NULL\n");
+            return NULL;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets009")) {
-            return (void *)(ISteamNetworkingSockets009 *) steam_networking_sockets_temp;
+            // SKYNET spec has 41 methods; the matching SDK header has 40.
+            PRINT_DEBUG("SteamNetworkingSockets009 unavailable: spec/header method counts differ; returning NULL\n");
+            return NULL;
+        } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets012")) {
+            // SKYNET spec has 47 methods; the shared current SDK header has 46.
+            PRINT_DEBUG("SteamNetworkingSockets012 unavailable: spec/header method counts differ; returning NULL\n");
+            return NULL;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets010")) {
             return (void *)legacy_networkingsockets_010;
         } else if (steam_interface_version_matches(pchVersion, "SteamNetworkingSockets013")) {
@@ -897,30 +889,22 @@ ISteamUserStats *Steam_Client::GetISteamUserStats( HSteamUser hSteamUser, HSteam
     PRINT_DEBUG("GetISteamUserStats %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION001")) {
-        return (ISteamUserStats *)(void *)legacy_userstats_001;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION002")) {
-        return (ISteamUserStats *)(void *)legacy_userstats_002;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION003")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats003 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION004")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats004 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION005")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats005 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION006")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats006 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION007")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats007 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION008")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats008 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION009")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats009 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION010")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats010 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION011")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats011 *)steam_user_stats;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION012")) {
-        return (ISteamUserStats *)(void *)(ISteamUserStats *)steam_user_stats;
+    if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION001") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION002") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION003") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION004") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION005") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION006") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION007") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION008") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION009") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION010") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION011") ||
+        steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION012")) {
+        // Versions 001-012 disagree with their SDK declarations on the
+        // float/int GetStat and SetStat overload order. Do not expose them.
+        PRINT_DEBUG("STEAMUSERSTATS_INTERFACE_VERSION001-012 unavailable: GetStat/SetStat overload slots differ from the SDK; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUSERSTATS_INTERFACE_VERSION013")) {
         return (ISteamUserStats *)(void *)legacy_userstats_013;
     } else if (steam_interface_version_matches(pchVersion, STEAMUSERSTATS_INTERFACE_VERSION)) {
@@ -943,7 +927,10 @@ ISteamGameServerStats *Steam_Client::GetISteamGameServerStats( HSteamUser hSteam
         return NULL;
     }
 
-    return steam_gameserverstats;
+    // The SKYNET spec reverses the GetUserStat and SetUserStat float/int
+    // overload slots relative to the current vendored SDK vtable.
+    PRINT_DEBUG("SteamGameServerStats001 unavailable: GetUserStat/SetUserStat overload slots differ from the SDK; returning NULL\n");
+    return NULL;
 }
 
 // returns apps interface
@@ -962,24 +949,31 @@ ISteamApps *Steam_Client::GetISteamApps( HSteamUser hSteamUser, HSteamPipe hStea
     if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION001")) {
         return (ISteamApps *)(void *)(ISteamApps001 *)steam_apps_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION002")) {
-        return (ISteamApps *)(void *)(ISteamApps002 *)steam_apps_temp;
+        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION002 unavailable: spec declares 8 virtuals but vendored SDK header declares 7; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION003")) {
         return (ISteamApps *)(void *)(ISteamApps003 *)steam_apps_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION004")) {
-        return (ISteamApps *)(void *)(ISteamApps004 *)steam_apps_temp;
+        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION004 unavailable: spec declares 14 virtuals but vendored SDK header declares 15; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION005")) {
-        return (ISteamApps *)(void *)(ISteamApps005 *)steam_apps_temp;
+        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION005 unavailable: spec declares 20 methods; SDK header declares 21, including RegisterActivationCode; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION006")) {
-        return (ISteamApps *)(void *)(ISteamApps006 *)steam_apps_temp;
+        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION006 unavailable: same method count but slot 22 differs: spec GetDlcDownloadProgress vs SDK RegisterActivationCode; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION007")) {
-        return (ISteamApps *)(void *)(ISteamApps007 *)steam_apps_temp;
+        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION007 unavailable: spec declares 25 methods; SDK header declares 24 and omits RequestAllProofOfPurchaseKeys; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION008")) {
-        return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
+        PRINT_DEBUG("STEAMAPPS_INTERFACE_VERSION008 unavailable: spec declares 33 methods; shared SDK interface class declares 30; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMAPPS_INTERFACE_VERSION009")) {
         PRINT_DEBUG("SteamApps009 unavailable: vendored SDK missing authoritative EGamePerformanceSetting type\n");
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMAPPS_INTERFACE_VERSION)) {
-        return (ISteamApps *)(void *)(ISteamApps *)steam_apps_temp;
+        PRINT_DEBUG("Current SteamApps interface version is not layout-verified; returning NULL\n");
+        return NULL;
     } else {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;
@@ -1056,8 +1050,6 @@ ISteamRemoteStorage *Steam_Client::GetISteamRemoteStorage( HSteamUser hSteamuser
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage013 *)steam_remote_storage;
     } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION014")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage014 *)steam_remote_storage;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION015")) {
-        return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage *)steam_remote_storage;
     } else if (steam_interface_version_matches(pchVersion, STEAMREMOTESTORAGE_INTERFACE_VERSION)) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage *)steam_remote_storage;
     } else {
@@ -1073,10 +1065,7 @@ ISteamScreenshots *Steam_Client::GetISteamScreenshots( HSteamUser hSteamuser, HS
 {
     PRINT_DEBUG("GetISteamScreenshots %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    // The six SteamScreenshots001 slots match the initial six slots of local v003.
-    if (steam_interface_version_matches(pchVersion, "STEAMSCREENSHOTS_INTERFACE_VERSION001")) {
-        return (ISteamScreenshots *)(void *)(ISteamScreenshots *)steam_screenshots;
-    } else if (!steam_interface_version_matches(pchVersion, STEAMSCREENSHOTS_INTERFACE_VERSION)) {
+    if (!steam_interface_version_matches(pchVersion, STEAMSCREENSHOTS_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;
     }
@@ -1199,7 +1188,8 @@ ISteamController *Steam_Client::GetISteamController( HSteamUser hSteamUser, HSte
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
     if (steam_interface_version_matches(pchVersion, "STEAMCONTROLLER_INTERFACE_VERSION")) {
-        return (ISteamController *)(void *)(ISteamController001 *)steam_controller;
+        PRINT_DEBUG("Legacy STEAMCONTROLLER_INTERFACE_VERSION alias unavailable: SDK declaration only verifies SteamController008; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMCONTROLLER_INTERFACE_VERSION_002") ||
                steam_interface_version_matches(pchVersion, "SteamController002")) {
         // The legacy v002 spec puts TriggerHapticPulse at slot 4, while
@@ -1239,10 +1229,7 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
         steam_ugc_temp = steam_ugc;
     }
 
-    if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION")) {
-        //Is this actually a valid interface version?
-        return (ISteamUGC *)(void *)(ISteamUGC001 *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION001")) {
+    if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION001")) {
         return (ISteamUGC *)(void *)(ISteamUGC001 *)steam_ugc_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION002")) {
         return (ISteamUGC *)(void *)(ISteamUGC002 *)steam_ugc_temp;
@@ -1265,17 +1252,24 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION011")) {
         return (ISteamUGC *)(void *)legacy_ugc_011;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION012")) {
-        return (ISteamUGC *)(void *)(ISteamUGC012 *)steam_ugc_temp;
+        // The SKYNET spec reverses the two CreateQueryAllUGCRequest overloads
+        // relative to the vendored SDK vtable. Do not expose this unsafe layout.
+        PRINT_DEBUG("STEAMUGC_INTERFACE_VERSION012 unavailable: CreateQueryAllUGCRequest overload slots differ from the SDK; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION013")) {
-        return (ISteamUGC *)(void *)(ISteamUGC013 *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION014")) {
-        return (ISteamUGC *)(void *)(ISteamUGC014 *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION015")) {
-        return (ISteamUGC *)(void *)(ISteamUGC015 *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION016")) {
-        return (ISteamUGC *)(void *)(ISteamUGC016 *)steam_ugc_temp;
+        // The SKYNET spec reverses both overloaded method pairs (slots 1/2 and
+        // 13/14) relative to the vendored SDK vtable. Do not expose this layout.
+        PRINT_DEBUG("STEAMUGC_INTERFACE_VERSION013 unavailable: overloaded UGC method slots differ from the SDK; returning NULL\n");
+        return NULL;
+    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION014") ||
+               steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION015") ||
+               steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION016")) {
+        // The SKYNET specs reverse the cursor/page overloads in slots 1/2
+        // relative to all three vendored SDK vtables. Do not expose them.
+        PRINT_DEBUG("STEAMUGC_INTERFACE_VERSION014-016 unavailable: CreateQueryAllUGCRequest overload slots differ from the SDK; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION018")) {
-        // v018 differs from v017 at slot 48 (SetItemTags adds bAllowAdminTags); use ABI-correct adapter.
+        // v018 differs from the last supported v016 layout at slot 48; use the ABI-correct adapter.
         return (ISteamUGC *)(void *)legacy_ugc_018;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION019")) {
         return (ISteamUGC *)(void *)legacy_ugc_019;
@@ -1284,7 +1278,8 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION021")) {
         return (ISteamUGC *)(void *)legacy_ugc_021;
     } else if (steam_interface_version_matches(pchVersion, STEAMUGC_INTERFACE_VERSION)) {
-        return (ISteamUGC *)(void *)(ISteamUGC *)steam_ugc_temp;
+        PRINT_DEBUG("STEAMUGC_INTERFACE_VERSION017 unavailable: the vendored SDK declaration has 89 virtuals but the version spec requires 90; returning NULL\n");
+        return NULL;
     } else {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;
@@ -1401,9 +1396,11 @@ ISteamInventory *Steam_Client::GetISteamInventory( HSteamUser hSteamuser, HSteam
     if (steam_interface_version_matches(pchVersion, "STEAMINVENTORY_INTERFACE_V001")) {
         return (ISteamInventory *)(void *)(ISteamInventory001 *)steam_inventory_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMINVENTORY_INTERFACE_V002")) {
-        return (ISteamInventory *)(void *)(ISteamInventory002 *)steam_inventory_temp;
+        PRINT_DEBUG("STEAMINVENTORY_INTERFACE_V002 unavailable: SetProperty overload vtable order differs from its spec; returning NULL\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMINVENTORY_INTERFACE_VERSION)) {
-        return (ISteamInventory *)(void *)(ISteamInventory *)steam_inventory_temp;
+        PRINT_DEBUG("Current SteamInventory interface v003 unavailable: SetProperty overload vtable order differs from its spec; returning NULL\n");
+        return NULL;
     } else {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;
@@ -1417,10 +1414,7 @@ ISteamVideo *Steam_Client::GetISteamVideo( HSteamUser hSteamuser, HSteamPipe hSt
 {
     PRINT_DEBUG("GetISteamVideo %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    // All four SteamVideoV007 slots match the local ISteamVideo v002 layout.
-    if (steam_interface_version_matches(pchVersion, "STEAMVIDEO_INTERFACE_V007")) {
-        return (ISteamVideo *)(void *)(ISteamVideo *)steam_video;
-    } else if (!steam_interface_version_matches(pchVersion, STEAMVIDEO_INTERFACE_VERSION)) {
+    if (!steam_interface_version_matches(pchVersion, STEAMVIDEO_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;
     }
@@ -1496,8 +1490,9 @@ ISteamInput *Steam_Client::GetISteamInput( HSteamUser hSteamUser, HSteamPipe hSt
         return (ISteamInput *)(void *)(ISteamInput002 *)steam_controller;
     } else if (steam_interface_version_matches(pchVersion, "SteamInput005")) {
         return (ISteamInput *)(void *)(ISteamInput005 *)steam_controller;
-    } else if (steam_interface_version_matches(pchVersion, "SteamInput007")) { // All 48 slots match the local ISteamInput v006 layout.
-        return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
+    } else if (steam_interface_version_matches(pchVersion, "SteamInput007")) {
+        PRINT_DEBUG("SteamInput007 unavailable: no authoritative v007 SDK declaration is vendored; refusing v006 alias\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMINPUT_INTERFACE_VERSION)) {
         return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
     } else {

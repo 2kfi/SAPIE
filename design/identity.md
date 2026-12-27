@@ -96,12 +96,18 @@ fake players. Errors name the cause and one next step. A placeholder looks like 
 
 | Choice | Reason |
 | --- | --- |
-| 120 to 180ms on hover, 140 to 200ms on menus and dialogs. | Short transitions report state without slowing a library browse. |
-| Ease-out entering, ease-in leaving. | The pair reads as a response to the user's action. |
-| One first-mount entrance in the launcher. | A single moment gives the shell weight on open. |
-| No per-card cascade, bounce, spring or looping background. | Repeated motion competes with cover art. |
-| Respect the OS reduced-motion setting, with an in-app fallback. | Qt exposes no QML property for it, so the platform layer reads it. |
-| No sound. | A launcher that beeps is a toy. |
+| Hover transitions are 120 to 180ms; menus and dialogs are 140 to 200ms. | Feedback should feel immediate and preserve browsing rhythm. |
+| Enter with ease-out and leave with ease-in. | The response feels tied to the initiating action. |
+| Use one restrained first-mount entrance. | The shell gets a clear opening without a decorative sequence. |
+| Buttons scale down slightly while pressed and return smoothly on release. | A tactile response confirms input without a bouncy brand style. |
+| Matched active tabs, directional route transitions and keyed reflow preserve spatial context. | Users can track selection and layout changes instead of seeing abrupt replacement. |
+| Respect Rune and OS reduced-motion settings. | Motion must remain optional and must not interfere with navigation or accessibility. |
+| No per-card cascade, looping background, cursor-following spotlight, magnetic pull or sound. | Repeated decorative effects compete with artwork and reduce precision. |
+
+The desktop launcher uses Rune-native `.press_scale`, `.matched`, `.frame_motion`, `.transition` and
+related primitives. Transitions must be interruptible and retarget from the current position. Do not
+add drag-reorder or undo UI until those are real supported interactions; when they exist, animate
+items and restore removed items to their exact previous positions.
 
 ## Art and covers
 
@@ -125,25 +131,35 @@ Heroic, the identity has failed and goes back to G1.
 | Override | Reason |
 | --- | --- |
 | Manrope instead of the suggested Inter stack. | Inter is the default AI choice and would erase the one type decision SAPIE already owns. |
-| No glass anywhere, including the surfaces that use it today. | A native Qt scene graph renders flat surfaces more crisply than simulated acrylic. |
+| No glass anywhere, including the surfaces that use it today. | The Rune-native canvas renders flat surfaces more crisply than simulated acrylic. |
 | Dark only, with no light token set or theme toggle. | The library is used in the same dim rooms as the games it starts, so a second palette and contrast pass buy nothing. |
 | No store, download or install entry. Games are added from disk. | No such feature exists and no dead control may be shown. |
 | No fake art and no invented game metadata. | Covers and names must come from the user or the server. |
 | Status tokens keep their semantic names and the ember is retired. | One accent plus four statuses is easier to audit than a warm brand accent and a separate warning colour. |
 
 
-## SAPIE launcher refresh override (2026-12)
+## Rune launcher refresh override (2026-12)
 
-The following direction overrides the older left-sidebar and lavender-accent guidance above for the Rune-native launcher:
+The following native-launcher rules supersede the exploratory violet refresh and older Qt or
+left-sidebar directions:
 
-- Use a compact top navigation with a SAPIE menu, Home, Library, Social menu, a single Preview indicator, notifications and account menu. Do not render a persistent left sidebar.
-- Use `#0B0C10` for the app background, `#151821` for panels, `#8B5CF6` for the accent, and `#9CA3AF` for secondary and muted text. Keep borders quiet and focus rings explicit.
-- Keep Settings, Logs and social surfaces at a readable maximum width of 760px. Prefer label/value rows, hairline dividers and compact controls.
-- Library list rows are compact, left-aligned and keyboard accessible. The full row opens details; row actions remain individually operable.
-- The login surface uses an original, repository-bundled high-resolution illustration. Do not copy game art, third-party logos or the external reference photograph.
-- Game detail heroes may use a full-bleed game artwork crop with a dark lower fade. Never invent metadata such as ratings, years or screenshots when a provider has not supplied it.
-- SAPIE is not a game downloader. For a game that has no executable or is not configured, offer an honest locate/configure path rather than a fabricated installer action.
-- Keep all existing Rune-native command wiring and behavior. This is a presentation refresh, not a frontend framework migration.
+- Use a compact floating top navigation with the SAPIE menu, Home, Library, Social menu,
+  Notifications and Account. Do not render a persistent left sidebar.
+- Use the canonical values in `design/tokens.css`: warm charcoal backgrounds and panels, ivory
+  active/primary surfaces, and dark ink on ivory. The exploratory `#0B0C10`, `#151821` and
+  `#8B5CF6` palette is retired.
+- Show one `Preview` status pill in the top navigation only while the isolated fixture preview is
+  active. Do not repeat the preview label in account text or a second banner.
+- Keep Settings, Logs and social surfaces at a readable maximum width near 760px. Prefer
+  label/value rows, hairline dividers and compact controls.
+- Library list rows are compact, left-aligned and keyboard accessible. The full row opens details;
+  row actions remain individually operable.
+- Use the repository-bundled original login illustration. Do not copy game art, third-party logos
+  or the external reference photograph.
+- Game detail heroes may use verified game artwork with a dark lower fade. Do not invent metadata,
+  ratings or screenshots when a provider has not supplied them.
+- Preserve all existing Rune-native command wiring and behavior. This is a presentation refinement,
+  not a frontend framework migration.
 
 
 ## Figma Library surface update (2026-12-23)
@@ -154,4 +170,7 @@ interface face, IBM Plex Mono machine face, deterministic AppID fallback, and lo
 ownership rules remain unchanged. The artboard is a layout and style reference only: its example
 game artwork, account identity, counts, and playtime are not shipped as application data.
 
-- The Nested mark is rendered pure white (`#FFFFFF`) in the Rune desktop shell. Do not carry the legacy violet fill into the Figma-matched navigation or wordmark.
+- The Nested candidate mark is rendered pure white (`#FFFFFF`) in the Rune desktop shell. Do not carry the legacy violet fill into the Figma-matched navigation or wordmark.
+- The artboard's 3:4 portrait cover geometry and five-column grid at the 1280px reference width
+  supersede the earlier generic 2:3 cover guidance for the Rune Library. Wider layouts may use six
+  columns at the existing tested breakpoints.
