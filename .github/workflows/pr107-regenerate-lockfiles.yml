@@ -23,17 +23,21 @@ jobs:
         run: cargo update --workspace --manifest-path launcher/Cargo.toml
       - name: Regenerate native launcher lockfile without updating pinned versions
         run: cargo update --workspace --manifest-path launcher/native/Cargo.toml
-      - name: Verify vulnerable zbus 4 dependency is gone
+      - name: Verify no unpatched zbus dependency remains
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
           for filename in ('launcher/Cargo.lock', 'launcher/native/Cargo.lock'):
               lines = Path(filename).read_text().splitlines()
-              versions = [re.search(r'version = "([0-9]+\\.[0-9]+\\.[0-9]+)"', lines[i + 1]).group(1)
-                          for i, line in enumerate(lines[:-1]) if line == 'name = "zbus"']
-              vulnerable = [version for version in versions
-                            if tuple(map(int, version.split('.'))) < (6, 9, 0)]
+              versions = [
+                  lines[i + 1].split('"')[1]
+                  for i, line in enumerate(lines[:-1])
+                  if line == 'name = "zbus"'
+              ]
+              vulnerable = [
+                  version for version in versions
+                  if tuple(map(int, version.split('.'))) < (6, 9, 0)
+              ]
               if vulnerable:
                   raise SystemExit(f'unpatched zbus dependency remains in {filename}: {vulnerable}')
               print(f'{filename}: zbus versions {versions or "none"}')
