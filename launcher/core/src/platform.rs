@@ -4,7 +4,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 const STATE_DIR: &str = "com.sapie.launcher";
 
@@ -100,51 +100,94 @@ impl Paths for SystemPlatform {
     }
 }
 
+fn initialize_system_keyring_store() -> std::result::Result<(), String> {
+    static INITIALIZED: OnceLock<std::result::Result<(), String>> = OnceLock::new();
+
+    INITIALIZED
+        .get_or_init(|| {
+            #[cfg(target_os = "linux")]
+            {
+                let store = dbus_secret_service_keyring_store::Store::new()
+                    .map_err(|error| format!("Could not initialize the Linux Secret Service keychain: {error}"))?;
+                keyring_core::set_default_store(store);
+                Ok(())
+            }
+
+            #[cfg(target_os = "macos")]
+            {
+                let store = apple_native_keyring_store::keychain::Store::new()
+                    .map_err(|error| format!("Could not initialize the macOS keychain: {error}"))?;
+                keyring_core::set_default_store(store);
+                Ok(())
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                let store = windows_native_keyring_store::Store::new()
+                    .map_err(|error| format!("Could not initialize Windows Credential Manager: {error}"))?;
+                keyring_core::set_default_store(store);
+                Ok(())
+            }
+
+            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+            {
+                Err("OS keychain integration is not supported on this platform.".to_owned())
+            }
+        })
+        .clone()
+}
+
+fn system_keyring_entry() -> std::result::Result<keyring_core::Entry, String> {
+    initialize_system_keyring_store()?;
+    keyring_core::Entry::new("com.sapie.launcher", "session-token")
+        .map_err(|error| error.to_string())
+}
+
 impl Keychain for SystemPlatform {
     fn get(&self) -> Result<Option<String>> {
-        let entry = keyring::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
+        let entry = system_keyring_entry().map_err(|error| {
             CommandError::new(
                 ErrorKind::KeychainError,
-                format!("Could not open the OS keychain: {e}"),
+                format!("Could not open the OS keychain: {error}"),
             )
         })?;
         match entry.get_password() {
             Ok(token) => Ok(Some(token)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(CommandError::new(
+            Err(keyring_core::Error::NoEntry) => Ok(None),
+            Err(error) => Err(CommandError::new(
                 ErrorKind::KeychainError,
-                format!("Could not read the session token: {e}"),
+                format!("Could not read the session token: {error}"),
             )),
         }
     }
 
     fn set(&self, token: &str) -> Result<()> {
-        let entry = keyring::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
+        let entry = system_keyring_entry().map_err(|error| {
             CommandError::new(
                 ErrorKind::KeychainError,
-                format!("Could not open the OS keychain: {e}"),
+                format!("Could not open the OS keychain: {error}"),
             )
         })?;
-        entry.set_password(token).map_err(|e| {
+        entry.set_password(token).map_err(|error| {
             CommandError::new(
                 ErrorKind::KeychainError,
-                format!("Could not save the session token: {e}"),
+                format!("Could not save the session token: {error}"),
             )
         })
     }
 
     fn clear(&self) -> Result<()> {
-        let entry = keyring::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
+        let entry = system_keyring_entry().map_err(|error| {
             CommandError::new(
                 ErrorKind::KeychainError,
-                format!("Could not open the OS keychain: {e}"),
+                format!("Could not open the OS keychain: {error}"),
             )
         })?;
         match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(CommandError::new(
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
+            Err(error) => Err(CommandError::new(
                 ErrorKind::KeychainError,
-                format!("Could not remove the session token: {e}"),
+                format!("Could not remove the session token: {error}"),
             )),
         }
     }
