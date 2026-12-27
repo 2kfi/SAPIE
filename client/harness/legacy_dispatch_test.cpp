@@ -180,7 +180,6 @@ int main()
         "SteamMatchMaking009"
     }, [&](const char *version) { return client->GetISteamMatchmaking(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamMatchmakingServers", {
-        "SteamMatchMakingServers001",
         "SteamMatchMakingServers002"
     }, [&](const char *version) { return client->GetISteamMatchmakingServers(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamUserStats", {
@@ -231,11 +230,10 @@ int main()
         "STEAMREMOTESTORAGE_INTERFACE_VERSION012",
         "STEAMREMOTESTORAGE_INTERFACE_VERSION013",
         "STEAMREMOTESTORAGE_INTERFACE_VERSION014",
-        "STEAMREMOTESTORAGE_INTERFACE_VERSION015",
         "STEAMREMOTESTORAGE_INTERFACE_VERSION016"
     }, [&](const char *version) { return client->GetISteamRemoteStorage(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamScreenshots", {
-        "STEAMSCREENSHOTS_INTERFACE_VERSION001"
+        "STEAMSCREENSHOTS_INTERFACE_VERSION003"
     }, [&](const char *version) { return client->GetISteamScreenshots(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamHTTP", {
         "STEAMHTTP_INTERFACE_VERSION001",
@@ -286,7 +284,7 @@ int main()
         "STEAMINVENTORY_INTERFACE_V003"
     }, [&](const char *version) { return client->GetISteamInventory(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamVideo", {
-        "STEAMVIDEO_INTERFACE_V007"
+        "STEAMVIDEO_INTERFACE_V002"
     }, [&](const char *version) { return client->GetISteamVideo(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamInput", {
         "SteamInput001",
@@ -645,6 +643,27 @@ int main()
           SteamInternal_FindOrCreateUserInterface(user, "SteamUser999") == NULL);
     check("SteamInternal_FindOrCreateGameServerInterface rejects unknown version",
           SteamInternal_FindOrCreateGameServerInterface(user, "SteamGameServer999") == NULL);
+
+    check("SteamMatchMakingServers001 returns NULL (no authoritative historical header)",
+          client->GetISteamMatchmakingServers(user, pipe, "SteamMatchMakingServers001") == NULL);
+    check("generic SteamMatchMakingServers001 returns NULL",
+          client->GetISteamGenericInterface(user, pipe, "SteamMatchMakingServers001") == NULL);
+    check("STEAMREMOTESTORAGE_INTERFACE_VERSION015 returns NULL (no v015 header)",
+          client->GetISteamRemoteStorage(user, pipe, "STEAMREMOTESTORAGE_INTERFACE_VERSION015") == NULL);
+    check("generic RemoteStorage015 returns NULL",
+          client->GetISteamGenericInterface(user, pipe, "STEAMREMOTESTORAGE_INTERFACE_VERSION015") == NULL);
+    check("STEAMSCREENSHOTS_INTERFACE_VERSION001 returns NULL (no v001 header)",
+          client->GetISteamScreenshots(user, pipe, "STEAMSCREENSHOTS_INTERFACE_VERSION001") == NULL);
+    check("generic Screenshots001 returns NULL",
+          client->GetISteamGenericInterface(user, pipe, "STEAMSCREENSHOTS_INTERFACE_VERSION001") == NULL);
+    check("STEAMVIDEO_INTERFACE_V007 returns NULL (no v007 header)",
+          client->GetISteamVideo(user, pipe, "STEAMVIDEO_INTERFACE_V007") == NULL);
+    check("generic VideoV007 returns NULL",
+          client->GetISteamGenericInterface(user, pipe, "STEAMVIDEO_INTERFACE_V007") == NULL);
+    check("STEAMUGC_INTERFACE_VERSION placeholder returns NULL",
+          client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION") == NULL);
+    check("generic STEAMUGC_INTERFACE_VERSION placeholder returns NULL",
+          client->GetISteamGenericInterface(user, pipe, "STEAMUGC_INTERFACE_VERSION") == NULL);
 
     client->BReleaseSteamPipe(pipe);
     SteamAPI_Shutdown();
