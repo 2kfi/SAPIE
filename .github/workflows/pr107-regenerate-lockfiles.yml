@@ -20,19 +20,20 @@ jobs:
         with:
           toolchain: stable
       - name: Regenerate workspace lockfile without updating pinned versions
-        run: cargo metadata --manifest-path launcher/Cargo.toml --format-version 1 > /dev/null
+        run: cargo update --workspace --manifest-path launcher/Cargo.toml
       - name: Regenerate native launcher lockfile without updating pinned versions
-        run: cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
+        run: cargo update --workspace --manifest-path launcher/native/Cargo.toml
       - name: Verify vulnerable zbus 4 dependency is gone
         run: |
-          if grep -Eq '^name = "zbus"$' launcher/Cargo.lock && grep -A2 '^name = "zbus"$' launcher/Cargo.lock | grep -q 'version = "4\\.'; then
-            echo "::error::legacy zbus 4 remains in launcher/Cargo.lock"
-            exit 1
-          fi
-          if grep -Eq '^name = "zbus"$' launcher/native/Cargo.lock && grep -A2 '^name = "zbus"$' launcher/native/Cargo.lock | grep -q 'version = "4\\.'; then
-            echo "::error::legacy zbus 4 remains in launcher/native/Cargo.lock"
-            exit 1
-          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          for filename in ('launcher/Cargo.lock', 'launcher/native/Cargo.lock'):
+              lines = Path(filename).read_text().splitlines()
+              versions = [lines[i + 1] for i, line in enumerate(lines[:-1]) if line == 'name = "zbus"']
+              if any(version.startswith('version = "4.') for version in versions):
+                  raise SystemExit(f'legacy zbus 4 remains in {filename}: {versions}')
+              print(f'{filename}: zbus versions {versions}')
+          PY
       - name: Commit the Cargo-generated lockfiles to this PR branch
         env:
           GH_TOKEN: ${{ github.token }}
