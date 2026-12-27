@@ -250,6 +250,8 @@ jobs:
           name: sapie-rustfmt-${{ runner.os }}
           path: launcher/native/src/
           if-no-files-found: error
+      - name: Resolve native launcher lockfile
+        run: cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
       - name: Cargo check
         run: cargo check --locked --manifest-path launcher/native/Cargo.toml
       - name: UI, preview interaction and service tests
@@ -495,6 +497,10 @@ jobs:
           cargo install cargo-audit --locked
       - name: Go vulnerabilities
         run: cd server && govulncheck ./...
+      - name: Resolve Rust dependency lockfiles
+        run: |
+          cargo metadata --manifest-path launcher/Cargo.toml --format-version 1 > /dev/null
+          cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
       - name: Cargo vulnerabilities
         run: cd launcher && cargo audit
       - name: Native launcher dependency audit
