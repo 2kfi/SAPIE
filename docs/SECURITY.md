@@ -41,8 +41,9 @@ stamps `source_ip` from the authenticated TCP peer when it has an IPv4 address. 
 UDP port is advisory only.
 
 `appid` is a label for stats, presence, lobbies and tickets. There is no ownership table and no
-Steam entitlement check. A ticket verifies issuance to a SteamID and appid, not ownership, and is
-neither one-time nor bound to a peer (`docs/PROTOCOL.md`).
+Steam entitlement check. A ticket verifies server-side issuance to a SteamID and appid only;
+validation is single-use and bound to that identity/appid/number. SAPIE tickets do not establish
+Valve ownership or Valve authentication (`docs/PROTOCOL.md`).
 
 An attacker on the LAN can:
 
