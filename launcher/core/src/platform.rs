@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
-
 const STATE_DIR: &str = "com.sapie.launcher";
 
 // keyring-core separates the credential API from platform stores. Install
@@ -25,8 +24,8 @@ fn ensure_default_keyring_store() -> Result<()> {
 
         #[cfg(target_os = "windows")]
         {
-            let store = windows_native_keyring_store::Store::new()
-                .map_err(|error| error.to_string())?;
+            let store =
+                windows_native_keyring_store::Store::new().map_err(|error| error.to_string())?;
             keyring_core::set_default_store(store);
         }
 
@@ -39,7 +38,9 @@ fn ensure_default_keyring_store() -> Result<()> {
 
         #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
         {
-            return Err("SAPIE has no configured secure credential store for this platform.".to_owned());
+            return Err(
+                "SAPIE has no configured secure credential store for this platform.".to_owned(),
+            );
         }
 
         Ok(())
@@ -147,12 +148,13 @@ impl Paths for SystemPlatform {
 impl Keychain for SystemPlatform {
     fn get(&self) -> Result<Option<String>> {
         ensure_default_keyring_store()?;
-        let entry = keyring_core::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
-            CommandError::new(
-                ErrorKind::KeychainError,
-                format!("Could not open the OS keychain: {e}"),
-            )
-        })?;
+        let entry =
+            keyring_core::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
+                CommandError::new(
+                    ErrorKind::KeychainError,
+                    format!("Could not open the OS keychain: {e}"),
+                )
+            })?;
         match entry.get_password() {
             Ok(token) => Ok(Some(token)),
             Err(keyring_core::Error::NoEntry) => Ok(None),
@@ -165,12 +167,13 @@ impl Keychain for SystemPlatform {
 
     fn set(&self, token: &str) -> Result<()> {
         ensure_default_keyring_store()?;
-        let entry = keyring_core::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
-            CommandError::new(
-                ErrorKind::KeychainError,
-                format!("Could not open the OS keychain: {e}"),
-            )
-        })?;
+        let entry =
+            keyring_core::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
+                CommandError::new(
+                    ErrorKind::KeychainError,
+                    format!("Could not open the OS keychain: {e}"),
+                )
+            })?;
         entry.set_password(token).map_err(|e| {
             CommandError::new(
                 ErrorKind::KeychainError,
@@ -181,12 +184,13 @@ impl Keychain for SystemPlatform {
 
     fn clear(&self) -> Result<()> {
         ensure_default_keyring_store()?;
-        let entry = keyring_core::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
-            CommandError::new(
-                ErrorKind::KeychainError,
-                format!("Could not open the OS keychain: {e}"),
-            )
-        })?;
+        let entry =
+            keyring_core::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
+                CommandError::new(
+                    ErrorKind::KeychainError,
+                    format!("Could not open the OS keychain: {e}"),
+                )
+            })?;
         match entry.delete_credential() {
             Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(e) => Err(CommandError::new(
