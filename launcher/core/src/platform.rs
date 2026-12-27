@@ -233,11 +233,16 @@ fn spawn_elevated_windows(exe: &Path, dir: &Path, args: &[String]) -> std::io::R
             CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
         },
         System::Threading::GetProcessId,
-        UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW, SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NOASYNC},
+        UI::Shell::{
+            ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+        },
     };
 
     let wide = |value: &std::ffi::OsStr| {
-        value.encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>()
+        value
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect::<Vec<u16>>()
     };
     let verb = wide(std::ffi::OsStr::new("runas"));
     let file = wide(exe.as_os_str());
@@ -247,7 +252,10 @@ fn spawn_elevated_windows(exe: &Path, dir: &Path, args: &[String]) -> std::io::R
         .map(|argument| quote_windows_argument(argument))
         .collect::<Vec<_>>()
         .join(" ");
-    let parameters = parameters.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let parameters = parameters
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect::<Vec<u16>>();
 
     // ShellExecuteEx may delegate to COM-based shell extensions. This worker thread
     // owns its apartment for the duration of the elevation request.
