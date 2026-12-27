@@ -35,6 +35,13 @@ Steam_Matchmaking_Servers::Steam_Matchmaking_Servers(class Settings *settings, c
 
 static uint32_t server_list_request;
 
+static uint32_t next_server_list_request()
+{
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    uint32_t id = next_server_list_request();
+    return id;
+}
+
 // SAPIE server discovery is an authenticated directory query. It is deliberately
 // separate from the UDP LAN cache used by RequestLANServerList.
 static const char kSapieDirectoryQueryPrefix[] = "sapie.directory-query.v1:";
@@ -43,6 +50,13 @@ static const char kSapieDirectoryResultComplete[] = "sapie.directory-result.v1:c
 static HServerListRequest request_handle(uint32_t value)
 {
     return reinterpret_cast<HServerListRequest>(static_cast<uintptr_t>(value));
+}
+
+// Keep modern opaque handles outside the small integer range used by the
+// legacy EMatchMakingType overloads.
+static HServerListRequest modern_request_handle(uint32_t value)
+{
+    return request_handle(0x80000000u | (value & 0x7fffffffu));
 }
 
 HServerListRequest Steam_Matchmaking_Servers::RequestSapieServerList(
@@ -112,12 +126,11 @@ HServerListRequest Steam_Matchmaking_Servers::RequestInternetServerList(
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
     PRINT_DEBUG("RequestInternetServerList (SAPIE directory)\\n");
-    uint32_t id = ++server_list_request;
-    if (id == 0) id = ++server_list_request;
+    uint32_t id = next_server_list_request();
     // Filters are not silently ignored: the first SAPIE directory revision
     // rejects filtered requests until the matching filter contract is implemented.
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
-        request_handle(id), id, "internet", nFilters == 0);
+        modern_request_handle(id), id, "internet", nFilters == 0);
 }
 
 HServerListRequest Steam_Matchmaking_Servers::RequestLANServerList(
@@ -125,11 +138,10 @@ HServerListRequest Steam_Matchmaking_Servers::RequestLANServerList(
 {
     PRINT_DEBUG("RequestLANServerList %u\\n", iApp);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    uint32_t id = ++server_list_request;
-    if (id == 0) id = ++server_list_request;
+    uint32_t id = next_server_list_request();
     Steam_Matchmaking_Request request;
     request.appid = iApp;
-    request.id = request_handle(id);
+    request.id = modern_request_handle(id);
     request.callbacks = pRequestServersResponse;
     request.source = STEAM_REQUEST_LAN;
     requests.push_back(request);
@@ -141,10 +153,9 @@ HServerListRequest Steam_Matchmaking_Servers::RequestFriendsServerList(
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
     PRINT_DEBUG("RequestFriendsServerList (SAPIE directory)\\n");
-    uint32_t id = ++server_list_request;
-    if (id == 0) id = ++server_list_request;
+    uint32_t id = next_server_list_request();
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
-        request_handle(id), id, "friends", nFilters == 0 && ppchFilters == NULL);
+        modern_request_handle(id), id, "friends", nFilters == 0 && ppchFilters == NULL);
 }
 
 HServerListRequest Steam_Matchmaking_Servers::RequestFavoritesServerList(
@@ -152,8 +163,7 @@ HServerListRequest Steam_Matchmaking_Servers::RequestFavoritesServerList(
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
     PRINT_DEBUG("RequestFavoritesServerList unsupported\\n");
-    uint32_t id = ++server_list_request;
-    if (id == 0) id = ++server_list_request;
+    uint32_t id = next_server_list_request();
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
         request_handle(id), id, NULL, false);
 }
@@ -163,8 +173,7 @@ HServerListRequest Steam_Matchmaking_Servers::RequestHistoryServerList(
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
     PRINT_DEBUG("RequestHistoryServerList unsupported\\n");
-    uint32_t id = ++server_list_request;
-    if (id == 0) id = ++server_list_request;
+    uint32_t id = next_server_list_request();
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
         request_handle(id), id, NULL, false);
 }
@@ -174,8 +183,7 @@ HServerListRequest Steam_Matchmaking_Servers::RequestSpectatorServerList(
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
     PRINT_DEBUG("RequestSpectatorServerList unsupported\\n");
-    uint32_t id = ++server_list_request;
-    if (id == 0) id = ++server_list_request;
+    uint32_t id = next_server_list_request();
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
         request_handle(id), id, NULL, false);
 }
@@ -207,7 +215,7 @@ void Steam_Matchmaking_Servers::RequestOldServerList(
     const char *mode = NULL;
     if (type == eInternetServer) mode = "internet";
     else if (type == eFriendsServer) mode = "friends";
-    uint32_t correlation = 0x80000000u | ((++server_list_request) & 0x7fffffffu);
+    uint32_t correlation = 0x80000000u | (next_server_list_request() & 0x7fffffffu);
     if (correlation == 0x80000000u) correlation |= 1u;
     RequestSapieServerList(iApp, NULL, pRequestServersResponse, handle,
         correlation, mode, supported && mode != NULL);
@@ -625,13 +633,13 @@ void Steam_Matchmaking_Servers::RunCallbacks()
     for (auto &request : completed_requests) {
         int index = 0;
         if (request.callbacks) {
-            for (const auto &server : request.gameservers_filtered) {
+            for (size_t item = 0; item < request.gameservers_filtered.size(); ++item) {
                 request.callbacks->ServerResponded(request.id, index++);
             }
             request.callbacks->RefreshComplete(request.id, request.result);
         }
         if (request.old_callbacks) {
-            for (const auto &server : request.gameservers_filtered) {
+            for (size_t item = 0; item < request.gameservers_filtered.size(); ++item) {
                 request.old_callbacks->ServerResponded(index++);
             }
             request.old_callbacks->RefreshComplete(request.result);
