@@ -94,7 +94,7 @@ Acceptance criteria: integration tests prove that integer/float stats and achiev
 
 ## Workstream 4 — Client server discovery and browser (V1-04, high)
 
-Implement ISteamMatchmakingServers using SAPIE's own server-discovery infrastructure. SAPIE's Go server is the discovery service; clients must not depend on DPMS or any external DP/ID Tech master-server service.
+Implement ISteamMatchmakingServers using SAPIE's own server-discovery infrastructure. SAPIE's Go server is the Internet discovery service; clients must not depend on DPMS or any external DP/ID Tech master-server service.
 
 - Provide distinct Internet, LAN, Friends, Favorites, History, and Spectator query semantics where supported.
 - Internet discovery queries SAPIE's server directory/API and returns SAPIE-registered game servers.
@@ -104,13 +104,7 @@ Implement ISteamMatchmakingServers using SAPIE's own server-discovery infrastruc
 - Implement server details and player-detail retrieval with explicit unsupported/error behavior where data is unavailable.
 - Keep server discovery separate from lobby matchmaking and gameplay transport.
 
-- Provide distinct Internet, LAN, Friends, Favorites, History, and Spectator query semantics where supported.
-- Do not route every list method through the LAN implementation.
-- Define refresh lifecycle, cancellation, result ordering, duplicate handling, and callback delivery.
-- Implement server details and player-detail retrieval with explicit unsupported/error behavior where data is unavailable.
-- Define the discovery provider/protocol and its relationship to the DPMS service; do not conflate it with lobby matchmaking or gameplay transport.
-
-Acceptance criteria: tests demonstrate that each supported list source has its own semantics, refresh and cancellation behave correctly, and callbacks return valid result data. Internet discovery is verified against a running service.
+Acceptance criteria: tests demonstrate that each supported list source has its own semantics, refresh and cancellation behave correctly, and callbacks return valid result data. Internet discovery is verified against SAPIE's running Go server.
 
 ## Workstream 5 — P2P networking validation (V1-05, high)
 
