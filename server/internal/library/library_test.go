@@ -48,7 +48,7 @@ func validFixture(t *testing.T, root string) {
 	archive := []byte("data")
 	writeFixture(t, root, "123456/metadata_art/poster.webp", poster)
 	writeFixture(t, root, "123456/game.tar.gz", archive)
-	writeFixture(t, root, "123456/manifests/base.files.json", mustJSON(t, map[string]any{"schema_version":1,"artifact_id":"base","files":[]any{map[string]any{"path":"bin/game.exe","archive_path":"bin/game.exe","type":"file","size_bytes":len(archive),"sha256":sha256Hex(archive)}}}))
+	writeFixture(t, root, "123456/manifests/base.files.json", mustJSON(t, map[string]any{"schema_version": 1, "artifact_id": "base", "files": []any{map[string]any{"path": "bin/game.exe", "archive_path": "bin/game.exe", "type": "file", "size_bytes": len(archive), "sha256": sha256Hex(archive)}}}))
 
 	manifest := map[string]any{
 		"schema_version": 1,
@@ -62,7 +62,7 @@ func validFixture(t *testing.T, root string) {
 			"screenshots": []any{},
 		}},
 		"installation": map[string]any{
-			"game_root": "${GAME_ROOT}",
+			"game_root":          "${GAME_ROOT}",
 			"required_artifacts": []string{"base"},
 			"artifacts": []any{map[string]any{
 				"id": "base", "file": "game.tar.gz", "kind": "base_package",
@@ -74,22 +74,22 @@ func validFixture(t *testing.T, root string) {
 				"download": map[string]any{"priority": 100, "depends_on": []any{}},
 				"install": map[string]any{
 					"method": "extract", "destination": map[string]any{"root": "game", "path": "."},
-					"depends_on": map[string]any{"all": []any{}},
+					"depends_on":     map[string]any{"all": []any{}},
 					"write_manifest": "manifests/base.files.json", "overwrite": false,
 				},
 			}},
 		},
 		"execution_policy": map[string]any{
-			"max_base_artifact_size_bytes": int64(maxBaseArtifact),
-			"download_dependencies_gate_download_only": true,
+			"max_base_artifact_size_bytes":                         int64(maxBaseArtifact),
+			"download_dependencies_gate_download_only":             true,
 			"download_artifacts_without_dependencies_concurrently": true,
-			"verify_sha256_before_install": true,
-			"parallel_install_requires_disjoint_write_manifests": true,
-			"unknown_write_manifests_must_install_serially": true,
-			"reject_absolute_archive_paths": true,
-			"reject_parent_directory_traversal": true,
-			"reject_paths_resolving_outside_install_root": true,
-			"reject_dependency_cycles": true,
+			"verify_sha256_before_install":                         true,
+			"parallel_install_requires_disjoint_write_manifests":   true,
+			"unknown_write_manifests_must_install_serially":        true,
+			"reject_absolute_archive_paths":                        true,
+			"reject_parent_directory_traversal":                    true,
+			"reject_paths_resolving_outside_install_root":          true,
+			"reject_dependency_cycles":                             true,
 		},
 	}
 	manifestBytes, err := json.Marshal(manifest)
@@ -98,13 +98,13 @@ func validFixture(t *testing.T, root string) {
 	}
 	writeFixture(t, root, "123456/metadata.json", manifestBytes)
 	index := map[string]any{
-		"schema_version": 1,
+		"schema_version":   1,
 		"library_revision": 7,
-		"updated_at": "2026-12-20T17:00:00Z",
+		"updated_at":       "2026-12-20T17:00:00Z",
 		"games": []any{map[string]any{
 			"id": "123456", "name": "Example Game",
 			"metadata": "123456/metadata.json",
-			"poster": "123456/metadata_art/poster.webp",
+			"poster":   "123456/metadata_art/poster.webp",
 		}},
 	}
 	indexBytes, err := json.Marshal(index)
@@ -196,13 +196,13 @@ func TestAcceptsOneArchiveMemberMappedToMultipleInstallDestinations(t *testing.T
 	install["method"] = "steps"
 	install["steps"] = []any{
 		map[string]any{
-			"method": "extract",
-			"source": "bin",
+			"method":      "extract",
+			"source":      "bin",
 			"destination": map[string]any{"root": "game", "path": "."},
 		},
 		map[string]any{
-			"method": "extract",
-			"source": "bin",
+			"method":      "extract",
+			"source":      "bin",
 			"destination": map[string]any{"root": "game", "path": "zone/maps"},
 		},
 	}
@@ -210,7 +210,7 @@ func TestAcceptsOneArchiveMemberMappedToMultipleInstallDestinations(t *testing.T
 	archiveContents := []byte("data")
 	writeManifest := map[string]any{
 		"schema_version": 1,
-		"artifact_id": "base",
+		"artifact_id":    "base",
 		"files": []any{
 			map[string]any{
 				"path": "game.exe", "archive_path": "bin/game.exe", "type": "file",
@@ -449,7 +449,7 @@ func TestValidateRelativePathRejectsWindowsPathAliases(t *testing.T) {
 
 func TestRejectsInvalidDownloadDependencyMetadata(t *testing.T) {
 	cases := []struct {
-		name string
+		name       string
 		dependency map[string]any
 	}{
 		{name: "unsupported status", dependency: map[string]any{"artifact_id": "base", "status": "installed"}},
@@ -462,9 +462,13 @@ func TestRejectsInvalidDownloadDependencyMetadata(t *testing.T) {
 			validFixture(t, root)
 			metadataPath := filepath.Join(root, "123456/metadata.json")
 			data, err := os.ReadFile(metadataPath)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			var metadata map[string]any
-			if err := json.Unmarshal(data, &metadata); err != nil { t.Fatal(err) }
+			if err := json.Unmarshal(data, &metadata); err != nil {
+				t.Fatal(err)
+			}
 			installation := metadata["installation"].(map[string]any)
 			artifacts := installation["artifacts"].([]any)
 			artifact := artifacts[0].(map[string]any)
@@ -473,7 +477,9 @@ func TestRejectsInvalidDownloadDependencyMetadata(t *testing.T) {
 			writeFixture(t, root, "123456/metadata.json", mustJSON(t, metadata))
 
 			handler, err := Handler(root)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			response := callLibrary(handler, http.MethodGet, "/api/v1/library/123456/metadata.json")
 			if response.Code != http.StatusServiceUnavailable {
 				t.Fatalf("invalid download metadata returned %d, want 503: %s", response.Code, response.Body.String())
@@ -484,7 +490,7 @@ func TestRejectsInvalidDownloadDependencyMetadata(t *testing.T) {
 
 func TestRejectsInvalidGameRootDescriptionAndExecutionPolicy(t *testing.T) {
 	cases := []struct {
-		name string
+		name   string
 		mutate func(map[string]any)
 	}{
 		{
@@ -522,14 +528,20 @@ func TestRejectsInvalidGameRootDescriptionAndExecutionPolicy(t *testing.T) {
 			validFixture(t, root)
 			metadataPath := filepath.Join(root, "123456/metadata.json")
 			data, err := os.ReadFile(metadataPath)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			var metadata map[string]any
-			if err := json.Unmarshal(data, &metadata); err != nil { t.Fatal(err) }
+			if err := json.Unmarshal(data, &metadata); err != nil {
+				t.Fatal(err)
+			}
 			testCase.mutate(metadata)
 			writeFixture(t, root, "123456/metadata.json", mustJSON(t, metadata))
 
 			handler, err := Handler(root)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			response := callLibrary(handler, http.MethodGet, "/api/v1/library/123456/metadata.json")
 			if response.Code != http.StatusServiceUnavailable {
 				t.Fatalf("invalid metadata returned %d, want 503: %s", response.Code, response.Body.String())

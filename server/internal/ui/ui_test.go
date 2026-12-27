@@ -180,10 +180,10 @@ func TestProxyAllowsUserRoutesOnly(t *testing.T) {
 	}
 	status, body = call(http.MethodGet, "/api/v1/library", "", "")
 	var emptyCatalog struct {
-		SchemaVersion  int               `json:"schema_version"`
+		SchemaVersion   int               `json:"schema_version"`
 		LibraryRevision int64             `json:"library_revision"`
-		UpdatedAt      string             `json:"updated_at"`
-		Games          []json.RawMessage  `json:"games"`
+		UpdatedAt       string            `json:"updated_at"`
+		Games           []json.RawMessage `json:"games"`
 	}
 	if status != http.StatusOK || strings.Contains(body, "SPA") {
 		t.Fatalf("public library route = %d: %s", status, body)

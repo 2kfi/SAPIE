@@ -18,43 +18,64 @@ import (
 )
 
 type rawMetadata struct {
-	SchemaVersion int `json:"schema_version"`
-	GameID string `json:"game_id"`
-	Game Game `json:"game"`
-	MetadataArt struct {
+	SchemaVersion int    `json:"schema_version"`
+	GameID        string `json:"game_id"`
+	Game          Game   `json:"game"`
+	MetadataArt   struct {
 		Assets map[string]json.RawMessage `json:"assets"`
 	} `json:"metadata_art"`
 	Installation struct {
-		GameRoot string `json:"game_root"`
-		RequiredArtifacts []string `json:"required_artifacts"`
-		Artifacts []Artifact `json:"artifacts"`
+		GameRoot          string     `json:"game_root"`
+		RequiredArtifacts []string   `json:"required_artifacts"`
+		Artifacts         []Artifact `json:"artifacts"`
 	} `json:"installation"`
 	ExecutionPolicy map[string]any `json:"execution_policy"`
 }
 
 func ValidateGameDir(directory, expectedID string) error {
-	if !gameIDValid(expectedID) { return fmt.Errorf("game ID must be exactly six decimal digits") }
-	metadataPath:=filepath.Join(directory,"metadata.json")
-	data,err:=os.ReadFile(metadataPath);if err!=nil{return fmt.Errorf("metadata.json: %w",err)}
-	if err:=schema.Validate("metadata-v1",data);err!=nil{return fmt.Errorf("metadata.json schema: %w",err)}
+	if !gameIDValid(expectedID) {
+		return fmt.Errorf("game ID must be exactly six decimal digits")
+	}
+	metadataPath := filepath.Join(directory, "metadata.json")
+	data, err := os.ReadFile(metadataPath)
+	if err != nil {
+		return fmt.Errorf("metadata.json: %w", err)
+	}
+	if err := schema.Validate("metadata-v1", data); err != nil {
+		return fmt.Errorf("metadata.json schema: %w", err)
+	}
 	var metadata rawMetadata
-	if err:=json.Unmarshal(data,&metadata);err!=nil{return err}
-	if metadata.GameID!=expectedID {return fmt.Errorf("metadata game_id %q does not match directory ID %q",metadata.GameID,expectedID)}
-	if strings.TrimSpace(metadata.Game.FriendlyName)=="" {return fmt.Errorf("game.friendly_name is required")}
+	if err := json.Unmarshal(data, &metadata); err != nil {
+		return err
+	}
+	if metadata.GameID != expectedID {
+		return fmt.Errorf("metadata game_id %q does not match directory ID %q", metadata.GameID, expectedID)
+	}
+	if strings.TrimSpace(metadata.Game.FriendlyName) == "" {
+		return fmt.Errorf("game.friendly_name is required")
+	}
 	if metadata.Installation.GameRoot != "${GAME_ROOT}" {
 		return fmt.Errorf("installation.game_root must be ${GAME_ROOT}")
 	}
 	if err := validateExecutionPolicy(metadata.ExecutionPolicy); err != nil {
 		return fmt.Errorf("execution_policy: %w", err)
-}
-	if metadata.Game.IsSteamGame {
-		if metadata.Game.Steam==nil || metadata.Game.Steam.AppID==0 {return fmt.Errorf("Steam games require game.steam.appid")}
-	} else if metadata.Game.Steam!=nil {return fmt.Errorf("non-Steam games must omit game.steam")}
-	if metadata.Game.ReleaseDate!="" {
-		if len(metadata.Game.ReleaseDate)!=10 {return fmt.Errorf("game.release_date must use YYYY-MM-DD")}
 	}
-	assets,err:=decodeAssets(metadata.MetadataArt.Assets)
-	if err!=nil{return err}
+	if metadata.Game.IsSteamGame {
+		if metadata.Game.Steam == nil || metadata.Game.Steam.AppID == 0 {
+			return fmt.Errorf("Steam games require game.steam.appid")
+		}
+	} else if metadata.Game.Steam != nil {
+		return fmt.Errorf("non-Steam games must omit game.steam")
+	}
+	if metadata.Game.ReleaseDate != "" {
+		if len(metadata.Game.ReleaseDate) != 10 {
+			return fmt.Errorf("game.release_date must use YYYY-MM-DD")
+		}
+	}
+	assets, err := decodeAssets(metadata.MetadataArt.Assets)
+	if err != nil {
+		return err
+	}
 	if description, exists := assets["description"]; exists {
 		if metadata.Game.DescriptionPath == "" || metadata.Game.DescriptionPath != description.Path {
 			return fmt.Errorf("game.description_path must reference metadata_art.assets.description")
@@ -73,34 +94,67 @@ func ValidateGameDir(directory, expectedID string) error {
 			return fmt.Errorf("game.description_path does not match the description asset descriptor")
 		}
 	}
-	for name,asset:=range assets {
-		clean,err:=cleanRelative(asset.Path);if err!=nil || !strings.HasPrefix(clean,"metadata_art/") {return fmt.Errorf("metadata artwork %s has an unsafe path %q",name,asset.Path)}
-		filePath:=filepath.Join(directory,filepath.FromSlash(clean))
-		info,err:=os.Lstat(filePath);if err!=nil{return fmt.Errorf("metadata artwork %s (%s): %w",name,clean,err)}
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink!=0 {return fmt.Errorf("metadata artwork %s is not a regular file",name)}
-		size,hash,err:=shaFile(filePath);if err!=nil{return err}
-		if size!=asset.Size || !strings.EqualFold(hash,asset.SHA256) {return fmt.Errorf("metadata artwork %s size/hash mismatch",name)}
+	for name, asset := range assets {
+		clean, err := cleanRelative(asset.Path)
+		if err != nil || !strings.HasPrefix(clean, "metadata_art/") {
+			return fmt.Errorf("metadata artwork %s has an unsafe path %q", name, asset.Path)
+		}
+		filePath := filepath.Join(directory, filepath.FromSlash(clean))
+		info, err := os.Lstat(filePath)
+		if err != nil {
+			return fmt.Errorf("metadata artwork %s (%s): %w", name, clean, err)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("metadata artwork %s is not a regular file", name)
+		}
+		size, hash, err := shaFile(filePath)
+		if err != nil {
+			return err
+		}
+		if size != asset.Size || !strings.EqualFold(hash, asset.SHA256) {
+			return fmt.Errorf("metadata artwork %s size/hash mismatch", name)
+		}
 	}
-	if len(metadata.Installation.Artifacts)==0 {return fmt.Errorf("installation.artifacts must contain at least one artifact")}
-	if len(metadata.Installation.RequiredArtifacts)==0 {return fmt.Errorf("installation.required_artifacts must contain at least one artifact")}
-	ids:=make(map[string]Artifact,len(metadata.Installation.Artifacts))
-	for _,item:=range metadata.Installation.Artifacts {
-		if item.ID=="" {return fmt.Errorf("artifact ID is empty")}
-		if _,exists:=ids[item.ID];exists{return fmt.Errorf("duplicate artifact ID %q",item.ID)}
-		ids[item.ID]=item
+	if len(metadata.Installation.Artifacts) == 0 {
+		return fmt.Errorf("installation.artifacts must contain at least one artifact")
 	}
-	required:=make(map[string]bool,len(metadata.Installation.RequiredArtifacts))
-	for _,id:=range metadata.Installation.RequiredArtifacts {
-		if _,exists:=ids[id];!exists{return fmt.Errorf("required_artifacts references missing artifact %q",id)}
-		if required[id] {return fmt.Errorf("duplicate required artifact %q",id)}
-		required[id]=true
+	if len(metadata.Installation.RequiredArtifacts) == 0 {
+		return fmt.Errorf("installation.required_artifacts must contain at least one artifact")
 	}
-	for id,item:=range ids {
-		if required[id]!=item.RequiredForGameInstall {return fmt.Errorf("artifact %s required flag does not match installation.required_artifacts",id)}
-		if err:=validateArtifact(directory,item,ids,expectedID);err!=nil{return err}
+	ids := make(map[string]Artifact, len(metadata.Installation.Artifacts))
+	for _, item := range metadata.Installation.Artifacts {
+		if item.ID == "" {
+			return fmt.Errorf("artifact ID is empty")
+		}
+		if _, exists := ids[item.ID]; exists {
+			return fmt.Errorf("duplicate artifact ID %q", item.ID)
+		}
+		ids[item.ID] = item
 	}
-	if err:=validateDependencyGraphs(ids,required,expectedID);err!=nil{return err}
-	if err:=validateBaseInstallConflicts(directory,ids);err!=nil{return err}
+	required := make(map[string]bool, len(metadata.Installation.RequiredArtifacts))
+	for _, id := range metadata.Installation.RequiredArtifacts {
+		if _, exists := ids[id]; !exists {
+			return fmt.Errorf("required_artifacts references missing artifact %q", id)
+		}
+		if required[id] {
+			return fmt.Errorf("duplicate required artifact %q", id)
+		}
+		required[id] = true
+	}
+	for id, item := range ids {
+		if required[id] != item.RequiredForGameInstall {
+			return fmt.Errorf("artifact %s required flag does not match installation.required_artifacts", id)
+		}
+		if err := validateArtifact(directory, item, ids, expectedID); err != nil {
+			return err
+		}
+	}
+	if err := validateDependencyGraphs(ids, required, expectedID); err != nil {
+		return err
+	}
+	if err := validateBaseInstallConflicts(directory, ids); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -127,20 +181,26 @@ func validateExecutionPolicy(policy map[string]any) error {
 	return nil
 }
 
-func decodeAssets(values map[string]json.RawMessage) (map[string]Asset,error) {
-	result:=map[string]Asset{}
-	for name,raw:=range values {
-		if name=="screenshots" {
+func decodeAssets(values map[string]json.RawMessage) (map[string]Asset, error) {
+	result := map[string]Asset{}
+	for name, raw := range values {
+		if name == "screenshots" {
 			var entries []Asset
-			if err:=json.Unmarshal(raw,&entries);err!=nil{return nil,fmt.Errorf("metadata_art.assets.screenshots: %w",err)}
-			for i,asset:=range entries { result[fmt.Sprintf("screenshot_%03d",i+1)]=asset }
+			if err := json.Unmarshal(raw, &entries); err != nil {
+				return nil, fmt.Errorf("metadata_art.assets.screenshots: %w", err)
+			}
+			for i, asset := range entries {
+				result[fmt.Sprintf("screenshot_%03d", i+1)] = asset
+			}
 			continue
 		}
 		var asset Asset
-		if err:=json.Unmarshal(raw,&asset);err!=nil{return nil,fmt.Errorf("metadata artwork %s: %w",name,err)}
-		result[name]=asset
+		if err := json.Unmarshal(raw, &asset); err != nil {
+			return nil, fmt.Errorf("metadata artwork %s: %w", name, err)
+		}
+		result[name] = asset
 	}
-	return result,nil
+	return result, nil
 }
 
 func validateArtifact(directory string, item Artifact, ids map[string]Artifact, gameID string) error {
@@ -300,130 +360,244 @@ func validateArtifact(directory string, item Artifact, ids map[string]Artifact, 
 }
 
 func validateInstall(item Artifact) error {
-	install:=item.Install
-	if install.WriteManifest=="" {return fmt.Errorf("install.write_manifest is required")}
+	install := item.Install
+	if install.WriteManifest == "" {
+		return fmt.Errorf("install.write_manifest is required")
+	}
 	switch install.Method {
 	case "extract":
-		if install.Destination==nil || len(install.Steps)>0 {return fmt.Errorf("extract method requires one destination and no steps")}
-		if install.Destination.Root!="game" {return fmt.Errorf("only the game installation root is supported")}
-		if _,err:=cleanDestination(install.Destination.Path);err!=nil{return fmt.Errorf("invalid destination: %w",err)}
+		if install.Destination == nil || len(install.Steps) > 0 {
+			return fmt.Errorf("extract method requires one destination and no steps")
+		}
+		if install.Destination.Root != "game" {
+			return fmt.Errorf("only the game installation root is supported")
+		}
+		if _, err := cleanDestination(install.Destination.Path); err != nil {
+			return fmt.Errorf("invalid destination: %w", err)
+		}
 	case "steps":
-		if install.Destination!=nil || len(install.Steps)==0 {return fmt.Errorf("steps method requires steps and no single destination")}
-		for index,step:=range install.Steps {
-			if step.Method!="extract" {return fmt.Errorf("step %d uses unsupported method %q",index,step.Method)}
-			if step.Destination.Root!="game" {return fmt.Errorf("step %d has unsupported destination root",index)}
-			if _,err:=cleanDestination(step.Source);err!=nil{return fmt.Errorf("step %d source: %w",index,err)}
-			if _,err:=cleanDestination(step.Destination.Path);err!=nil{return fmt.Errorf("step %d destination: %w",index,err)}
+		if install.Destination != nil || len(install.Steps) == 0 {
+			return fmt.Errorf("steps method requires steps and no single destination")
+		}
+		for index, step := range install.Steps {
+			if step.Method != "extract" {
+				return fmt.Errorf("step %d uses unsupported method %q", index, step.Method)
+			}
+			if step.Destination.Root != "game" {
+				return fmt.Errorf("step %d has unsupported destination root", index)
+			}
+			if _, err := cleanDestination(step.Source); err != nil {
+				return fmt.Errorf("step %d source: %w", index, err)
+			}
+			if _, err := cleanDestination(step.Destination.Path); err != nil {
+				return fmt.Errorf("step %d destination: %w", index, err)
+			}
 		}
 	default:
-		return fmt.Errorf("unsupported install method %q",install.Method)
+		return fmt.Errorf("unsupported install method %q", install.Method)
 	}
 	return nil
 }
 
 func verifyArchive(archivePath, artifactID string, files map[string]FileEntry) error {
-	file,err:=os.Open(archivePath);if err!=nil{return err}
+	file, err := os.Open(archivePath)
+	if err != nil {
+		return err
+	}
 	defer file.Close()
-	gz,err:=gzip.NewReader(file);if err!=nil{return fmt.Errorf("artifact %s is not a valid gzip archive: %w",artifactID,err)}
+	gz, err := gzip.NewReader(file)
+	if err != nil {
+		return fmt.Errorf("artifact %s is not a valid gzip archive: %w", artifactID, err)
+	}
 	defer gz.Close()
-	reader:=tar.NewReader(gz)
-	found:=map[string]bool{}
+	reader := tar.NewReader(gz)
+	found := map[string]bool{}
 	var expanded int64
-	count:=0
+	count := 0
 	for {
-		header,err:=reader.Next()
-		if err==io.EOF{break}
-		if err!=nil{return fmt.Errorf("artifact %s TAR: %w",artifactID,err)}
+		header, err := reader.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("artifact %s TAR: %w", artifactID, err)
+		}
 		count++
-		if count>maxSourceFiles{return fmt.Errorf("artifact %s contains too many archive entries",artifactID)}
-		name,err:=cleanRelative(header.Name);if err!=nil{return fmt.Errorf("artifact %s archive path %q is unsafe: %w",artifactID,header.Name,err)}
+		if count > maxSourceFiles {
+			return fmt.Errorf("artifact %s contains too many archive entries", artifactID)
+		}
+		name, err := cleanRelative(header.Name)
+		if err != nil {
+			return fmt.Errorf("artifact %s archive path %q is unsafe: %w", artifactID, header.Name, err)
+		}
 		switch header.Typeflag {
-		case tar.TypeReg,tar.TypeRegA:
-			entry,exists:=files[name]
-			if !exists{return fmt.Errorf("artifact %s archive contains unmanifested file %s",artifactID,name)}
-			if found[name]{return fmt.Errorf("artifact %s archive contains duplicate file %s",artifactID,name)}
-			if header.Size<0{return fmt.Errorf("artifact %s file %s has negative size",artifactID,name)}
-			if header.Size!=entry.Size{return fmt.Errorf("artifact %s file %s size differs from its write manifest",artifactID,name)}
-			if entry.Mode!=0 && uint32(header.Mode&0o777)!=entry.Mode{return fmt.Errorf("artifact %s file %s mode differs from its write manifest",artifactID,name)}
-			hash:=sha256.New()
-			written,err:=io.Copy(hash,io.LimitReader(reader,header.Size+1));if err!=nil{return err}
-			if written!=header.Size{return fmt.Errorf("artifact %s file %s is truncated",artifactID,name)}
-			if !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)),entry.SHA256){return fmt.Errorf("artifact %s file %s SHA-256 differs from its write manifest",artifactID,name)}
-			found[name]=true
-			expanded+=written
-			if expanded>maxExpandedBytes{return fmt.Errorf("artifact %s expands beyond the %d byte limit",artifactID,maxExpandedBytes)}
+		case tar.TypeReg, tar.TypeRegA:
+			entry, exists := files[name]
+			if !exists {
+				return fmt.Errorf("artifact %s archive contains unmanifested file %s", artifactID, name)
+			}
+			if found[name] {
+				return fmt.Errorf("artifact %s archive contains duplicate file %s", artifactID, name)
+			}
+			if header.Size < 0 {
+				return fmt.Errorf("artifact %s file %s has negative size", artifactID, name)
+			}
+			if header.Size != entry.Size {
+				return fmt.Errorf("artifact %s file %s size differs from its write manifest", artifactID, name)
+			}
+			if entry.Mode != 0 && uint32(header.Mode&0o777) != entry.Mode {
+				return fmt.Errorf("artifact %s file %s mode differs from its write manifest", artifactID, name)
+			}
+			hash := sha256.New()
+			written, err := io.Copy(hash, io.LimitReader(reader, header.Size+1))
+			if err != nil {
+				return err
+			}
+			if written != header.Size {
+				return fmt.Errorf("artifact %s file %s is truncated", artifactID, name)
+			}
+			if !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), entry.SHA256) {
+				return fmt.Errorf("artifact %s file %s SHA-256 differs from its write manifest", artifactID, name)
+			}
+			found[name] = true
+			expanded += written
+			if expanded > maxExpandedBytes {
+				return fmt.Errorf("artifact %s expands beyond the %d byte limit", artifactID, maxExpandedBytes)
+			}
 		default:
-			return fmt.Errorf("artifact %s contains unsupported TAR entry %s (type %d)",artifactID,name,header.Typeflag)
+			return fmt.Errorf("artifact %s contains unsupported TAR entry %s (type %d)", artifactID, name, header.Typeflag)
 		}
 	}
-	if len(found)!=len(files){for name:=range files{if !found[name]{return fmt.Errorf("artifact %s write manifest references missing archive file %s",artifactID,name)}}}
+	if len(found) != len(files) {
+		for name := range files {
+			if !found[name] {
+				return fmt.Errorf("artifact %s write manifest references missing archive file %s", artifactID, name)
+			}
+		}
+	}
 	return nil
 }
 
-func validateDependencyGraphs(ids map[string]Artifact,required map[string]bool,gameID string) error {
-	downloadEdges:=map[string][]string{}
-	installEdges:=map[string][]string{}
-	for id,item:=range ids {
-		for _,dependency:=range item.Download.DependsOn {
-			downloadEdges[id]=appendUnique(downloadEdges[id],dependency.ArtifactID)
+func validateDependencyGraphs(ids map[string]Artifact, required map[string]bool, gameID string) error {
+	downloadEdges := map[string][]string{}
+	installEdges := map[string][]string{}
+	for id, item := range ids {
+		for _, dependency := range item.Download.DependsOn {
+			downloadEdges[id] = appendUnique(downloadEdges[id], dependency.ArtifactID)
 		}
 		var conditions []string
-		if err:=collectDependencyRefs(item.Install.DependsOn,ids,gameID,&conditions);err!=nil{return fmt.Errorf("artifact %s: %w",id,err)}
+		if err := collectDependencyRefs(item.Install.DependsOn, ids, gameID, &conditions); err != nil {
+			return fmt.Errorf("artifact %s: %w", id, err)
+		}
 		// A game-installed condition is a barrier over every required base artifact.
-		for _,raw:=range conditions {
-			if strings.HasPrefix(raw,"game:") {
-				for requiredID:=range required{installEdges[id]=appendUnique(installEdges[id],requiredID)}
-			} else if strings.HasPrefix(raw,"artifact:") {
-				installEdges[id]=appendUnique(installEdges[id],strings.TrimPrefix(raw,"artifact:"))
+		for _, raw := range conditions {
+			if strings.HasPrefix(raw, "game:") {
+				for requiredID := range required {
+					installEdges[id] = appendUnique(installEdges[id], requiredID)
+				}
+			} else if strings.HasPrefix(raw, "artifact:") {
+				installEdges[id] = appendUnique(installEdges[id], strings.TrimPrefix(raw, "artifact:"))
 			}
 		}
 	}
-	if err:=detectCycles(downloadEdges,"download");err!=nil{return err}
-	if err:=detectCycles(installEdges,"installation");err!=nil{return err}
+	if err := detectCycles(downloadEdges, "download"); err != nil {
+		return err
+	}
+	if err := detectCycles(installEdges, "installation"); err != nil {
+		return err
+	}
 	return nil
 }
 
-func collectDependencyRefs(expression any,ids map[string]Artifact,gameID string,refs *[]string) error {
-	object,ok:=expression.(map[string]any);if !ok{return fmt.Errorf("dependency expression must be an object")}
-	for operator,raw:=range object {
-		if operator=="all" || operator=="any" {
-			children,ok:=raw.([]any);if !ok{return fmt.Errorf("%s must be an array",operator)}
-			for _,child:=range children {
-				condition,ok:=child.(map[string]any);if !ok{return fmt.Errorf("dependency condition must be an object")}
-				if _,nested:=condition["all"];nested {if err:=collectDependencyRefs(condition,ids,gameID,refs);err!=nil{return err};continue}
-				if _,nested:=condition["any"];nested {if err:=collectDependencyRefs(condition,ids,gameID,refs);err!=nil{return err};continue}
-				kind,_:=condition["type"].(string)
+func collectDependencyRefs(expression any, ids map[string]Artifact, gameID string, refs *[]string) error {
+	object, ok := expression.(map[string]any)
+	if !ok {
+		return fmt.Errorf("dependency expression must be an object")
+	}
+	for operator, raw := range object {
+		if operator == "all" || operator == "any" {
+			children, ok := raw.([]any)
+			if !ok {
+				return fmt.Errorf("%s must be an array", operator)
+			}
+			for _, child := range children {
+				condition, ok := child.(map[string]any)
+				if !ok {
+					return fmt.Errorf("dependency condition must be an object")
+				}
+				if _, nested := condition["all"]; nested {
+					if err := collectDependencyRefs(condition, ids, gameID, refs); err != nil {
+						return err
+					}
+					continue
+				}
+				if _, nested := condition["any"]; nested {
+					if err := collectDependencyRefs(condition, ids, gameID, refs); err != nil {
+						return err
+					}
+					continue
+				}
+				kind, _ := condition["type"].(string)
 				switch kind {
 				case "artifact":
-					id,_:=condition["artifact_id"].(string)
-					if _,exists:=ids[id];!exists{return fmt.Errorf("installation dependency references missing artifact %q",id)}
-					*refs=append(*refs,"artifact:"+id)
+					id, _ := condition["artifact_id"].(string)
+					if _, exists := ids[id]; !exists {
+						return fmt.Errorf("installation dependency references missing artifact %q", id)
+					}
+					*refs = append(*refs, "artifact:"+id)
 				case "game":
-					id,_:=condition["game_id"].(string)
-					if id!=gameID{return fmt.Errorf("installation dependency references game %q, expected %q",id,gameID)}
-					*refs=append(*refs,"game:"+id)
-				default:return fmt.Errorf("dependency type must be game or artifact")
+					id, _ := condition["game_id"].(string)
+					if id != gameID {
+						return fmt.Errorf("installation dependency references game %q, expected %q", id, gameID)
+					}
+					*refs = append(*refs, "game:"+id)
+				default:
+					return fmt.Errorf("dependency type must be game or artifact")
 				}
 			}
-		} else {return fmt.Errorf("unsupported dependency operator %q",operator)}
+		} else {
+			return fmt.Errorf("unsupported dependency operator %q", operator)
+		}
 	}
 	return nil
 }
 
-func detectCycles(edges map[string][]string,label string) error {
-	const(white=0;gray=1;black=2)
-	state:=map[string]int{}
+func detectCycles(edges map[string][]string, label string) error {
+	const (
+		white = 0
+		gray  = 1
+		black = 2
+	)
+	state := map[string]int{}
 	var visit func(string) error
-	visit=func(node string)error{
-		if state[node]==gray{return fmt.Errorf("%s dependency cycle contains %s",label,node)}
-		if state[node]==black{return nil}
-		state[node]=gray
-		for _,next:=range edges[node]{if err:=visit(next);err!=nil{return err}}
-		state[node]=black
+	visit = func(node string) error {
+		if state[node] == gray {
+			return fmt.Errorf("%s dependency cycle contains %s", label, node)
+		}
+		if state[node] == black {
+			return nil
+		}
+		state[node] = gray
+		for _, next := range edges[node] {
+			if err := visit(next); err != nil {
+				return err
+			}
+		}
+		state[node] = black
 		return nil
 	}
-	keys:=make([]string,0,len(edges));for key:=range edges{keys=append(keys,key)};sort.Strings(keys)
-	for _,key:=range keys{if state[key]==white{if err:=visit(key);err!=nil{return err}}}
+	keys := make([]string, 0, len(edges))
+	for key := range edges {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if state[key] == white {
+			if err := visit(key); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
@@ -433,30 +607,43 @@ func pathsConflict(left, right string) bool {
 	return left == right || strings.HasPrefix(left, right+"/") || strings.HasPrefix(right, left+"/")
 }
 
-func validateBaseInstallConflicts(directory string,ids map[string]Artifact) error {
-	type owner struct{artifact,path string}
-	seen:=[]owner{}
-	for id,item:=range ids {
-		if item.Kind!="base_package" || !item.RequiredForGameInstall{continue}
-		data,err:=os.ReadFile(filepath.Join(directory,filepath.FromSlash(item.Install.WriteManifest)));if err!=nil{return err}
+func validateBaseInstallConflicts(directory string, ids map[string]Artifact) error {
+	type owner struct{ artifact, path string }
+	seen := []owner{}
+	for id, item := range ids {
+		if item.Kind != "base_package" || !item.RequiredForGameInstall {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(directory, filepath.FromSlash(item.Install.WriteManifest)))
+		if err != nil {
+			return err
+		}
 		var manifest FileManifest
-		if err:=json.Unmarshal(data,&manifest);err!=nil{return err}
-		for _,entry:=range manifest.Files {
-			current:=strings.ToLower(path.Clean(entry.Path))
-			for _,previous:=range seen {
-				prior:=strings.ToLower(path.Clean(previous.path))
-				if current==prior || strings.HasPrefix(current,prior+"/") || strings.HasPrefix(prior,current+"/") {
-					return fmt.Errorf("base packages %s and %s have conflicting output paths %s and %s",previous.artifact,id,previous.path,entry.Path)
+		if err := json.Unmarshal(data, &manifest); err != nil {
+			return err
+		}
+		for _, entry := range manifest.Files {
+			current := strings.ToLower(path.Clean(entry.Path))
+			for _, previous := range seen {
+				prior := strings.ToLower(path.Clean(previous.path))
+				if current == prior || strings.HasPrefix(current, prior+"/") || strings.HasPrefix(prior, current+"/") {
+					return fmt.Errorf("base packages %s and %s have conflicting output paths %s and %s", previous.artifact, id, previous.path, entry.Path)
 				}
 			}
-			seen=append(seen,owner{id,entry.Path})
+			seen = append(seen, owner{id, entry.Path})
 		}
 	}
 	return nil
 }
 
 func isSHA256(value string) bool {
-	if len(value)!=64{return false}
-	for _,char:=range value {if !(char>='0'&&char<='9'||char>='a'&&char<='f'||char>='A'&&char<='F'){return false}}
+	if len(value) != 64 {
+		return false
+	}
+	for _, char := range value {
+		if !(char >= '0' && char <= '9' || char >= 'a' && char <= 'f' || char >= 'A' && char <= 'F') {
+			return false
+		}
+	}
 	return true
 }
