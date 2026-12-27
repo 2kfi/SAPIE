@@ -301,8 +301,10 @@ int main()
     CHECK_REJECTED_VERSION("GetISteamRemotePlay rejects unknown version", client->GetISteamRemotePlay(user, pipe, "STEAMREMOTEPLAY_INTERFACE_VERSION999"));
     CHECK_REJECTED_VERSION("GetISteamRemotePlay rejects malformed version", client->GetISteamRemotePlay(user, pipe, "STEAMREMOTEPLAY_INTERFACE_VERSION002-extra"));
     CHECK_REJECTED_VERSION("SteamGameServerInternal_CreateInterface rejects null", SteamGameServerInternal_CreateInterface(NULL));
-    CHECK_REJECTED_VERSION("SteamGameServerInternal_CreateInterface rejects unknown", SteamGameServerInternal_CreateInterface("SteamGameServer999"));
-    CHECK_REJECTED_VERSION("SteamGameServerInternal_CreateInterface rejects malformed", SteamGameServerInternal_CreateInterface("SteamGameServer014-extra"));
+    CHECK_REJECTED_VERSION("SteamGameServerInternal_CreateInterface rejects unknown", SteamGameServerInternal_CreateInterface("SteamClient999"));
+    CHECK_REJECTED_VERSION("SteamGameServerInternal_CreateInterface rejects malformed", SteamGameServerInternal_CreateInterface("SteamClient020-extra"));
+    check("SteamGameServerInternal_CreateInterface preserves exact SteamClient020 route",
+          SteamGameServerInternal_CreateInterface("SteamClient020") != NULL);
 #undef CHECK_REJECTED_VERSION
 
     /* Empty version strings must never be treated as a default/current version. */
