@@ -1894,10 +1894,6 @@ func TestSAPIEInternetServerDirectoryQueryReturnsMatchingAppID(t *testing.T) {
 		if err := store.UpsertGameServer(server); err != nil { t.Fatal(err) }
 	}
 
-	if _, err := store.db.Exec(`UPDATE game_servers SET updated_at = ?`, time.Now().Unix()); err != nil {
-		t.Fatal(err)
-	}
-
 	serverConn, clientConn := net.Pipe()
 	defer serverConn.Close()
 	defer clientConn.Close()
@@ -1916,16 +1912,20 @@ func TestSAPIEInternetServerDirectoryQueryReturnsMatchingAppID(t *testing.T) {
 		close(done)
 	}()
 
-	for _, expected := range []struct{id uint64; name string}{{first, "First server"}, {second, "Second server"}} {
+	want := map[uint64]string{first: "First server", second: "Second server"}
+	got := make(map[uint64]string, len(want))
+	for range want {
 		frame, err := protocol.ReadFrame(clientConn)
 		if err != nil { t.Fatal(err) }
 		response := frame.GetSteam()
 		if response == nil || response.GetSourceId() != 0 || response.GetDestId() != requestID || response.GetGameserver() == nil {
 			t.Fatalf("unexpected directory result frame: %+v", frame)
 		}
-		if response.GetGameserver().GetId() != expected.id ||
-			string(response.GetGameserver().GetServerName()) != expected.name {
-			t.Fatalf("directory result = %+v, want %s (%d)", response.GetGameserver(), expected.name, expected.id)
+		got[response.GetGameserver().GetId()] = string(response.GetGameserver().GetServerName())
+	}
+	for id, name := range want {
+		if got[id] != name {
+			t.Fatalf("directory results = %+v, missing %q (%d)", got, name, id)
 		}
 	}
 

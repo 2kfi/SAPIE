@@ -47,6 +47,7 @@ fn metadata_with_required(artifacts: Vec<Artifact>, required: Vec<String>) -> Ga
             ..GameIdentity::default()
         },
         metadata_sources: Vec::new(),
+        compatibility_profiles: Vec::new(),
         metadata_art: MetadataArt::default(),
         installation: Installation {
             game_root: "${GAME_ROOT}".into(),
