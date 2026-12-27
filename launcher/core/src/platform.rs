@@ -4,9 +4,53 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+
 
 const STATE_DIR: &str = "com.sapie.launcher";
+
+// keyring-core separates the credential API from platform stores. Install
+// only the provider for the current OS so unused async zbus providers do not
+// enter the dependency graph.
+fn ensure_default_keyring_store() -> Result<()> {
+    static INITIALIZED: OnceLock<std::result::Result<(), String>> = OnceLock::new();
+
+    match INITIALIZED.get_or_init(|| {
+        #[cfg(target_os = "linux")]
+        {
+            let store = dbus_secret_service_keyring_store::Store::new()
+                .map_err(|error| error.to_string())?;
+            keyring_core::set_default_store(store);
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            let store = windows_native_keyring_store::Store::new()
+                .map_err(|error| error.to_string())?;
+            keyring_core::set_default_store(store);
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let store = apple_native_keyring_store::keychain::Store::new()
+                .map_err(|error| error.to_string())?;
+            keyring_core::set_default_store(store);
+        }
+
+        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+        {
+            return Err("SAPIE has no configured secure credential store for this platform.".to_owned());
+        }
+
+        Ok(())
+    }) {
+        Ok(()) => Ok(()),
+        Err(error) => Err(CommandError::new(
+            ErrorKind::KeychainError,
+            format!("Could not initialize the OS keychain: {error}"),
+        )),
+    }
+}
 
 pub trait Paths: Send + Sync {
     fn data_dir(&self) -> Result<PathBuf>;
@@ -102,7 +146,8 @@ impl Paths for SystemPlatform {
 
 impl Keychain for SystemPlatform {
     fn get(&self) -> Result<Option<String>> {
-        let entry = keyring::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
+        ensure_default_keyring_store()?;
+        let entry = keyring_core::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
             CommandError::new(
                 ErrorKind::KeychainError,
                 format!("Could not open the OS keychain: {e}"),
@@ -110,7 +155,7 @@ impl Keychain for SystemPlatform {
         })?;
         match entry.get_password() {
             Ok(token) => Ok(Some(token)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(e) => Err(CommandError::new(
                 ErrorKind::KeychainError,
                 format!("Could not read the session token: {e}"),
@@ -119,7 +164,8 @@ impl Keychain for SystemPlatform {
     }
 
     fn set(&self, token: &str) -> Result<()> {
-        let entry = keyring::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
+        ensure_default_keyring_store()?;
+        let entry = keyring_core::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
             CommandError::new(
                 ErrorKind::KeychainError,
                 format!("Could not open the OS keychain: {e}"),
@@ -134,14 +180,15 @@ impl Keychain for SystemPlatform {
     }
 
     fn clear(&self) -> Result<()> {
-        let entry = keyring::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
+        ensure_default_keyring_store()?;
+        let entry = keyring_core::Entry::new("com.sapie.launcher", "session-token").map_err(|e| {
             CommandError::new(
                 ErrorKind::KeychainError,
                 format!("Could not open the OS keychain: {e}"),
             )
         })?;
         match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(e) => Err(CommandError::new(
                 ErrorKind::KeychainError,
                 format!("Could not remove the session token: {e}"),
