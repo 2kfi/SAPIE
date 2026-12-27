@@ -224,6 +224,40 @@ fn quote_windows_argument(value: &str) -> String {
 }
 
 #[cfg(target_os = "windows")]
+#[repr(C)]
+union ShellExecuteInfoIcon {
+    h_icon: *mut std::ffi::c_void,
+    h_monitor: *mut std::ffi::c_void,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+#[cfg_attr(target_arch = "x86", repr(packed(1)))]
+struct ShellExecuteInfoW {
+    cb_size: u32,
+    f_mask: u32,
+    hwnd: *mut std::ffi::c_void,
+    lp_verb: *const u16,
+    lp_file: *const u16,
+    lp_parameters: *const u16,
+    lp_directory: *const u16,
+    n_show: i32,
+    h_inst_app: *mut std::ffi::c_void,
+    lp_id_list: *mut std::ffi::c_void,
+    lp_class: *const u16,
+    hkey_class: *mut std::ffi::c_void,
+    dw_hot_key: u32,
+    icon: ShellExecuteInfoIcon,
+    h_process: *mut std::ffi::c_void,
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn ShellExecuteExW(info: *mut ShellExecuteInfoW) -> i32;
+}
+
+#[cfg(target_os = "windows")]
 fn spawn_elevated_windows(exe: &Path, dir: &Path, args: &[String]) -> std::io::Result<u32> {
     use std::mem::size_of;
     use std::os::windows::ffi::OsStrExt;
@@ -233,9 +267,7 @@ fn spawn_elevated_windows(exe: &Path, dir: &Path, args: &[String]) -> std::io::R
             CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
         },
         System::Threading::GetProcessId,
-        UI::Shell::{
-            ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
-        },
+        UI::Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS},
     };
 
     let wide = |value: &std::ffi::OsStr| {
@@ -262,18 +294,18 @@ fn spawn_elevated_windows(exe: &Path, dir: &Path, args: &[String]) -> std::io::R
     let com_result = unsafe {
         CoInitializeEx(
             std::ptr::null(),
-            COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE,
+            (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
         )
     };
 
-    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
-    info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
-    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-    info.lpVerb = verb.as_ptr();
-    info.lpFile = file.as_ptr();
-    info.lpParameters = parameters.as_ptr();
-    info.lpDirectory = directory.as_ptr();
-    info.nShow = 1;
+    let mut info: ShellExecuteInfoW = unsafe { std::mem::zeroed() };
+    info.cb_size = size_of::<ShellExecuteInfoW>() as u32;
+    info.f_mask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lp_verb = verb.as_ptr();
+    info.lp_file = file.as_ptr();
+    info.lp_parameters = parameters.as_ptr();
+    info.lp_directory = directory.as_ptr();
+    info.n_show = 1;
 
     let launched = unsafe { ShellExecuteExW(&mut info) };
     let launch_error = if launched == 0 {
@@ -282,9 +314,10 @@ fn spawn_elevated_windows(exe: &Path, dir: &Path, args: &[String]) -> std::io::R
         None
     };
 
-    let pid = if launched != 0 && !info.hProcess.is_null() {
-        let process_id = unsafe { GetProcessId(info.hProcess) };
-        let _ = unsafe { CloseHandle(info.hProcess) };
+    let pid = if launched != 0 && !info.h_process.is_null() {
+        let process_handle = info.h_process;
+        let process_id = unsafe { GetProcessId(process_handle) };
+        let _ = unsafe { CloseHandle(process_handle) };
         process_id
     } else {
         0
