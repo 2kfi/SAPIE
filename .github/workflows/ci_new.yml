@@ -503,15 +503,14 @@ jobs:
   # One-time lockfile refresh for the platform credential-store migration.
   # Remove this bootstrap job after both lockfiles have been committed.
   refresh-cargo-lockfiles:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
@@ -520,6 +519,7 @@ jobs:
           cargo metadata --manifest-path launcher/Cargo.toml --format-version 1 > /dev/null
           cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
       - name: Commit regenerated lockfiles
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         if: github.event.pull_request.head.repo.full_name == github.repository
         env:
           BRANCH: ${{ github.event.pull_request.head.ref }}
