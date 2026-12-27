@@ -1469,10 +1469,9 @@ fn uninstall_preserves_modified_files_and_keeps_the_original_backup_for_recovery
     let _ = fs::remove_dir_all(temp);
 }
 
-
 #[test]
 fn game_metadata_parses_optional_compatibility_profiles() {
-    let metadata = serde_json::from_str::<GameMetadata>(r#"{
+    let metadata_json = r#"{
         "schema_version": 1,
         "game_id": "123456",
         "game": {"friendly_name": "Profile Test", "is_steam_game": false},
@@ -1505,7 +1504,9 @@ fn game_metadata_parses_optional_compatibility_profiles() {
             "limitations": ["Two-client networking is not verified."],
             "reproduction_steps": ["Install the exact build.", "Launch through SAPIE."]
         }]
-    }"#).expect("valid profile metadata");
+    }"#;
+    let metadata = serde_json::from_str::<GameMetadata>(metadata_json)
+        .expect("valid profile metadata");
     assert_eq!(metadata.compatibility_profiles.len(), 1);
     let profile = &metadata.compatibility_profiles[0];
     assert_eq!(profile.profile_id, "build-1-win64");
@@ -1516,13 +1517,15 @@ fn game_metadata_parses_optional_compatibility_profiles() {
 
 #[test]
 fn older_game_metadata_defaults_to_no_compatibility_profiles() {
-    let metadata = serde_json::from_str::<GameMetadata>(r#"{
+    let metadata_json = r#"{
         "schema_version": 1,
         "game_id": "123456",
         "game": {"friendly_name": "Older Metadata", "is_steam_game": false},
         "metadata_art": {"assets": {}},
         "installation": {"game_root": "${GAME_ROOT}", "required_artifacts": [], "artifacts": []},
         "execution_policy": {}
-    }"#).expect("metadata without profiles remains valid");
+    }"#;
+    let metadata = serde_json::from_str::<GameMetadata>(metadata_json)
+        .expect("metadata without profiles remains valid");
     assert!(metadata.compatibility_profiles.is_empty());
 }
