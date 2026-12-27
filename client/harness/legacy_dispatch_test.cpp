@@ -37,9 +37,9 @@ static void check(const char *name, bool ok)
     if (!ok) ++failures;
 }
 
-template <typename Lookup>
-static void check_supported_versions(const char *factory, std::initializer_list<const char *> versions, Lookup lookup,
-                                     std::vector<const char *> *generic_versions = NULL)
+template <typename Range, typename Lookup>
+static void check_supported_version_range(const char *factory, const Range &versions, Lookup lookup,
+                                          std::vector<const char *> *generic_versions)
 {
     unsigned int checked = 0;
     unsigned int passed = 0;
@@ -55,6 +55,20 @@ static void check_supported_versions(const char *factory, std::initializer_list<
     }
     printf("%s: %s (%u/%u exact advertised routes accepted)\n",
            passed == checked ? "PASS" : "FAIL", factory, passed, checked);
+}
+
+template <typename Lookup>
+static void check_supported_versions(const char *factory, std::initializer_list<const char *> versions, Lookup lookup,
+                                     std::vector<const char *> *generic_versions = NULL)
+{
+    check_supported_version_range(factory, versions, lookup, generic_versions);
+}
+
+template <typename Lookup>
+static void check_supported_versions(const char *factory, const std::vector<const char *> &versions, Lookup lookup,
+                                     std::vector<const char *> *generic_versions = NULL)
+{
+    check_supported_version_range(factory, versions, lookup, generic_versions);
 }
 
 int main()
