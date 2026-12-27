@@ -566,10 +566,9 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
         steam_utils_temp = steam_utils;
     }
 
-    // SteamUtils001/002 match the initial slots of the local ISteamUtils002 vtable.
-    if (steam_interface_version_matches(pchVersion, "SteamUtils001")) {
-        return (ISteamUtils *)(void *)(ISteamUtils002 *)steam_utils_temp;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUtils002")) {
+    // SteamUtils001 has no authoritative historical interface declaration in
+    // the vendored SDK. Do not advertise a prefix alias to the v002 vtable.
+    if (steam_interface_version_matches(pchVersion, "SteamUtils002")) {
         return (ISteamUtils *)(void *)(ISteamUtils002 *)steam_utils_temp;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils003")) {
         return (ISteamUtils *)(void *)(ISteamUtils003 *)steam_utils_temp;
@@ -1495,8 +1494,9 @@ ISteamInput *Steam_Client::GetISteamInput( HSteamUser hSteamUser, HSteamPipe hSt
         return (ISteamInput *)(void *)(ISteamInput002 *)steam_controller;
     } else if (steam_interface_version_matches(pchVersion, "SteamInput005")) {
         return (ISteamInput *)(void *)(ISteamInput005 *)steam_controller;
-    } else if (steam_interface_version_matches(pchVersion, "SteamInput007")) { // All 48 slots match the local ISteamInput v006 layout.
-        return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
+    } else if (steam_interface_version_matches(pchVersion, "SteamInput007")) {
+        PRINT_DEBUG("SteamInput007 unavailable: no authoritative v007 SDK declaration is vendored; refusing v006 alias\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMINPUT_INTERFACE_VERSION)) {
         return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
     } else {
