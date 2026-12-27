@@ -520,7 +520,6 @@ jobs:
           cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
       - name: Commit regenerated lockfiles
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        if: github.event.pull_request.head.repo.full_name == github.repository
         env:
           BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
