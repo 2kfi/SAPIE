@@ -18,7 +18,7 @@ keyring = { version = "3", features = [
   "apple-native",
   "windows-native",
   "linux-native-sync-persistent",
-  "sync-secret-service",
+  # Avoid the legacy zbus 4 dependency; Linux uses the persistent kernel keyring backend.
   "crypto-rust",
 ] }
 serde = { version = "1", features = ["derive"] }
