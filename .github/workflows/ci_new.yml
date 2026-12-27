@@ -193,6 +193,7 @@ jobs:
           go build -o "../out/SAPIE-package-${GOOS}-${GOARCH}${suffix}" ./cmd/sapie-package
 
   launcher-core:
+    needs: refresh-cargo-lockfiles
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -227,6 +228,7 @@ jobs:
         run: cd launcher && cargo clippy --all-targets -- -D warnings
 
   launcher-native:
+    needs: refresh-cargo-lockfiles
     env:
       # Preview metadata never uses the platform's normal user-data directory.
       SAPIE_PREVIEW_DATA_DIR: ${{ github.workspace }}/.sapie-preview-data/com.sapie.launcher
@@ -237,6 +239,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
@@ -525,6 +530,7 @@ jobs:
           git push origin "HEAD:${BRANCH}"
 
   dependency-audits:
+    needs: refresh-cargo-lockfiles
     runs-on: ubuntu-latest
     env:
       # Accepted only because the fix is a major vitest bump in both UI packages.
@@ -537,6 +543,9 @@ jobs:
         GHSA-qxg6-89mg-rqv8 GHSA-67mh-4wv8-2f99
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
       - name: Secret scan
         run: python3 tools/scan-secrets.py
       - name: Dependency policy allowlist
