@@ -467,6 +467,13 @@ void Steam_Matchmaking_Servers::RefreshQuery(HServerListRequest hServerListReque
         request.failed = false;
         request.created = std::chrono::high_resolution_clock::now();
         if (request.source == STEAM_REQUEST_LAN) return;
+        if (request.source == STEAM_REQUEST_SAPIE_INTERNET ||
+            request.source == STEAM_REQUEST_SAPIE_FRIENDS) {
+            uint32_t correlation = next_server_list_request() & 0x7fffffffu;
+            if (request.old_callbacks) correlation |= 0x80000000u;
+            if (correlation == 0) correlation = request.old_callbacks ? 0x80000001u : 1u;
+            request.correlation_id = correlation;
+        }
         if (request.source == STEAM_REQUEST_UNSUPPORTED || !SendDirectoryQuery(request)) {
             request.failed = true;
             request.completed = true;
