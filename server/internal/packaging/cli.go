@@ -24,6 +24,7 @@ func Run(args []string, output io.Writer) error {
 	case "init": return runInit(args[1:],output)
 	case "metadata": return runMetadata(args[1:],output)
 	case "art": return runArt(args[1:],output)
+	case "compatibility": return runCompatibility(args[1:],output)
 	case "build-base": return runBuildBase(args[1:],output)
 	case "add-addon": return runAddExtra(args[1:],"addon",output)
 	case "add-patch": return runAddExtra(args[1:],"patch",output)
@@ -42,6 +43,7 @@ func usage(output io.Writer) error {
 	fmt.Fprintln(output,"  init          Import a local directory, ZIP, TAR or TAR.GZ into a package project")
 	fmt.Fprintln(output,"  metadata set  Set game identity and metadata")
 	fmt.Fprintln(output,"  art add       Add poster, header, logo, icon, screenshots and Markdown description")
+	fmt.Fprintln(output,"  compatibility set  Add or replace an evidence-backed per-build compatibility profile")
 	fmt.Fprintln(output,"  build-base    Partition source files into independently extractable base packages")
 	fmt.Fprintln(output,"  add-addon     Create an optional addon artifact")
 	fmt.Fprintln(output,"  add-patch     Create an optional patch artifact")
@@ -57,6 +59,7 @@ func usage(output io.Writer) error {
 	fmt.Fprintln(output,"  SAPIE-package init --id 123456 --name 'Example Game' --source ./game/")
 	fmt.Fprintln(output,"  SAPIE-package metadata set --id 123456 --steam-appid 42680 --developer 'Studio'")
 	fmt.Fprintln(output,"  SAPIE-package art add --id 123456 --poster ./poster.webp")
+	fmt.Fprintln(output,"  SAPIE-package compatibility set --id 123456 --profile ./compatibility-profile.json")
 	fmt.Fprintln(output,"  SAPIE-package build-base --id 123456 --max-part-size 2GiB")
 	fmt.Fprintln(output,"  SAPIE-package add-addon --id 123456 --artifact addon-001 --source ./addon/ --destination zone/maps --requires game:installed")
 	fmt.Fprintln(output,"  SAPIE-package validate --id 123456")
@@ -252,6 +255,79 @@ func runAddExtra(args []string,kind string,out io.Writer)error{
 	directory,err:=projectDir(work,id);if err!=nil{return err}
 	if err:=AddExtraArtifact(directory,kind,artifact,source,destination,steps,requires,downloadRequires,overwrite);err!=nil{return err}
 	fmt.Fprintf(out,"Added %s artifact %s to %s\n",kind,artifact,id)
+	return nil
+}
+
+
+func runCompatibility(args []string, out io.Writer) error {
+	if len(args) == 0 || args[0] != "set" {
+		return fmt.Errorf("usage: SAPIE-package compatibility set --id ID --profile FILE")
+	}
+	var id, work, profilePath string
+	_, err := parseFlags("compatibility set", args[1:], func(f *flag.FlagSet) {
+		f.StringVar(&id, "id", "", "Six-digit game ID")
+		f.StringVar(&work, "work-dir", defaultWorkDir(), "Package working root")
+		f.StringVar(&profilePath, "profile", "", "JSON compatibility profile")
+	})
+	if err != nil {
+		return err
+	}
+	if err := require(id, "id"); err != nil {
+		return err
+	}
+	if err := require(profilePath, "profile"); err != nil {
+		return err
+	}
+	info, err := os.Stat(profilePath)
+	if err != nil {
+		return fmt.Errorf("inspect compatibility profile: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 1<<20 {
+		return fmt.Errorf("compatibility profile must be a regular JSON file no larger than 1 MiB")
+	}
+	data, err := os.ReadFile(profilePath)
+	if err != nil {
+		return fmt.Errorf("read compatibility profile: %w", err)
+	}
+	var profile CompatibilityProfile
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&profile); err != nil {
+		return fmt.Errorf("decode compatibility profile: %w", err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return fmt.Errorf("compatibility profile must contain exactly one JSON object")
+	}
+	directory, err := projectDir(work, id)
+	if err != nil {
+		return err
+	}
+	project, err := loadProject(directory)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(profile.ProfileID) == "" {
+		return fmt.Errorf("profile_id is required")
+	}
+	updated := false
+	for index := range project.CompatibilityProfiles {
+		if project.CompatibilityProfiles[index].ProfileID == profile.ProfileID {
+			project.CompatibilityProfiles[index] = profile
+			updated = true
+			break
+		}
+	}
+	if !updated {
+		project.CompatibilityProfiles = append(project.CompatibilityProfiles, profile)
+	}
+	if err := validateCompatibilityProfiles(directory, project.CompatibilityProfiles, project.Artifacts); err != nil {
+		return fmt.Errorf("compatibility profile is invalid: %w", err)
+	}
+	if err := saveProject(directory, project); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Saved compatibility profile %s for game %s\\n", profile.ProfileID, id)
 	return nil
 }
 
