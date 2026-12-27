@@ -636,9 +636,7 @@ ISteamMatchmakingServers *Steam_Client::GetISteamMatchmakingServers( HSteamUser 
     PRINT_DEBUG("GetISteamMatchmakingServers %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers001")) {
-        return (ISteamMatchmakingServers *)(void *)(ISteamMatchmakingServers001 *)steam_matchmaking_servers;
-    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers003")) {
+    if (steam_interface_version_matches(pchVersion, "SteamMatchMakingServers003")) {
         PRINT_DEBUG("SteamMatchMakingServers003 unavailable: vendored SDK missing authoritative ISteamMatchmakingServerFriendsResponse type declaration\n");
         return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION)) {
@@ -1054,8 +1052,6 @@ ISteamRemoteStorage *Steam_Client::GetISteamRemoteStorage( HSteamUser hSteamuser
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage013 *)steam_remote_storage;
     } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION014")) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage014 *)steam_remote_storage;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMREMOTESTORAGE_INTERFACE_VERSION015")) {
-        return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage *)steam_remote_storage;
     } else if (steam_interface_version_matches(pchVersion, STEAMREMOTESTORAGE_INTERFACE_VERSION)) {
         return (ISteamRemoteStorage *)(void *)(ISteamRemoteStorage *)steam_remote_storage;
     } else {
@@ -1071,10 +1067,7 @@ ISteamScreenshots *Steam_Client::GetISteamScreenshots( HSteamUser hSteamuser, HS
 {
     PRINT_DEBUG("GetISteamScreenshots %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    // The six SteamScreenshots001 slots match the initial six slots of local v003.
-    if (steam_interface_version_matches(pchVersion, "STEAMSCREENSHOTS_INTERFACE_VERSION001")) {
-        return (ISteamScreenshots *)(void *)(ISteamScreenshots *)steam_screenshots;
-    } else if (!steam_interface_version_matches(pchVersion, STEAMSCREENSHOTS_INTERFACE_VERSION)) {
+    if (!steam_interface_version_matches(pchVersion, STEAMSCREENSHOTS_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;
     }
@@ -1237,10 +1230,7 @@ ISteamUGC *Steam_Client::GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamP
         steam_ugc_temp = steam_ugc;
     }
 
-    if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION")) {
-        //Is this actually a valid interface version?
-        return (ISteamUGC *)(void *)(ISteamUGC001 *)steam_ugc_temp;
-    } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION001")) {
+    if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION001")) {
         return (ISteamUGC *)(void *)(ISteamUGC001 *)steam_ugc_temp;
     } else if (steam_interface_version_matches(pchVersion, "STEAMUGC_INTERFACE_VERSION002")) {
         return (ISteamUGC *)(void *)(ISteamUGC002 *)steam_ugc_temp;
@@ -1415,10 +1405,7 @@ ISteamVideo *Steam_Client::GetISteamVideo( HSteamUser hSteamuser, HSteamPipe hSt
 {
     PRINT_DEBUG("GetISteamVideo %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
-    // All four SteamVideoV007 slots match the local ISteamVideo v002 layout.
-    if (steam_interface_version_matches(pchVersion, "STEAMVIDEO_INTERFACE_V007")) {
-        return (ISteamVideo *)(void *)(ISteamVideo *)steam_video;
-    } else if (!steam_interface_version_matches(pchVersion, STEAMVIDEO_INTERFACE_VERSION)) {
+    if (!steam_interface_version_matches(pchVersion, STEAMVIDEO_INTERFACE_VERSION)) {
         PRINT_DEBUG("Unsupported interface version %s; returning NULL\n", pchVersion ? pchVersion : "(null)");
         return NULL;
     }
