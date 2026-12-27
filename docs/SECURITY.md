@@ -212,6 +212,18 @@ opens weekly updates for the Go module, the web UI npm tree, Cargo and GitHub Ac
 `tools/check-dependency-policy.py`. The accepted-advisory list and the release
 evidence rules are in `docs/DEPENDENCY_POLICY.md`.
 
+The launcher and native launcher lockfiles include `zbus 4.4.0` and `5.19.0`
+because keyring 3.6.3 declares an optional async Secret Service backend. SAPIE
+enables `linux-native-sync-persistent` / `sync-secret-service`, which use
+`dbus-secret-service`; the async `secret-service` / `zbus` backend is not
+selected. Both CI workflows inspect the Linux normal-dependency graph for
+`launcher/` and `launcher/native/`, require `dbus-secret-service`, and fail if
+`zbus` or `secret-service` is active before running Cargo Audit with the single
+exception `RUSTSEC-2026-0724`. This is a lockfile-only finding for an inactive
+optional backend, not an acceptance of the vulnerable crate in a shipped
+dependency graph. Remove the exception if the keyring feature selection or
+resolved dependency graph changes.
+
 Results from this tree on 2026-11-21:
 
 - `govulncheck ./...` in `server/`: no vulnerabilities found.

@@ -582,10 +582,44 @@ jobs:
           cargo install cargo-audit --locked
       - name: Go vulnerabilities
         run: cd server && govulncheck ./...
+      - name: Verify the active Linux keyring backend
+        run: |
+          set -euo pipefail
+          cd launcher
+          graph="$RUNNER_TEMP/sapie-launcher-linux-dependencies.txt"
+          # Stable Cargo may normalize this v3 lockfile to its current format in this throwaway checkout.
+          # Cargo Audit below reads the same resolved lockfile; no lockfile change is pushed to the PR.
+          cargo tree --target x86_64-unknown-linux-gnu --edges normal > "$graph"
+          if grep -Eq '(^|[[:space:]])(zbus|secret-service) v' "$graph"; then
+            echo "::error::The optional async zbus Secret Service backend is active." >&2
+            exit 1
+          fi
+          if ! grep -Eq '(^|[[:space:]])dbus-secret-service v' "$graph"; then
+            echo "::error::The expected synchronous dbus-secret-service backend is missing." >&2
+            exit 1
+          fi
+          echo "Verified: synchronous dbus-secret-service is active; zbus and async secret-service are not."
       - name: Cargo vulnerabilities
-        run: cd launcher && cargo audit
+        run: cd launcher && cargo audit --ignore RUSTSEC-2026-0724
+      - name: Verify the active Linux keyring backend (native)
+        run: |
+          set -euo pipefail
+          cd launcher/native
+          graph="$RUNNER_TEMP/sapie-launcher-native-linux-dependencies.txt"
+          # Stable Cargo may normalize this v3 lockfile to its current format in this throwaway checkout.
+          # Cargo Audit below reads the same resolved lockfile; no lockfile change is pushed to the PR.
+          cargo tree --target x86_64-unknown-linux-gnu --edges normal > "$graph"
+          if grep -Eq '(^|[[:space:]])(zbus|secret-service) v' "$graph"; then
+            echo "::error::The optional async zbus Secret Service backend is active." >&2
+            exit 1
+          fi
+          if ! grep -Eq '(^|[[:space:]])dbus-secret-service v' "$graph"; then
+            echo "::error::The expected synchronous dbus-secret-service backend is missing." >&2
+            exit 1
+          fi
+          echo "Verified: synchronous dbus-secret-service is active; zbus and async secret-service are not."
       - name: Native launcher dependency audit
-        run: cd launcher/native && cargo audit --file Cargo.lock
+        run: cd launcher/native && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0724
       - name: npm vulnerabilities
         run: |
           set -euo pipefail
