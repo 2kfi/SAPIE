@@ -13,6 +13,7 @@ import (
 	"log"
 	"net"
 	"sync"
+	"strings"
 	"time"
 
 	"github.com/sapie/sapie/server/internal/auth"
@@ -458,8 +459,8 @@ func (s *Server) handleSteam(session *Session, msg *protocol.Common_Message) {
 			}
 		}
 	case *protocol.Common_Message_Gameserver:
-		s.handleGameServer(session, payload.Gameserver)
-		return // directory advertisements are server-owned state, not peer-relayed messages
+		s.handleGameServer(session, msg, payload.Gameserver)
+		return // directory advertisements and queries are server-owned, not peer-relayed messages
 	case *protocol.Common_Message_NetworkingSockets:
 		stampSourceHint(session.conn.RemoteAddr(), msg)
 	}
@@ -471,8 +472,32 @@ func (s *Server) handleSteam(session *Session, msg *protocol.Common_Message) {
 
 // handleGameServer treats the authenticated session as the authority for
 // SteamID and AppID, and derives the advertised IPv4 address from the TCP peer.
-func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameserver) {
+const (
+	gameServerDirectoryQueryPrefix = "sapie.directory-query.v1:"
+	gameServerDirectoryResultPrefix = "sapie.directory-result.v1:"
+)
+
+func (s *Server) handleGameServer(session *Session, message *protocol.Common_Message, advertised *protocol.Gameserver) {
 	if advertised == nil || session.steamID == 0 || session.appid == 0 {
+		return
+	}
+	// The query envelope uses the existing Gameserver wire message so both
+	// protocol copies and generated bindings stay wire-compatible. A zero ID,
+	// offline flag, reserved product marker, and nonzero dest_id distinguish it
+	// from a real server shutdown advertisement.
+	if advertised.GetId() == 0 && advertised.GetOffline() &&
+		strings.HasPrefix(advertised.GetProduct(), gameServerDirectoryQueryPrefix) {
+		if message == nil || message.GetDestId() == 0 {
+			return
+		}
+		mode := strings.TrimPrefix(advertised.GetProduct(), gameServerDirectoryQueryPrefix)
+		switch mode {
+		case "internet", "friends":
+			s.handleGameServerDirectoryRequest(session, message.GetDestId(), advertised.GetAppid(), mode == "friends")
+		default:
+			log.Printf("session %d: unsupported server directory query mode %q", session.steamID, mode)
+			s.sendGameServerDirectoryEnd(session, message.GetDestId(), advertised.GetAppid(), false)
+		}
 		return
 	}
 	if advertised.GetAppid() != 0 && advertised.GetAppid() != session.appid {
@@ -514,6 +539,80 @@ func (s *Server) handleGameServer(session *Session, advertised *protocol.Gameser
 		return
 	}
 	session.gameServerRegistered = true
+}
+
+
+// handleGameServerDirectoryRequest serves the SAPIE-owned Internet server
+// directory over the requester's authenticated TCP session. Friends queries
+// are independently filtered through the persisted, block-aware friend list.
+func (s *Server) handleGameServerDirectoryRequest(session *Session, requestID uint64, appID uint32, friendsOnly bool) {
+	if requestID == 0 || appID == 0 {
+		return
+	}
+	servers, err := s.store.GameServersByAppID(appID)
+	if err != nil {
+		log.Printf("session %d: server directory query for app %d: %v", session.steamID, appID, err)
+		s.sendGameServerDirectoryEnd(session, requestID, appID, false)
+		return
+	}
+	friends := map[uint64]struct{}{}
+	if friendsOnly {
+		ids, friendErr := s.store.FriendsOf(session.steamID)
+		if friendErr != nil {
+			log.Printf("session %d: server directory friends query: %v", session.steamID, friendErr)
+			s.sendGameServerDirectoryEnd(session, requestID, appID, false)
+			return
+		}
+		for _, id := range ids {
+			friends[id] = struct{}{}
+		}
+	}
+	for _, server := range servers {
+		if friendsOnly {
+			if _, ok := friends[server.SteamID]; !ok {
+				continue
+			}
+		}
+		advertisement := &protocol.Gameserver{
+			Id: server.SteamID, Appid: server.AppID, Ip: server.IP,
+			Port: server.Port, QueryPort: server.QueryPort,
+			ServerName: []byte(server.Name), MapName: []byte(server.Map),
+			GameDescription: []byte(server.Description), Product: []byte(server.Product),
+			ModDir: []byte(server.ModDir), Region: []byte(server.Region),
+			Tags: []byte(server.Tags), Gamedata: []byte(server.GameData),
+			DedicatedServer: server.Dedicated, PasswordProtected: server.PasswordProtected,
+			Secure: server.Secure, MaxPlayerCount: server.MaxPlayers,
+			NumPlayers: server.Players, BotPlayerCount: server.BotPlayers,
+			Version: server.Version,
+		}
+		response := &protocol.Common_Message{
+			SourceId: server.SteamID, DestId: requestID,
+			Messages: &protocol.Common_Message_Gameserver{Gameserver: advertisement},
+		}
+		if err := session.Send(&protocol.Frame{Payload: &protocol.Frame_Steam{Steam: response}}); err != nil {
+			log.Printf("session %d: server directory response: %v", session.steamID, err)
+			return
+		}
+	}
+	s.sendGameServerDirectoryEnd(session, requestID, appID, true)
+}
+
+func (s *Server) sendGameServerDirectoryEnd(session *Session, requestID uint64, appID uint32, ok bool) {
+	status := "failed"
+	if ok {
+		status = "complete"
+	}
+	marker := &protocol.Gameserver{
+		Appid: appID, Offline: true,
+		Product: []byte(gameServerDirectoryResultPrefix + status),
+	}
+	response := &protocol.Common_Message{
+		DestId: requestID,
+		Messages: &protocol.Common_Message_Gameserver{Gameserver: marker},
+	}
+	if err := session.Send(&protocol.Frame{Payload: &protocol.Frame_Steam{Steam: response}}); err != nil {
+		log.Printf("session %d: server directory completion: %v", session.steamID, err)
+	}
 }
 
 func (s *Server) handleLobbyList(session *Session, req *protocol.LobbyListRequest) {
