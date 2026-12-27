@@ -38,7 +38,8 @@ static uint32_t server_list_request;
 static uint32_t next_server_list_request()
 {
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    uint32_t id = next_server_list_request();
+    uint32_t id = ++server_list_request;
+    if (id == 0) id = ++server_list_request;
     return id;
 }
 
@@ -125,7 +126,7 @@ HServerListRequest Steam_Matchmaking_Servers::RequestInternetServerList(
     AppId_t iApp, STEAM_ARRAY_COUNT(nFilters) MatchMakingKeyValuePair_t **ppchFilters,
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
-    PRINT_DEBUG("RequestInternetServerList (SAPIE directory)\\n");
+    PRINT_DEBUG("RequestInternetServerList (SAPIE directory)\n");
     uint32_t id = next_server_list_request();
     // Filters are not silently ignored: the first SAPIE directory revision
     // rejects filtered requests until the matching filter contract is implemented.
@@ -136,7 +137,7 @@ HServerListRequest Steam_Matchmaking_Servers::RequestInternetServerList(
 HServerListRequest Steam_Matchmaking_Servers::RequestLANServerList(
     AppId_t iApp, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
-    PRINT_DEBUG("RequestLANServerList %u\\n", iApp);
+    PRINT_DEBUG("RequestLANServerList %u\n", iApp);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     uint32_t id = next_server_list_request();
     Steam_Matchmaking_Request request;
@@ -152,47 +153,47 @@ HServerListRequest Steam_Matchmaking_Servers::RequestFriendsServerList(
     AppId_t iApp, STEAM_ARRAY_COUNT(nFilters) MatchMakingKeyValuePair_t **ppchFilters,
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
-    PRINT_DEBUG("RequestFriendsServerList (SAPIE directory)\\n");
+    PRINT_DEBUG("RequestFriendsServerList (SAPIE directory)\n");
     uint32_t id = next_server_list_request();
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
-        modern_request_handle(id), id, "friends", nFilters == 0 && ppchFilters == NULL);
+        modern_request_handle(id), id, "friends", nFilters == 0);
 }
 
 HServerListRequest Steam_Matchmaking_Servers::RequestFavoritesServerList(
     AppId_t iApp, STEAM_ARRAY_COUNT(nFilters) MatchMakingKeyValuePair_t **ppchFilters,
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
-    PRINT_DEBUG("RequestFavoritesServerList unsupported\\n");
+    PRINT_DEBUG("RequestFavoritesServerList unsupported\n");
     uint32_t id = next_server_list_request();
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
-        request_handle(id), id, NULL, false);
+        modern_request_handle(id), id, NULL, false);
 }
 
 HServerListRequest Steam_Matchmaking_Servers::RequestHistoryServerList(
     AppId_t iApp, STEAM_ARRAY_COUNT(nFilters) MatchMakingKeyValuePair_t **ppchFilters,
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
-    PRINT_DEBUG("RequestHistoryServerList unsupported\\n");
+    PRINT_DEBUG("RequestHistoryServerList unsupported\n");
     uint32_t id = next_server_list_request();
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
-        request_handle(id), id, NULL, false);
+        modern_request_handle(id), id, NULL, false);
 }
 
 HServerListRequest Steam_Matchmaking_Servers::RequestSpectatorServerList(
     AppId_t iApp, STEAM_ARRAY_COUNT(nFilters) MatchMakingKeyValuePair_t **ppchFilters,
     uint32 nFilters, ISteamMatchmakingServerListResponse *pRequestServersResponse)
 {
-    PRINT_DEBUG("RequestSpectatorServerList unsupported\\n");
+    PRINT_DEBUG("RequestSpectatorServerList unsupported\n");
     uint32_t id = next_server_list_request();
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
-        request_handle(id), id, NULL, false);
+        modern_request_handle(id), id, NULL, false);
 }
 
 void Steam_Matchmaking_Servers::RequestOldServerList(
     AppId_t iApp, ISteamMatchmakingServerListResponse001 *pRequestServersResponse,
     EMatchMakingType type, bool supported)
 {
-    PRINT_DEBUG("RequestOldServerList %u type %d\\n", iApp, (int)type);
+    PRINT_DEBUG("RequestOldServerList %u type %d\n", iApp, (int)type);
     HServerListRequest handle = reinterpret_cast<HServerListRequest>(static_cast<uintptr_t>(type));
     {
         std::lock_guard<std::recursive_mutex> lock(global_mutex);
@@ -225,15 +226,15 @@ void Steam_Matchmaking_Servers::RequestInternetServerList(
     AppId_t iApp, MatchMakingKeyValuePair_t **ppchFilters, uint32 nFilters,
     ISteamMatchmakingServerListResponse001 *pRequestServersResponse)
 {
-    PRINT_DEBUG("%s old (SAPIE directory)\\n", __FUNCTION__);
+    PRINT_DEBUG("%s old (SAPIE directory)\n", __FUNCTION__);
     RequestOldServerList(iApp, pRequestServersResponse, eInternetServer,
-        nFilters == 0 && ppchFilters == NULL);
+        nFilters == 0);
 }
 
 void Steam_Matchmaking_Servers::RequestLANServerList(
     AppId_t iApp, ISteamMatchmakingServerListResponse001 *pRequestServersResponse)
 {
-    PRINT_DEBUG("%s old (LAN)\\n", __FUNCTION__);
+    PRINT_DEBUG("%s old (LAN)\n", __FUNCTION__);
     RequestOldServerList(iApp, pRequestServersResponse, eLANServer);
 }
 
@@ -241,16 +242,16 @@ void Steam_Matchmaking_Servers::RequestFriendsServerList(
     AppId_t iApp, MatchMakingKeyValuePair_t **ppchFilters, uint32 nFilters,
     ISteamMatchmakingServerListResponse001 *pRequestServersResponse)
 {
-    PRINT_DEBUG("%s old (SAPIE friends directory)\\n", __FUNCTION__);
+    PRINT_DEBUG("%s old (SAPIE friends directory)\n", __FUNCTION__);
     RequestOldServerList(iApp, pRequestServersResponse, eFriendsServer,
-        nFilters == 0 && ppchFilters == NULL);
+        nFilters == 0);
 }
 
 void Steam_Matchmaking_Servers::RequestFavoritesServerList(
     AppId_t iApp, MatchMakingKeyValuePair_t **ppchFilters, uint32 nFilters,
     ISteamMatchmakingServerListResponse001 *pRequestServersResponse)
 {
-    PRINT_DEBUG("%s old (unsupported)\\n", __FUNCTION__);
+    PRINT_DEBUG("%s old (unsupported)\n", __FUNCTION__);
     RequestOldServerList(iApp, pRequestServersResponse, eFavoritesServer, false);
 }
 
@@ -258,7 +259,7 @@ void Steam_Matchmaking_Servers::RequestHistoryServerList(
     AppId_t iApp, MatchMakingKeyValuePair_t **ppchFilters, uint32 nFilters,
     ISteamMatchmakingServerListResponse001 *pRequestServersResponse)
 {
-    PRINT_DEBUG("%s old (unsupported)\\n", __FUNCTION__);
+    PRINT_DEBUG("%s old (unsupported)\n", __FUNCTION__);
     RequestOldServerList(iApp, pRequestServersResponse, eHistoryServer, false);
 }
 
@@ -266,7 +267,7 @@ void Steam_Matchmaking_Servers::RequestSpectatorServerList(
     AppId_t iApp, MatchMakingKeyValuePair_t **ppchFilters, uint32 nFilters,
     ISteamMatchmakingServerListResponse001 *pRequestServersResponse)
 {
-    PRINT_DEBUG("%s old (unsupported)\\n", __FUNCTION__);
+    PRINT_DEBUG("%s old (unsupported)\n", __FUNCTION__);
     RequestOldServerList(iApp, pRequestServersResponse, eSpectatorServer, false);
 }
 
@@ -633,14 +634,14 @@ void Steam_Matchmaking_Servers::RunCallbacks()
     for (auto &request : completed_requests) {
         int index = 0;
         if (request.callbacks) {
-            for (size_t item = 0; item < request.gameservers_filtered.size(); ++item) {
-                request.callbacks->ServerResponded(request.id, index++);
+            for (index = 0; index < static_cast<int>(request.gameservers_filtered.size()); ++index) {
+                request.callbacks->ServerResponded(request.id, index);
             }
             request.callbacks->RefreshComplete(request.id, request.result);
         }
         if (request.old_callbacks) {
-            for (size_t item = 0; item < request.gameservers_filtered.size(); ++item) {
-                request.old_callbacks->ServerResponded(index++);
+            for (index = 0; index < static_cast<int>(request.gameservers_filtered.size()); ++index) {
+                request.old_callbacks->ServerResponded(index);
             }
             request.old_callbacks->RefreshComplete(request.result);
         }
