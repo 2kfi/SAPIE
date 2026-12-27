@@ -92,19 +92,17 @@ Complete the protocol and persistence path for typed stats and achievements.
 
 Acceptance criteria: integration tests prove that integer/float stats and achievement changes survive a server restart and are visible to a second authenticated session. Failed validation or persistence is reported to the caller.
 
-## Workstream 4 — Client server discovery and browser (V1-04, high)
+## Workstream 4 — Client server browser (V1-04B, high)
 
-Implement ISteamMatchmakingServers using SAPIE's own server-discovery infrastructure. SAPIE's Go server is the Internet discovery service; clients must not depend on DPMS or any external DP/ID Tech master-server service.
+Implement ISteamMatchmakingServers.
 
 - Provide distinct Internet, LAN, Friends, Favorites, History, and Spectator query semantics where supported.
-- Internet discovery queries SAPIE's server directory/API and returns SAPIE-registered game servers.
-- Keep LAN discovery as a separate source with its own query and refresh behavior.
-- Do not implement DP/ID Tech master-server registration, DP heartbeat/challenge packets, or DPMS compatibility.
+- Do not route every list method through the LAN implementation.
 - Define refresh lifecycle, cancellation, result ordering, duplicate handling, and callback delivery.
 - Implement server details and player-detail retrieval with explicit unsupported/error behavior where data is unavailable.
-- Keep server discovery separate from lobby matchmaking and gameplay transport.
+- Define the discovery provider/protocol and its relationship to the DPMS service; do not conflate it with lobby matchmaking or gameplay transport.
 
-Acceptance criteria: tests demonstrate that each supported list source has its own semantics, refresh and cancellation behave correctly, and callbacks return valid result data. Internet discovery is verified against SAPIE's running Go server.
+Acceptance criteria: tests demonstrate that each supported list source has its own semantics, refresh and cancellation behave correctly, and callbacks return valid result data. Internet discovery is verified against a running service.
 
 ## Workstream 5 — P2P networking validation (V1-05, high)
 
@@ -119,7 +117,7 @@ Treat current direct UDP and relay paths as a foundation, not proof of full Stea
 
 Acceptance criteria: two actual game clients complete a representative gameplay session over both direct and relay paths, with clean failure/recovery behavior in tested scenarios. Packet-routing unit tests alone do not satisfy this gate.
 
-## Workstream 7 — Per-game compatibility profiles (V1-06)
+## Workstream 6 — Per-game compatibility profiles (V1-06)
 
 Maintain a profile for every game SAPIE claims to support. Each profile records:
 
@@ -140,7 +138,7 @@ Use verified, partial, unsupported, and untested states. Never promote a game to
 4. Fix and test callback/call-result lifecycles.
 5. Complete ticket issuance/validation and identity semantics.
 6. Implement server-backed stats persistence and achievement synchronization.
-7. Implement SAPIE-backed Internet server discovery independently of LAN discovery.
+7. Implement the client server browser independently of LAN discovery.
 8. Validate P2P with real game clients and document results.
 9. Publish per-game compatibility profiles and release evidence.
 
@@ -148,9 +146,9 @@ Keep each workstream in reviewable changes with focused tests. Avoid combining b
 
 ## Steamworks compatibility release gates
 
-These are the twelve release gates from the compatibility checklist. A gate is checked only when the complete criterion is verified with evidence; an open PR, partial implementation, or queued/running CI is not sufficient.
+These are the eleven release gates from the compatibility checklist. A gate is checked only when the complete criterion is verified with evidence; an open PR, partial implementation, or queued/running CI is not sufficient.
 
-**Verified release gates: 2/12**
+**Verified release gates: 2/11**
 
 - [ ] Every advertised interface version has a verified layout.
 - [x] Unknown interface versions are safely rejected.
@@ -176,7 +174,7 @@ These are the twelve release gates from the compatibility checklist. A gate is c
 | Honest unsupported behavior | In progress | The inventory identifies stubs and misleading behavior, but a complete method-by-method correction and verification is outstanding. |
 | Ticket issuance/validation (V1-07 gate) | In progress (not verified) | PRs [#73](https://github.com/2kfi/SAPIE/pull/73) / [#79](https://github.com/2kfi/SAPIE/pull/79) merged baseline parsing/identity checks. Branch `feat/v1-07-v1-08-gates` (uncommitted, pending review/CI) adds server-issued single-use ticket records (`auth_tickets`, SHA-256 hash only, no raw nonce), bounded `TicketRequest` issuance with explicit failure/0 on error, `TicketValidateRequest/Response` + `TicketCancel` (additive proto, regenerated Go pb), server-side consume-on-validate, app/identity binding, expiry/altered/replay/mismatch rejection, and admin verify kept issuance-only. Client SAPIE mode now waits for server issuance (bounded ~3s) and returns no usable success on failure; `BeginAuthSession`/`SendUserConnectAndAuthenticate` authorize only after server verdict; cancel sends server revocation; `UserHasLicenseForApp`/`RequestEncryptedAppTicket` are truthful (local SAPIE session only / explicit fail) instead of fabricated ownership/ticket success. Evidence: `go test ./internal/state/ ./internal/session/ ./internal/protocol/ -count=1` PASS (Windows); `go test ./internal/state -run 'TestValidateTicket|TestTicketStorage|TestSetStats|TestIssueTicket'` PASS; `go test ./internal/session -run TestTicketValidateAndStatsOverTCPWithRestart` PASS (TCP multi-client + restart). `tools/harness` (go run) shows PASS for ticket validated by second client, replay rejected, mismatched/tampered rejected without consuming original (then exits later on pre-existing unrelated `socket lobby snapshot: lobby not found`). Not verified: no local C++ build/runtime (CI needed for `sapie_auth_ticket_validation_test`/DLL), no reviewed merge, no evidence that every real game auth path behaves identically. |
 | Go statistics persistence (V1-08 gate) | In progress (partially verified; gate open) | PRs [#74](https://github.com/2kfi/SAPIE/pull/74) / [#75](https://github.com/2kfi/SAPIE/pull/75) / [#80](https://github.com/2kfi/SAPIE/pull/80) merged baseline persistence/upload/snapshot plumbing. PR [#96](https://github.com/2kfi/SAPIE/pull/96) merged the ack-honesty/validation path: server `StatsSet` validates (achievements-in-StatsSet rejected, nil/empty name/value limits, duplicate names, batch cap, atomic upsert) and returns `StatsSetResponse{ok,error}`; client emits `UserStatsStored_t` success/failure from server ack (legacy no-ack path defaults ok only when StatsGet arrives). Evidence (code/tests reviewed): file-backed Go SQLite persistence across reopen (`TestSetStatsPersistsAndScopesByAppID`), TCP StatsSet/StatsGet persistence across server restart on same DB file (`TestTicketValidateAndStatsOverTCPWithRestart`: valid ack, duplicate rejected without corrupting accepted value, cross-client read, value returned after restart), invalid-batch rejection/no-corruption (`TestSetStatsRejectsDuplicateNames`, `TestSetStatsRejectsOversizedBatchAtomically`), authenticated store path (`TestStatsSetPersistsAuthenticatedAccount`). Harness source includes `PASS StatsSet ack honesty and cross-client persistence` (in-memory run path; not disk restart). Verification-only review command (this PR, Windows): `cd server && go test ./internal/state ./internal/session -count=1` PASS. See `docs/verification/gate-8-stats-persistence.md`. Not verified: full real Steam client/game `StoreStats`->`UserStatsStored_t` end-to-end path, full Steamworks UserStats semantics, multi-app stress/load, and all failure modes/runtime coverage. Gate remains open. |
-| SAPIE-backed Internet discovery | Not started | The Go server's game-server directory exists, but the client Internet browser is not yet wired to a SAPIE discovery API; implement and test it independently of LAN discovery. |
+| Independent Internet discovery | Not started | Internet discovery still needs an implementation and tests independent of LAN discovery. |
 | Two real game clients | Not started | No reproducible two-client gameplay/networking test evidence recorded. |
 | Per-game profiles | Not started | Profiles with exact builds, features, limitations, and test evidence remain to be produced. |
 
@@ -233,4 +231,4 @@ Do not mark a gate complete until its acceptance criteria are met and the corres
 
 ## Scope boundaries and non-goals
 
-This plan does not promise complete Steamworks SDK compatibility, Valve authentication/ownership equivalence, or complete networking compatibility from unit tests. DP/ID Tech master-server registration is out of scope; the Steam Master Server Updater interface may remain as an honest unsupported compatibility stub, but it must not implement an external master-server protocol. Any unsupported method must have a deliberate, documented behavior and must not report success unless the operation actually succeeded.
+This plan does not promise complete Steamworks SDK compatibility, Valve authentication/ownership equivalence, a complete Internet server browser, or complete networking compatibility from unit tests. Any unsupported method must have a deliberate, documented behavior and must not report success unless the operation actually succeeded.
