@@ -329,6 +329,26 @@ int main()
         "SteamNetworkingUtils004"
     }, [&](const char *version) { return client->GetISteamGenericInterface(user, pipe, version); });
 
+
+    check_supported_versions("SteamInternal_CreateInterface", {
+        "SteamClient001", "SteamClient002", "SteamClient003", "SteamClient004",
+        "SteamClient005", "SteamClient006", "SteamClient007", "SteamClient008",
+        "SteamClient009", "SteamClient010", "SteamClient011", "SteamClient012",
+        "SteamClient013", "SteamClient014", "SteamClient015", "SteamClient016",
+        "SteamClient017", "SteamClient018", "SteamClient019", "SteamClient020",
+        "SteamClient021", "SteamClient022", "SteamClient023"
+    }, [&](const char *version) { return SteamInternal_CreateInterface(version); });
+    check_supported_versions("SteamGameServerInternal_CreateInterface", {
+        "SteamClient001", "SteamClient002", "SteamClient003", "SteamClient004",
+        "SteamClient005", "SteamClient006", "SteamClient007", "SteamClient008",
+        "SteamClient009", "SteamClient010", "SteamClient011", "SteamClient012",
+        "SteamClient013", "SteamClient014", "SteamClient015", "SteamClient016",
+        "SteamClient017", "SteamClient018", "SteamClient019", "SteamClient020",
+        "SteamClient021", "SteamClient022", "SteamClient023"
+    }, [&](const char *version) { return SteamGameServerInternal_CreateInterface(version); });
+    check_supported_versions("SteamInternal_FindOrCreateUserInterface", generic_direct_versions,
+        [&](const char *version) { return SteamInternal_FindOrCreateUserInterface(user, version); });
+
     SteamNetworkingIPAddr addr = {};
     SteamParamStringArray_t tags = {};
     tags.m_ppStrings = NULL;
