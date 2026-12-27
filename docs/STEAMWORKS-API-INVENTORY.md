@@ -70,7 +70,7 @@ Source links at the audited baseline: [steam_client.cpp](https://github.com/2kfi
 
 - PR #72's exact, case-sensitive matcher is reused. Generic factory routing uses family prefixes only to select a direct factory; the direct factory must still accept the complete exact version string.
 - Draft PR [#103](https://github.com/2kfi/SAPIE/pull/103) guards null strings before parsing or diagnostic formatting in `create_client_interface`, `SteamInternal_CreateInterface`, both `SteamInternal_FindOrCreate*Interface` entry points, and `SteamGameServerInternal_CreateInterface`.
-- Its expanded native dispatch tests cover null, unknown, and malformed version strings for all 27 direct `ISteamClient` getter families. They also cover null/unknown/malformed `SteamGameServerInternal_CreateInterface` requests and the null/malformed `SteamInternal_FindOrCreate*Interface` paths.
+- PR #103's expanded native dispatch tests cover null and empty strings for all 31 direct `ISteamClient` getter families, unknown/malformed values for every direct getter family, and null/empty/unknown/malformed version requests through the SteamInternal creation and FindOrCreate entry points.
 - Previous tested PR #101 head `cb2c9619` passed both `ci` and `ci_new` (runs [51919610620](https://github.com/2kfi/SAPIE/actions/runs/51919610620) and [51919610682](https://github.com/2kfi/SAPIE/actions/runs/51919610682)). Expanded test commit `9647a691` is the current PR #103 head; it does not yet have a fresh Actions run. The full historical-supported-version acceptance matrix remains to be reconciled.
 - Gate 2 remains **in progress** until the expanded test head is exercised in CI and every supported/historical route is proven to return only its intended implementation.
 
