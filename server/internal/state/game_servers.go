@@ -10,26 +10,26 @@ var ErrInvalidGameServer = errors.New("invalid game server registration")
 // GameServer contains the directory fields accepted from an authenticated
 // game-server session. SteamID is assigned from the session, not the payload.
 type GameServer struct {
-	SteamID uint64
-	AppID uint32
-	IP uint32
-	Port uint32
-	QueryPort uint32
-	Name string
-	Map string
-	Description string
-	Product string
-	ModDir string
-	Region string
-	Tags string
-	GameData string
-	Dedicated bool
+	SteamID           uint64
+	AppID             uint32
+	IP                uint32
+	Port              uint32
+	QueryPort         uint32
+	Name              string
+	Map               string
+	Description       string
+	Product           string
+	ModDir            string
+	Region            string
+	Tags              string
+	GameData          string
+	Dedicated         bool
 	PasswordProtected bool
-	Secure bool
-	MaxPlayers uint32
-	Players uint32
-	BotPlayers uint32
-	Version uint32
+	Secure            bool
+	MaxPlayers        uint32
+	Players           uint32
+	BotPlayers        uint32
+	Version           uint32
 }
 
 func (g GameServer) Validate() error {
@@ -41,9 +41,11 @@ func (g GameServer) Validate() error {
 		len(g.Tags) > 256 || len(g.GameData) > 256 {
 		return ErrInvalidGameServer
 	}
-	for _, value := range []string{g.Name,g.Map,g.Description,g.Product,g.ModDir,g.Region,g.Tags,g.GameData} {
+	for _, value := range []string{g.Name, g.Map, g.Description, g.Product, g.ModDir, g.Region, g.Tags, g.GameData} {
 		for _, r := range value {
-			if r == 0 { return ErrInvalidGameServer }
+			if r == 0 {
+				return ErrInvalidGameServer
+			}
 		}
 	}
 	if g.MaxPlayers > 0 && g.Players > g.MaxPlayers+g.BotPlayers {
@@ -54,7 +56,9 @@ func (g GameServer) Validate() error {
 
 // UpsertGameServer replaces the authenticated account's directory entry.
 func (s *Store) UpsertGameServer(g GameServer) error {
-	if err := g.Validate(); err != nil { return err }
+	if err := g.Validate(); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`INSERT INTO game_servers (
 		steam_id, appid, ip, port, query_port, server_name, map_name,
 		game_description, product, mod_dir, region, tags, gamedata, dedicated,
@@ -70,22 +74,27 @@ func (s *Store) UpsertGameServer(g GameServer) error {
 		password_protected=excluded.password_protected, secure=excluded.secure,
 		max_players=excluded.max_players, num_players=excluded.num_players,
 		bot_players=excluded.bot_players, version=excluded.version, updated_at=excluded.updated_at`,
-		g.SteamID,g.AppID,g.IP,g.Port,g.QueryPort,g.Name,g.Map,g.Description,g.Product,
-		g.ModDir,g.Region,g.Tags,g.GameData,g.Dedicated,g.PasswordProtected,g.Secure,
-		g.MaxPlayers,g.Players,g.BotPlayers,g.Version)
+		g.SteamID, g.AppID, g.IP, g.Port, g.QueryPort, g.Name, g.Map, g.Description, g.Product,
+		g.ModDir, g.Region, g.Tags, g.GameData, g.Dedicated, g.PasswordProtected, g.Secure,
+		g.MaxPlayers, g.Players, g.BotPlayers, g.Version)
 	return err
 }
 
 // RemoveGameServer removes only the entry belonging to the authenticated account.
 func (s *Store) RemoveGameServer(steamID uint64) error {
 	result, err := s.db.Exec(`DELETE FROM game_servers WHERE steam_id = ?`, steamID)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	n, err := result.RowsAffected()
-	if err != nil { return err }
-	if n == 0 { return sql.ErrNoRows }
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
 	return nil
 }
-
 
 // GameServerBySteamID returns the directory entry for one authenticated server.
 func (s *Store) GameServerBySteamID(steamID uint64) (GameServer, error) {

@@ -22,12 +22,12 @@ import (
 )
 
 const (
-	catalogName       = "library.json"
-	maxCatalogBytes   = 2 << 20
-	maxManifestBytes  = 4 << 20
-	maxBaseArtifact   = int64(2_147_483_648)
+	catalogName               = "library.json"
+	maxCatalogBytes           = 2 << 20
+	maxManifestBytes          = 4 << 20
+	maxBaseArtifact           = int64(2_147_483_648)
 	maxPublishedExpandedBytes = int64(1 << 40)
-	libraryCachePolicy = "public, max-age=0, must-revalidate"
+	libraryCachePolicy        = "public, max-age=0, must-revalidate"
 )
 
 var catalogInitializationMu sync.Mutex
@@ -37,10 +37,10 @@ type Library struct {
 }
 
 type catalog struct {
-	SchemaVersion  int           `json:"schema_version"`
+	SchemaVersion   int           `json:"schema_version"`
 	LibraryRevision uint64        `json:"library_revision"`
-	UpdatedAt      string        `json:"updated_at"`
-	Games          []catalogGame `json:"games"`
+	UpdatedAt       string        `json:"updated_at"`
+	Games           []catalogGame `json:"games"`
 }
 
 type catalogGame struct {
@@ -66,7 +66,7 @@ type manifest struct {
 }
 
 type gameIdentity struct {
-	FriendlyName   string `json:"friendly_name"`
+	FriendlyName    string `json:"friendly_name"`
 	DescriptionPath string `json:"description_path"`
 }
 
@@ -78,40 +78,40 @@ type assetDescriptor struct {
 }
 
 type artifact struct {
-	ID                    string `json:"id"`
-	File                  string `json:"file"`
-	Kind                  string `json:"kind"`
+	ID                     string `json:"id"`
+	File                   string `json:"file"`
+	Kind                   string `json:"kind"`
 	RequiredForGameInstall *bool  `json:"required_for_game_install"`
-	Download struct {
-		Priority int `json:"priority"`
+	Download               struct {
+		Priority  int `json:"priority"`
 		DependsOn []struct {
 			ArtifactID string `json:"artifact_id"`
-			Status string `json:"status"`
+			Status     string `json:"status"`
 		} `json:"depends_on"`
 	} `json:"download"`
-	Archive               struct {
+	Archive struct {
 		Format       string `json:"format"`
 		SizeBytes    *int64 `json:"size_bytes"`
 		SHA256       string `json:"sha256"`
 		MaxSizeBytes *int64 `json:"max_size_bytes"`
 	} `json:"archive"`
 	Install struct {
-		Method string `json:"method"`
+		Method      string `json:"method"`
 		Destination struct {
 			Root string `json:"root"`
 			Path string `json:"path"`
 		} `json:"destination"`
 		Steps []struct {
-			Method string `json:"method"`
-			Source string `json:"source"`
+			Method      string `json:"method"`
+			Source      string `json:"source"`
 			Destination struct {
 				Root string `json:"root"`
 				Path string `json:"path"`
 			} `json:"destination"`
 		} `json:"steps"`
-		WriteManifest string `json:"write_manifest"`
-		DependsOn json.RawMessage `json:"depends_on"`
-		Overwrite bool `json:"overwrite"`
+		WriteManifest string          `json:"write_manifest"`
+		DependsOn     json.RawMessage `json:"depends_on"`
+		Overwrite     bool            `json:"overwrite"`
 	} `json:"install"`
 }
 
@@ -181,10 +181,10 @@ func (l *Library) ensureCatalog() error {
 	}
 
 	empty := catalog{
-		SchemaVersion:  1,
+		SchemaVersion:   1,
 		LibraryRevision: 1,
-		UpdatedAt:      time.Now().UTC().Format(time.RFC3339),
-		Games:          []catalogGame{},
+		UpdatedAt:       time.Now().UTC().Format(time.RFC3339),
+		Games:           []catalogGame{},
 	}
 	data, err := json.Marshal(empty)
 	if err != nil {
@@ -483,12 +483,12 @@ func (l *Library) manifestFiles(game catalogGame) (map[string]fileRule, error) {
 		}
 		var writeManifest struct {
 			ArtifactID string `json:"artifact_id"`
-			Files []struct {
-				Path string `json:"path"`
+			Files      []struct {
+				Path        string `json:"path"`
 				ArchivePath string `json:"archive_path"`
-				Type string `json:"type"`
-				SizeBytes int64 `json:"size_bytes"`
-				SHA256 string `json:"sha256"`
+				Type        string `json:"type"`
+				SizeBytes   int64  `json:"size_bytes"`
+				SHA256      string `json:"sha256"`
 			} `json:"files"`
 		}
 		if err := decodeOneJSON(manifestBytes, &writeManifest); err != nil || writeManifest.ArtifactID != item.ID || len(writeManifest.Files) == 0 {
@@ -993,8 +993,8 @@ func collectServerInstallDependencies(
 func detectServerCycles(edges map[string][]string, label string) error {
 	const (
 		unvisited = 0
-		visiting = 1
-		visited = 2
+		visiting  = 1
+		visited   = 2
 	)
 	state := make(map[string]int, len(edges))
 	var visit func(string) error

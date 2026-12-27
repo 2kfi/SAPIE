@@ -19,9 +19,9 @@ import (
 var documents embed.FS
 
 var schemaFiles = map[string]string{
-	"library-v1": "schemas/library-v1.schema.json",
-	"metadata-v1": "schemas/metadata-v1.schema.json",
-	"artifact-files-v1": "schemas/artifact-files-v1.schema.json",
+	"library-v1":         "schemas/library-v1.schema.json",
+	"metadata-v1":        "schemas/metadata-v1.schema.json",
+	"artifact-files-v1":  "schemas/artifact-files-v1.schema.json",
 	"package-receipt-v1": "schemas/package-receipt-v1.schema.json",
 }
 
@@ -51,10 +51,14 @@ func Validate(name string, data []byte) error {
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		if err == nil { return fmt.Errorf("document contains more than one JSON value") }
+		if err == nil {
+			return fmt.Errorf("document contains more than one JSON value")
+		}
 		return fmt.Errorf("decode trailing JSON: %w", err)
 	}
-	if err := validateValue(value, definition, "$"); err != nil { return err }
+	if err := validateValue(value, definition, "$"); err != nil {
+		return err
+	}
 	return validateSemantics(name, value)
 }
 
@@ -369,14 +373,20 @@ func validateSemantics(name string, value any) error {
 	switch name {
 	case "metadata-v1":
 		document, ok := value.(map[string]any)
-		if !ok { return fmt.Errorf("$: metadata document must be an object") }
+		if !ok {
+			return fmt.Errorf("$: metadata document must be an object")
+		}
 		game, _ := document["game"].(map[string]any)
 		isSteam, _ := game["is_steam_game"].(bool)
 		steam, hasSteam := game["steam"].(map[string]any)
 		if isSteam {
-			if !hasSteam { return fmt.Errorf("$.game.steam: Steam games require a Steam App ID") }
+			if !hasSteam {
+				return fmt.Errorf("$.game.steam: Steam games require a Steam App ID")
+			}
 			appID, ok := numeric(steam["appid"])
-			if !ok || appID < 1 { return fmt.Errorf("$.game.steam.appid: Steam App ID must be positive") }
+			if !ok || appID < 1 {
+				return fmt.Errorf("$.game.steam.appid: Steam App ID must be positive")
+			}
 		} else if hasSteam {
 			return fmt.Errorf("$.game.steam: non-Steam games must omit this object")
 		}
@@ -386,8 +396,12 @@ func validateSemantics(name string, value any) error {
 			artifact, _ := raw.(map[string]any)
 			install, _ := artifact["install"].(map[string]any)
 			dependency, ok := install["depends_on"]
-			if !ok { return fmt.Errorf("$.installation.artifacts[%d].install.depends_on is required", index) }
-			if err := CheckConditionShape(dependency, fmt.Sprintf("$.installation.artifacts[%d].install.depends_on", index)); err != nil { return err }
+			if !ok {
+				return fmt.Errorf("$.installation.artifacts[%d].install.depends_on is required", index)
+			}
+			if err := CheckConditionShape(dependency, fmt.Sprintf("$.installation.artifacts[%d].install.depends_on", index)); err != nil {
+				return err
+			}
 		}
 	case "library-v1":
 		document, _ := value.(map[string]any)
@@ -396,10 +410,14 @@ func validateSemantics(name string, value any) error {
 		for index, raw := range games {
 			game, _ := raw.(map[string]any)
 			id, _ := game["id"].(string)
-			if seen[id] { return fmt.Errorf("$.games[%d].id: duplicate game ID %s", index, id) }
+			if seen[id] {
+				return fmt.Errorf("$.games[%d].id: duplicate game ID %s", index, id)
+			}
 			seen[id] = true
 			metadata, _ := game["metadata"].(string)
-			if metadata != id+"/metadata.json" { return fmt.Errorf("$.games[%d].metadata: path must be %s/metadata.json", index, id) }
+			if metadata != id+"/metadata.json" {
+				return fmt.Errorf("$.games[%d].metadata: path must be %s/metadata.json", index, id)
+			}
 			if poster, ok := game["poster"].(string); ok && !strings.HasPrefix(poster, id+"/metadata_art/") {
 				return fmt.Errorf("$.games[%d].poster: path must stay under this game's metadata_art directory", index)
 			}

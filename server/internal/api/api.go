@@ -42,11 +42,11 @@ type Notifier interface {
 }
 
 type Server struct {
-	store         *state.Store
-	token         string
-	limiter       *auth.Limiter
-	notifier      Notifier
-	allowRegister bool
+	store          *state.Store
+	token          string
+	limiter        *auth.Limiter
+	notifier       Notifier
+	allowRegister  bool
 	libraryHandler http.Handler
 
 	mu   sync.Mutex
