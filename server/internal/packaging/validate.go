@@ -13,12 +13,14 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/sapie/sapie/server/internal/schema"
 )
 
 type rawMetadata struct {
 	SchemaVersion int `json:"schema_version"`
+	CompatibilityProfiles []CompatibilityProfile `json:"compatibility_profiles,omitempty"`
 	GameID string `json:"game_id"`
 	Game Game `json:"game"`
 	MetadataArt struct {
@@ -101,6 +103,7 @@ func ValidateGameDir(directory, expectedID string) error {
 	}
 	if err:=validateDependencyGraphs(ids,required,expectedID);err!=nil{return err}
 	if err:=validateBaseInstallConflicts(directory,ids);err!=nil{return err}
+	if err:=validateCompatibilityProfiles(directory,metadata.CompatibilityProfiles,metadata.Installation.Artifacts);err!=nil{return err}
 	return nil
 }
 
