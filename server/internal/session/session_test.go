@@ -1815,3 +1815,102 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 		t.Fatal("ordinary session disconnect removed an unrelated server registration:", err)
 	}
 }
+
+func TestTicketValidateCancelledAndUnknownOverTCP(t *testing.T) {
+	store, err := state.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	hash, err := auth.HashPassword("pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	aliceID, err := store.CreateAccount("alice", hash, "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateAccount("bob", hash, "Bob"); err != nil {
+		t.Fatal(err)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go New(store, auth.NewLimiter(nil)).Serve(ctx, ln)
+
+	login := func(username string) net.Conn {
+		t.Helper()
+		c, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := protocol.WriteFrame(c, &protocol.Frame{Payload: &protocol.Frame_Login{Login: &protocol.LoginRequest{
+			Username: username, Password: "pw", Appid: 480,
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		resp := readLoginResponse(t, c)
+		if resp.GetStatus() != protocol.LoginResponse_OK {
+			t.Fatalf("%s login = %v", username, resp.GetStatus())
+		}
+		return c
+	}
+	requestTicket := func(c net.Conn) *protocol.TicketResponse {
+		t.Helper()
+		if err := protocol.WriteFrame(c, &protocol.Frame{Payload: &protocol.Frame_TicketRequest{TicketRequest: &protocol.TicketRequest{Appid: 480}}}); err != nil {
+			t.Fatal(err)
+		}
+		found := waitFrame(t, c, "TicketResponse", func(f *protocol.Frame) bool {
+			_, ok := f.Payload.(*protocol.Frame_TicketResponse)
+			return ok
+		})
+		return found.GetTicketResponse()
+	}
+	validate := func(c net.Conn, ticket []byte, steamID uint64, appid, number uint32) bool {
+		t.Helper()
+		if err := protocol.WriteFrame(c, &protocol.Frame{Payload: &protocol.Frame_TicketValidate{TicketValidate: &protocol.TicketValidateRequest{
+			Ticket: ticket, SteamId: steamID, Appid: appid, Number: number,
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		found := waitFrame(t, c, "TicketValidateResponse", func(f *protocol.Frame) bool {
+			_, ok := f.Payload.(*protocol.Frame_TicketValidateResponse)
+			return ok
+		})
+		return found.GetTicketValidateResponse().GetValid()
+	}
+
+	alice := login("alice")
+	defer alice.Close()
+	bob := login("bob")
+	defer bob.Close()
+
+	// Cancelled ticket: owner cancels, then peer validation must fail.
+	issued := requestTicket(alice)
+	if len(issued.GetTicket()) != 32 || issued.GetNumber() == 0 {
+		t.Fatalf("issued ticket = %+v", issued)
+	}
+	if err := protocol.WriteFrame(alice, &protocol.Frame{Payload: &protocol.Frame_TicketCancel{TicketCancel: &protocol.TicketCancel{
+		Ticket: issued.GetTicket(), SteamId: aliceID, Appid: 480, Number: issued.GetNumber(),
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	// Cancellation has no response frame; give the server a moment to process.
+	time.Sleep(100 * time.Millisecond)
+	if validate(bob, issued.GetTicket(), aliceID, 480, issued.GetNumber()) {
+		t.Fatal("cancelled ticket validated")
+	}
+
+	// Unknown ticket: never issued, well-formed length.
+	unknown := make([]byte, 32)
+	for i := range unknown {
+		unknown[i] = byte(i + 1)
+	}
+	if validate(bob, unknown, aliceID, 480, 1) {
+		t.Fatal("unknown ticket validated")
+	}
+}
