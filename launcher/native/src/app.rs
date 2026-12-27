@@ -86,6 +86,10 @@ fn page_navigation_direction(from: Page, to: Page) -> f32 {
     if depth(to) >= depth(from) { 1.0 } else { -1.0 }
 }
 
+fn page_transition_edge(direction: f32) -> Edge {
+    if direction >= 0.0 { Edge::Leading } else { Edge::Trailing }
+}
+
 fn initial_page() -> Page {
     Page::Library
 }
@@ -265,6 +269,9 @@ impl SapieApp {
         if !preview_mode {
             clear_missing_local_session(&mut state);
         }
+        let standalone_notice = initial_error.is_none()
+            && !preview_mode
+            && state.steam_id.is_none();
         let update_channel = state
             .preferences
             .get("update_channel")
@@ -311,7 +318,9 @@ impl SapieApp {
             preview_mode,
             error_title: initial_error.as_ref().map(|_| "Local profile problem".to_owned()),
             error: initial_error,
-            notice: None,
+            notice: standalone_notice.then(|| {
+                "Standalone mode. Your local library works without a SAPIE server; connect one for account and social features.".to_owned()
+            }),
             notification_signature: None,
             notification_deadline: None,
             game_config_open: false,
@@ -1331,7 +1340,9 @@ fn poll(s: &mut SapieApp, _now: f64, tx: &mut Tx) -> bool {
             s.username
                 .replace_text(s.state.username.clone().unwrap_or_default());
             if let Some(page) = page {
+                s.navigation_direction = page_navigation_direction(s.page, page);
                 s.page = page;
+                s.nav_menu_open = None;
             }
             if s.selected_game.as_ref().is_some_and(|path| !s.state.games.contains_key(path)) {
                 s.selected_game = None;
@@ -1856,23 +1867,8 @@ fn view(s: &SapieApp, cx: &mut Cx<SapieApp>) -> El {
     };
 
     let mut content = Vec::new();
-    if s.offline && !home_empty {
-        content.push(banner(
-            "offline-banner",
-            "Server offline",
-            "Server-backed features are unavailable. Your local library remains available.",
-            tokens::warning(),
-        ));
-    } else if s.state.steam_id.is_none() && s.page == Page::Library && !s.preview_mode {
-        content.push(banner(
-            "local-mode-banner",
-            "Standalone mode",
-            "Your local library works without a SAPIE server. Connect a server only for friends, lobbies, and SAPIE-backed online features.",
-            tokens::accent(),
-        ));
-    }
     let page = page_view(s, page_width);
-    let page_edge = if s.navigation_direction >= 0.0 { Edge::Trailing } else { Edge::Leading };
+    let page_edge = page_transition_edge(s.navigation_direction);
     let route_page = col()
         .key(format!("route-page-{}", s.page.key()))
         .w_full()
@@ -2010,6 +2006,27 @@ fn notification_island(s: &SapieApp, window_width: f32) -> El {
                 .gap(2.0)
                 .child(text(title).font(TextStyle::new(13.0, 650.0)).color(tokens::text_color()))
                 .child(text(message.to_owned()).font(TextStyle::new(12.0, 400.0)).color(tokens::secondary()).wrap().max_lines(2)),
+        )
+        .child(
+            row()
+                .key("notification-dismiss")
+                .role("button")
+                .label("Dismiss notification")
+                .focusable(true)
+                .press_on_return()
+                .cursor(Cursor::Pointer)
+                .size(28.0, 28.0)
+                .center()
+                .radius(14.0)
+                .hover_fill(tokens::panel_hover())
+                .on_press(|s: &mut SapieApp, _tx: &mut Tx| {
+                    s.error = None;
+                    s.error_title = None;
+                    s.notice = None;
+                    s.notification_signature = None;
+                    s.notification_deadline = None;
+                })
+                .child(text("×").font(TextStyle::new(18.0, 500.0)).color(tokens::secondary())),
         );
     el()
         .key("notification-island-overlay")
@@ -2591,6 +2608,7 @@ fn menu_page_item(key: &'static str, label: &'static str, page: Page) -> El {
 }
 
 fn perform_sign_out(s: &mut SapieApp) {
+    s.nav_menu_open = None;
     if s.preview_mode {
         s.notice = Some("Sign-out is disabled in the isolated UI preview.".to_owned());
         return;
@@ -8790,9 +8808,10 @@ mod tests {
     }
 
     #[test]
-    fn standalone_library_offers_server_connection_without_social_navigation() {
+    fn standalone_library_offers_server_connection_without_a_persistent_banner() {
         let mut state = test_state();
         state.page = Page::Library;
+        state.notice = Some("Standalone mode. Your local library works without a SAPIE server.".to_owned());
         state.nav_menu_open = Some("account".to_owned());
         let mut runtime = Runtime::new(
             state,
@@ -8801,9 +8820,15 @@ mod tests {
             Env { system_dark: true, scale: 1.0 },
         );
         runtime.frame(0.0);
-        assert!(runtime.find("local-mode-banner").is_some());
+        assert!(runtime.find("local-mode-banner").is_none());
+        assert!(runtime.find("offline-banner").is_none());
+        assert!(runtime.find("notification-island").is_some());
+        assert!(runtime.find("notification-dismiss").is_some());
         assert!(runtime.find("nav-social-tab").is_none());
         assert!(runtime.find("nav-connect-server").is_some());
+
+        click_preview_control(&mut runtime, "notification-dismiss");
+        assert!(runtime.find("notification-island").is_none());
     }
 
     #[test]
@@ -10096,6 +10121,8 @@ mod tests {
         assert_eq!(page_navigation_direction(Page::Library, Page::Game), 1.0);
         assert_eq!(page_navigation_direction(Page::Game, Page::Library), -1.0);
         assert_eq!(page_navigation_direction(Page::Settings, Page::Home), -1.0);
+        assert!(matches!(page_transition_edge(1.0), Edge::Leading));
+        assert!(matches!(page_transition_edge(-1.0), Edge::Trailing));
     }
 
     #[test]
