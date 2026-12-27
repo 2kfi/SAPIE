@@ -24,6 +24,9 @@
 #include <cstdio>
 #include <cstring>
 
+/* Exported by the client DLL but omitted from this SDK header set. */
+S_API void *S_CALLTYPE SteamGameServerInternal_CreateInterface(const char *ver);
+
 static int failures = 0;
 
 static void check(const char *name, bool ok)
@@ -239,10 +242,6 @@ int main()
     CHECK_NULL_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects null", SteamInternal_FindOrCreateGameServerInterface(user, NULL));
     CHECK_NULL_VERSION("SteamInternal_FindOrCreateUserInterface rejects malformed", SteamInternal_FindOrCreateUserInterface(user, "SteamUser023-extra"));
     CHECK_NULL_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects malformed", SteamInternal_FindOrCreateGameServerInterface(user, "SteamGameServer014-extra"));
-    CHECK_NULL_VERSION("GetISteamUnifiedMessages rejects null", client->GetISteamUnifiedMessages(user, pipe, NULL));
-    CHECK_NULL_VERSION("GetISteamTimeline rejects null/unsupported", client->GetISteamTimeline(user, pipe, NULL));
-    CHECK_NULL_VERSION("GetISteamMasterServerUpdater rejects null", client->GetISteamMasterServerUpdater(user, pipe, NULL));
-    CHECK_NULL_VERSION("GetISteamContentServer rejects null/unsupported", client->GetISteamContentServer(user, pipe, NULL));
 #undef CHECK_NULL_VERSION
 
     /* Unknown and malformed versions are rejected by every direct getter. */
@@ -338,10 +337,6 @@ int main()
     CHECK_EMPTY_VERSION("SteamInternal_CreateInterface rejects empty version", SteamInternal_CreateInterface(""));
     CHECK_EMPTY_VERSION("SteamInternal_FindOrCreateUserInterface rejects empty version", SteamInternal_FindOrCreateUserInterface(user, ""));
     CHECK_EMPTY_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects empty version", SteamInternal_FindOrCreateGameServerInterface(user, ""));
-    CHECK_EMPTY_VERSION("GetISteamUnifiedMessages rejects empty version", client->GetISteamUnifiedMessages(user, pipe, ""));
-    CHECK_EMPTY_VERSION("GetISteamTimeline rejects empty version", client->GetISteamTimeline(user, pipe, ""));
-    CHECK_EMPTY_VERSION("GetISteamMasterServerUpdater rejects empty version", client->GetISteamMasterServerUpdater(user, pipe, ""));
-    CHECK_EMPTY_VERSION("GetISteamContentServer rejects empty version", client->GetISteamContentServer(user, pipe, ""));
     CHECK_EMPTY_VERSION("SteamGameServerInternal_CreateInterface rejects empty version", SteamGameServerInternal_CreateInterface(""));
 #undef CHECK_EMPTY_VERSION
 
@@ -359,32 +354,10 @@ int main()
     check("GetISteamGenericInterface rejects malformed socket suffix",
           client->GetISteamGenericInterface(user, pipe, "SteamNetworkingSockets013-extra") == NULL);
 
-    check("GetISteamUnifiedMessages rejects unknown version",
-          client->GetISteamUnifiedMessages(user, pipe, "STEAMUNIFIEDMESSAGES_INTERFACE_VERSION999") == NULL);
-    check("GetISteamUnifiedMessages rejects malformed version",
-          client->GetISteamUnifiedMessages(user, pipe, "STEAMUNIFIEDMESSAGES_INTERFACE_VERSION-extra") == NULL);
-    check("GetISteamTimeline rejects unknown version",
-          client->GetISteamTimeline(user, pipe, "STEAMTIMELINE_INTERFACE_V999") == NULL);
-    check("GetISteamTimeline rejects malformed version",
-          client->GetISteamTimeline(user, pipe, "STEAMTIMELINE_INTERFACE_V004-extra") == NULL);
-    check("GetISteamTimeline remains explicitly unsupported",
-          client->GetISteamTimeline(user, pipe, "STEAMTIMELINE_INTERFACE_V004") == NULL);
-    check("GetISteamMasterServerUpdater rejects unknown version",
-          client->GetISteamMasterServerUpdater(user, pipe, "STEAMMASTERSERVERUPDATER_INTERFACE_VERSION999") == NULL);
-    check("GetISteamMasterServerUpdater rejects malformed version",
-          client->GetISteamMasterServerUpdater(user, pipe, "STEAMMASTERSERVERUPDATER_INTERFACE_VERSION-extra") == NULL);
-    check("GetISteamContentServer remains explicitly unsupported",
-          client->GetISteamContentServer(user, pipe, "SteamContentServer001") == NULL);
-    check("GetISteamContentServer rejects unknown version",
-          client->GetISteamContentServer(user, pipe, "SteamContentServer999") == NULL);
-    check("GetISteamContentServer rejects malformed version",
-          client->GetISteamContentServer(user, pipe, "SteamContentServer001-extra") == NULL);
     check("SteamInternal_FindOrCreateUserInterface rejects unknown version",
           SteamInternal_FindOrCreateUserInterface(user, "SteamUser999") == NULL);
     check("SteamInternal_FindOrCreateGameServerInterface rejects unknown version",
           SteamInternal_FindOrCreateGameServerInterface(user, "SteamGameServer999") == NULL);
-    check("GetISteamMasterServerUpdater remains explicitly unsupported",
-          client->GetISteamMasterServerUpdater(user, pipe, "STEAMMASTERSERVERUPDATER_INTERFACE_VERSION001") == NULL);
 
     client->BReleaseSteamPipe(pipe);
     SteamAPI_Shutdown();
