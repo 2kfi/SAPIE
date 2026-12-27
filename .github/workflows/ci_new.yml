@@ -491,6 +491,39 @@ jobs:
           git commit -m "docs: refresh CI launcher screenshots"
           git push origin HEAD:dev-client
 
+  # One-time lockfile refresh for the platform credential-store migration.
+  # Remove this bootstrap job after both lockfiles have been committed.
+  refresh-cargo-lockfiles:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - name: Resolve core and native launcher lockfiles
+        run: |
+          cargo metadata --manifest-path launcher/Cargo.toml --format-version 1 > /dev/null
+          cargo metadata --manifest-path launcher/native/Cargo.toml --format-version 1 > /dev/null
+      - name: Commit regenerated lockfiles
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if git diff --quiet -- launcher/Cargo.lock launcher/native/Cargo.lock; then
+            echo "Cargo lockfiles are already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add launcher/Cargo.lock launcher/native/Cargo.lock
+          git commit -m "fix(deps): refresh Rust lockfiles for secure platform stores"
+          git push origin "HEAD:${BRANCH}"
+
   dependency-audits:
     runs-on: ubuntu-latest
     env:
