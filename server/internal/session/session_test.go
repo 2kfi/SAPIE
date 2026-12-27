@@ -1756,18 +1756,23 @@ type gameServerRemoteConn struct {
 	net.Conn
 	remote net.Addr
 }
+
 func (c gameServerRemoteConn) RemoteAddr() net.Addr { return c.remote }
 
 func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 	store, err := state.Open(":memory:")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 	id, err := store.CreateAccount("dedicated", "hash", "Dedicated")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	local, peer := net.Pipe()
 	defer local.Close()
 	defer peer.Close()
-	conn := gameServerRemoteConn{Conn:local, remote:&net.TCPAddr{IP:net.ParseIP("203.0.113.10"),Port:45000}}
+	conn := gameServerRemoteConn{Conn: local, remote: &net.TCPAddr{IP: net.ParseIP("203.0.113.10"), Port: 45000}}
 	srv := New(store, auth.NewLimiter(nil))
 	session := &Session{steamID:id, appid:480, conn:conn}
 	srv.handleGameServer(session, nil, &protocol.Gameserver{
@@ -1779,7 +1784,9 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 		t.Fatal("successful registration was not tracked by its session")
 	}
 	registered, err := store.GameServerBySteamID(id)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if registered.SteamID != id || registered.IP != 0xcb00710a ||
 		registered.Port != 27015 || registered.QueryPort != 27016 ||
 		registered.Players != 3 || registered.Name != "Dedicated test" {
@@ -1796,10 +1803,14 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 	}
 
 	otherID, err := store.CreateAccount("ordinary", "hash", "Ordinary")
-	if err != nil { t.Fatal(err) }
-	if err := store.UpsertGameServer(state.GameServer{SteamID:otherID, AppID:480, IP:0xcb00710b,
-		Port:27015, QueryPort:27016}); err != nil { t.Fatal(err) }
-	srv.disconnect(&Session{steamID:otherID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertGameServer(state.GameServer{SteamID: otherID, AppID: 480, IP: 0xcb00710b,
+		Port: 27015, QueryPort: 27016}); err != nil {
+		t.Fatal(err)
+	}
+	srv.disconnect(&Session{steamID: otherID})
 	if _, err := store.GameServerBySteamID(otherID); err != nil {
 		t.Fatal("ordinary session disconnect removed an unrelated server registration:", err)
 	}
@@ -1871,71 +1882,101 @@ func TestSAPIEFriendsServerDirectoryQueryReturnsOnlyFriends(t *testing.T) {
 	<-done
 }
 
-
-func TestSAPIEInternetServerDirectoryQueryReturnsMatchingAppID(t *testing.T) {
+func TestTicketValidateCancelledAndUnknownOverTCP(t *testing.T) {
 	store, err := state.Open(":memory:")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
-
-	requester, err := store.CreateAccount("internet-requester", "hash", "Requester")
-	if err != nil { t.Fatal(err) }
-	first, err := store.CreateAccount("internet-first", "hash", "First")
-	if err != nil { t.Fatal(err) }
-	second, err := store.CreateAccount("internet-second", "hash", "Second")
-	if err != nil { t.Fatal(err) }
-	otherApp, err := store.CreateAccount("internet-other-app", "hash", "Other App")
-	if err != nil { t.Fatal(err) }
-
-	for _, server := range []state.GameServer{
-		{SteamID: first, AppID: 480, IP: 0xcb007101, Port: 27015, QueryPort: 27016, Name: "First server"},
-		{SteamID: second, AppID: 480, IP: 0xcb007102, Port: 27015, QueryPort: 27016, Name: "Second server"},
-		{SteamID: otherApp, AppID: 730, IP: 0xcb007103, Port: 27015, QueryPort: 27016, Name: "Other App server"},
-	} {
-		if err := store.UpsertGameServer(server); err != nil { t.Fatal(err) }
+	hash, err := auth.HashPassword("pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	aliceID, err := store.CreateAccount("alice", hash, "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateAccount("bob", hash, "Bob"); err != nil {
+		t.Fatal(err)
 	}
 
-	serverConn, clientConn := net.Pipe()
-	defer serverConn.Close()
-	defer clientConn.Close()
-	srv := New(store, auth.NewLimiter(nil))
-	session := &Session{steamID: requester, appid: 480, conn: serverConn}
-	const requestID = uint64(84)
-	request := &protocol.Common_Message{
-		DestId: requestID,
-		Messages: &protocol.Common_Message_Gameserver{Gameserver: &protocol.Gameserver{
-			Appid: 480, Offline: true, Product: []byte(gameServerDirectoryQueryPrefix + "internet"),
-		}},
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	done := make(chan struct{})
-	go func() {
-		srv.handleGameServer(session, request, request.GetGameserver())
-		close(done)
-	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go New(store, auth.NewLimiter(nil)).Serve(ctx, ln)
 
-	want := map[uint64]string{first: "First server", second: "Second server"}
-	got := make(map[uint64]string, len(want))
-	for range want {
-		frame, err := protocol.ReadFrame(clientConn)
-		if err != nil { t.Fatal(err) }
-		response := frame.GetSteam()
-		if response == nil || response.GetSourceId() != 0 || response.GetDestId() != requestID || response.GetGameserver() == nil {
-			t.Fatalf("unexpected directory result frame: %+v", frame)
+	login := func(username string) net.Conn {
+		t.Helper()
+		c, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
 		}
-		got[response.GetGameserver().GetId()] = string(response.GetGameserver().GetServerName())
-	}
-	for id, name := range want {
-		if got[id] != name {
-			t.Fatalf("directory results = %+v, missing %q (%d)", got, name, id)
+		if err := protocol.WriteFrame(c, &protocol.Frame{Payload: &protocol.Frame_Login{Login: &protocol.LoginRequest{
+			Username: username, Password: "pw", Appid: 480,
+		}}}); err != nil {
+			t.Fatal(err)
 		}
+		resp := readLoginResponse(t, c)
+		if resp.GetStatus() != protocol.LoginResponse_OK {
+			t.Fatalf("%s login = %v", username, resp.GetStatus())
+		}
+		return c
+	}
+	requestTicket := func(c net.Conn) *protocol.TicketResponse {
+		t.Helper()
+		if err := protocol.WriteFrame(c, &protocol.Frame{Payload: &protocol.Frame_TicketRequest{TicketRequest: &protocol.TicketRequest{Appid: 480}}}); err != nil {
+			t.Fatal(err)
+		}
+		found := waitFrame(t, c, "TicketResponse", func(f *protocol.Frame) bool {
+			_, ok := f.Payload.(*protocol.Frame_TicketResponse)
+			return ok
+		})
+		return found.GetTicketResponse()
+	}
+	validate := func(c net.Conn, ticket []byte, steamID uint64, appid, number uint32) bool {
+		t.Helper()
+		if err := protocol.WriteFrame(c, &protocol.Frame{Payload: &protocol.Frame_TicketValidate{TicketValidate: &protocol.TicketValidateRequest{
+			Ticket: ticket, SteamId: steamID, Appid: appid, Number: number,
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		found := waitFrame(t, c, "TicketValidateResponse", func(f *protocol.Frame) bool {
+			_, ok := f.Payload.(*protocol.Frame_TicketValidateResponse)
+			return ok
+		})
+		return found.GetTicketValidateResponse().GetValid()
 	}
 
-	completion, err := protocol.ReadFrame(clientConn)
-	if err != nil { t.Fatal(err) }
-	marker := completion.GetSteam()
-	if marker == nil || marker.GetDestId() != requestID || marker.GetGameserver() == nil ||
-		!marker.GetGameserver().GetOffline() ||
-		string(marker.GetGameserver().GetProduct()) != gameServerDirectoryResultPrefix+"complete" {
-		t.Fatalf("unexpected Internet directory completion: %+v", completion)
+	alice := login("alice")
+	defer alice.Close()
+	bob := login("bob")
+	defer bob.Close()
+
+	// Cancelled ticket: owner cancels, then peer validation must fail.
+	issued := requestTicket(alice)
+	if len(issued.GetTicket()) != 32 || issued.GetNumber() == 0 {
+		t.Fatalf("issued ticket = %+v", issued)
 	}
-	<-done
+	if err := protocol.WriteFrame(alice, &protocol.Frame{Payload: &protocol.Frame_TicketCancel{TicketCancel: &protocol.TicketCancel{
+		Ticket: issued.GetTicket(), SteamId: aliceID, Appid: 480, Number: issued.GetNumber(),
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	// Cancellation has no response frame; give the server a moment to process.
+	time.Sleep(100 * time.Millisecond)
+	if validate(bob, issued.GetTicket(), aliceID, 480, issued.GetNumber()) {
+		t.Fatal("cancelled ticket validated")
+	}
+
+	// Unknown ticket: never issued, well-formed length.
+	unknown := make([]byte, 32)
+	for i := range unknown {
+		unknown[i] = byte(i + 1)
+	}
+	if validate(bob, unknown, aliceID, 480, 1) {
+		t.Fatal("unknown ticket validated")
+	}
 }

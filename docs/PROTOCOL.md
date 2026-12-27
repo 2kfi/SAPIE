@@ -91,12 +91,12 @@ is available). The hint is advisory; the server never trusts a client-supplied
 ## App tickets
 
 After login a client may send TicketRequest{appid, data}; the server replies
-TicketResponse{ticket, number}. 	icket is 32 opaque bytes derived from a
+TicketResponse{ticket, number}. Ticket is 32 opaque bytes derived from a
 server-side nonce, the SteamID, the appid, the per-ticket number and the time;
 
-umber is a per-session counter starting at 1. The server stores only a
+Number is a per-session counter starting at 1. The server stores only a
 SHA-256 hash of the ticket bytes plus SteamID/appid/number/issued/expiry/consumed
-metadata in uth_tickets (no raw nonce). Expiry is 10 minutes.
+metadata in auth_tickets (no raw nonce). Expiry is 10 minutes.
 
 Validation is server-side over the game socket: a peer sends
 TicketValidateRequest{ticket, steam_id, appid, number} and receives
@@ -109,7 +109,8 @@ bound to the sender's authenticated identity/app.
 POST /api/v1/tickets/verify remains an admin issuance check (non-consuming):
 it confirms this server issued that ticket record for the given SteamID/appid/number
 and that it is not expired/consumed. This is a SAPIE issuance record only - not a
-Steam ticket, not interoperable with Steam, and not proof of Steam ownership.
+Steam ticket, not interoperable with Steam, and not proof of Steam ownership or Valve authentication.
+SAPIE tickets do not establish Valve ownership or Valve authentication.
 
 SAPIE-mode C++ clients request server tickets and authorize peers only after a
 server TicketValidateResponse. Local/non-SAPIE mode keeps a legacy local
