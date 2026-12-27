@@ -354,22 +354,22 @@ pub fn server_request(
     })
 }
 
-/// Revokes the presented token, then clears the local copy even if the server
-/// no longer recognises it.
+/// Clears the local token before attempting server-side revocation.
+/// A network failure must never leave this device signed in.
 pub fn revoke_token(server: Option<&str>, store: &dyn Keychain) -> Result<()> {
     let token = store.get()?;
+    store.clear()?;
     if let (Some(server), Some(token)) = (server, token.filter(|token| !token.is_empty())) {
         let auth = format!("Bearer {token}");
         request_with_fallback(server, |base_url| {
             let url = format!("{base_url}/api/v1/logout");
             ureq::post(&url)
-                .timeout(TIMEOUT)
+                .timeout(Duration::from_secs(2))
                 .set("Authorization", &auth)
                 .call()
                 .map_err(Box::new)
         })?;
     }
-    store.clear()?;
     Ok(())
 }
 
@@ -857,6 +857,27 @@ mod tests {
         let request = requests.recv().unwrap();
         assert!(request.starts_with("POST /api/v1/logout HTTP/1.1"));
         assert!(request.contains("Authorization: Bearer tok-123"));
+        assert_eq!(store.keychain().get().unwrap(), None);
+    }
+
+    #[test]
+    fn revoke_clears_the_local_token_when_the_server_is_offline() {
+        let store = FakePlatform::default();
+        store.keychain().set("tok-offline").unwrap();
+
+        let result = revoke_token(Some("http://127.0.0.1:1"), &store);
+
+        assert!(result.is_err());
+        assert_eq!(store.keychain().get().unwrap(), None);
+    }
+
+    #[test]
+    fn revoke_without_a_server_still_clears_the_local_token() {
+        let store = FakePlatform::default();
+        store.keychain().set("tok-local").unwrap();
+
+        revoke_token(None, &store).unwrap();
+
         assert_eq!(store.keychain().get().unwrap(), None);
     }
 }
