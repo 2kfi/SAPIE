@@ -8574,19 +8574,9 @@ mod tests {
             "the shared application navigation must be rendered exactly once",
         );
         assert_eq!(
-            count_key(&format!("workspace-content-{route}")),
+            count_key("workspace-content"),
             1,
-            "the {route} route owns exactly one scroll viewport",
-        );
-        let workspace_count = elements
-            .iter()
-            .filter(|element| {
-                element.key.as_deref().is_some_and(|key| key.starts_with("workspace-content-"))
-            })
-            .count();
-        assert_eq!(
-            workspace_count, 1,
-            "only the active route's scroll viewport may remain mounted",
+            "the application must retain exactly one stable scroll viewport",
         );
     }
 
@@ -9517,6 +9507,9 @@ mod tests {
         record.appid = Some(220);
         record.last_played = Some(1_800_000_000);
         populated.state.games.insert(record.exe_path.clone(), record);
+        let mut older = GameRecord::new("/games/quake2/quake2.exe");
+        older.last_played = Some(1_700_000_000);
+        populated.state.games.insert(older.exe_path.clone(), older);
         let mut runtime = Runtime::new(
             populated,
             view,
