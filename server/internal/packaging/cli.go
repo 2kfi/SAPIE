@@ -278,7 +278,7 @@ func runCompatibility(args []string, out io.Writer) error {
 	if err := require(profilePath, "profile"); err != nil {
 		return err
 	}
-	info, err := os.Stat(profilePath)
+	info, err := os.Lstat(profilePath)
 	if err != nil {
 		return fmt.Errorf("inspect compatibility profile: %w", err)
 	}
@@ -327,7 +327,7 @@ func runCompatibility(args []string, out io.Writer) error {
 	if err := saveProject(directory, project); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Saved compatibility profile %s for game %s\\n", profile.ProfileID, id)
+	fmt.Fprintf(out, "Saved compatibility profile %s for game %s\n", profile.ProfileID, id)
 	return nil
 }
 

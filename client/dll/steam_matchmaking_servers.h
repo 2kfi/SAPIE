@@ -20,6 +20,7 @@
 
 #define SERVER_TIMEOUT 10.0
 #define DIRECT_IP_DELAY 0.05
+#define SERVER_DIRECTORY_TIMEOUT 8.0
 
 struct Steam_Matchmaking_Servers_Direct_IP_Request {
 	HServerQuery id;
@@ -58,6 +59,7 @@ struct Steam_Matchmaking_Request {
     bool released = false;
     bool failed = false;
     std::string query_mode;
+    std::chrono::high_resolution_clock::time_point created;
     std::vector <struct Steam_Matchmaking_Servers_Gameserver> gameservers_filtered;
 };
 

@@ -61,6 +61,7 @@ HServerListRequest Steam_Matchmaking_Servers::RequestSapieServerList(
     request.callbacks = callbacks;
     request.old_callbacks = old_callbacks;
     request.correlation_id = correlation_id;
+    request.created = std::chrono::high_resolution_clock::now();
 
     if (!supported || !mode || !iApp || !correlation_id) {
         request.source = STEAM_REQUEST_UNSUPPORTED;
@@ -206,7 +207,8 @@ void Steam_Matchmaking_Servers::RequestOldServerList(
     const char *mode = NULL;
     if (type == eInternetServer) mode = "internet";
     else if (type == eFriendsServer) mode = "friends";
-    uint32_t correlation = 0x80000000u | static_cast<uint32_t>(type);
+    uint32_t correlation = 0x80000000u | ((++server_list_request) & 0x7fffffffu);
+    if (correlation == 0x80000000u) correlation |= 1u;
     RequestSapieServerList(iApp, NULL, pRequestServersResponse, handle,
         correlation, mode, supported && mode != NULL);
 }
@@ -454,6 +456,7 @@ void Steam_Matchmaking_Servers::RefreshQuery(HServerListRequest hServerListReque
         request.completed = false;
         request.callback_sent = false;
         request.failed = false;
+        request.created = std::chrono::high_resolution_clock::now();
         if (request.source == STEAM_REQUEST_LAN) return;
         if (request.source == STEAM_REQUEST_UNSUPPORTED || !SendDirectoryQuery(request)) {
             request.failed = true;
@@ -592,6 +595,13 @@ void Steam_Matchmaking_Servers::RunCallbacks()
         std::lock_guard<std::recursive_mutex> lock(global_mutex);
         for (auto &request : requests) {
             if (request.cancelled || request.released) continue;
+            if (!request.completed &&
+                (request.source == STEAM_REQUEST_SAPIE_INTERNET || request.source == STEAM_REQUEST_SAPIE_FRIENDS) &&
+                check_timedout(request.created, SERVER_DIRECTORY_TIMEOUT)) {
+                request.failed = true;
+                request.completed = true;
+                request.result = eServerFailedToRespond;
+            }
             if (!request.completed && request.source == STEAM_REQUEST_LAN) {
                 request.gameservers_filtered.clear();
                 for (const auto &server : gameservers) {
