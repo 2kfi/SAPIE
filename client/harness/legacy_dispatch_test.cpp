@@ -23,6 +23,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
+#include <vector>
 
 /* Exported by the client DLL but omitted from this SDK header set. */
 S_API void *S_CALLTYPE SteamGameServerInternal_CreateInterface(const char *ver);
@@ -33,6 +35,26 @@ static void check(const char *name, bool ok)
 {
     printf("%s: %s\n", ok ? "PASS" : "FAIL", name);
     if (!ok) ++failures;
+}
+
+template <typename Range, typename Lookup>
+static void check_supported_versions(const char *factory, const Range &versions, Lookup lookup,
+                                     std::vector<const char *> *generic_versions = NULL)
+{
+    unsigned int checked = 0;
+    unsigned int passed = 0;
+    for (const char *version : versions) {
+        ++checked;
+        if (lookup(version) != NULL) {
+            ++passed;
+        } else {
+            printf("FAIL: %s rejected exact advertised version %s\n", factory, version);
+            ++failures;
+        }
+        if (generic_versions) generic_versions->push_back(version);
+    }
+    printf("%s: %s (%u/%u exact advertised routes accepted)\n",
+           passed == checked ? "PASS" : "FAIL", factory, passed, checked);
 }
 
 int main()
@@ -63,6 +85,240 @@ int main()
         SteamAPI_Shutdown();
         return 1;
     }
+
+    /* Positive exact-version acceptance matrix. These checks establish only
+     * that each source-advertised route is reachable and returns a pointer;
+     * Gate A separately establishes whether that pointer has the correct ABI. */
+    std::vector<const char *> generic_direct_versions;
+    check_supported_versions("GetISteamUser", {
+        SteamUser001,
+        SteamUser008,
+        SteamUser009,
+        SteamUser010,
+        SteamUser011,
+        SteamUser012,
+        SteamUser013,
+        SteamUser014,
+        SteamUser015,
+        SteamUser016,
+        SteamUser017,
+        SteamUser018,
+        SteamUser019,
+        SteamUser020,
+        SteamUser021,
+        SteamUser022,
+        STEAMUSER_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamUser(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamGameServer", {
+        SteamGameServer001,
+        SteamGameServer002,
+        SteamGameServer003,
+        SteamGameServer004,
+        SteamGameServer005,
+        SteamGameServer008,
+        SteamGameServer009,
+        SteamGameServer010,
+        SteamGameServer011,
+        SteamGameServer012,
+        SteamGameServer013,
+        SteamGameServer014,
+        STEAMGAMESERVER_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamGameServer(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamFriends", {
+        SteamFriends001,
+        SteamFriends002,
+        SteamFriends003,
+        SteamFriends004,
+        SteamFriends005,
+        SteamFriends006,
+        SteamFriends007,
+        SteamFriends008,
+        SteamFriends009,
+        SteamFriends010,
+        SteamFriends011,
+        SteamFriends012,
+        SteamFriends013,
+        SteamFriends014,
+        SteamFriends015,
+        SteamFriends016,
+        SteamFriends018,
+        STEAMFRIENDS_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamFriends(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamUtils", {
+        SteamUtils002,
+        SteamUtils003,
+        SteamUtils004,
+        SteamUtils005,
+        SteamUtils006,
+        SteamUtils007,
+        SteamUtils008,
+        SteamUtils009,
+        STEAMUTILS_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamUtils(pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamMatchmaking", {
+        SteamMatchMaking002,
+        SteamMatchMaking003,
+        SteamMatchMaking004,
+        SteamMatchMaking005,
+        SteamMatchMaking006,
+        SteamMatchMaking007,
+        SteamMatchMaking008,
+        STEAMMATCHMAKING_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamMatchmaking(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamMatchmakingServers", {
+        SteamMatchMakingServers001,
+        STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamMatchmakingServers(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamUserStats", {
+        STEAMUSERSTATS_INTERFACE_VERSION001,
+        STEAMUSERSTATS_INTERFACE_VERSION002,
+        STEAMUSERSTATS_INTERFACE_VERSION003,
+        STEAMUSERSTATS_INTERFACE_VERSION004,
+        STEAMUSERSTATS_INTERFACE_VERSION005,
+        STEAMUSERSTATS_INTERFACE_VERSION006,
+        STEAMUSERSTATS_INTERFACE_VERSION007,
+        STEAMUSERSTATS_INTERFACE_VERSION008,
+        STEAMUSERSTATS_INTERFACE_VERSION009,
+        STEAMUSERSTATS_INTERFACE_VERSION010,
+        STEAMUSERSTATS_INTERFACE_VERSION011,
+        STEAMUSERSTATS_INTERFACE_VERSION012,
+        STEAMUSERSTATS_INTERFACE_VERSION013,
+        STEAMUSERSTATS_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamUserStats(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamApps", {
+        STEAMAPPS_INTERFACE_VERSION001,
+        STEAMAPPS_INTERFACE_VERSION002,
+        STEAMAPPS_INTERFACE_VERSION003,
+        STEAMAPPS_INTERFACE_VERSION004,
+        STEAMAPPS_INTERFACE_VERSION005,
+        STEAMAPPS_INTERFACE_VERSION006,
+        STEAMAPPS_INTERFACE_VERSION007,
+        STEAMAPPS_INTERFACE_VERSION008,
+        STEAMAPPS_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamApps(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamNetworking", {
+        SteamNetworking001,
+        SteamNetworking002,
+        SteamNetworking003,
+        SteamNetworking004,
+        SteamNetworking005,
+        STEAMNETWORKING_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamNetworking(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamRemoteStorage", {
+        STEAMREMOTESTORAGE_INTERFACE_VERSION001,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION002,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION003,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION004,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION005,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION006,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION007,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION008,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION009,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION010,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION011,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION012,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION013,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION014,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION015,
+        STEAMREMOTESTORAGE_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamRemoteStorage(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamScreenshots", {
+        STEAMSCREENSHOTS_INTERFACE_VERSION001
+    }, [&](const char *version) { return client->GetISteamScreenshots(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamHTTP", {
+        STEAMHTTP_INTERFACE_VERSION001,
+        STEAMHTTP_INTERFACE_VERSION002,
+        STEAMHTTP_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamHTTP(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamController", {
+        STEAMCONTROLLER_INTERFACE_VERSION,
+        SteamController003,
+        SteamController004,
+        SteamController005,
+        SteamController006,
+        SteamController007
+    }, [&](const char *version) { return client->GetISteamController(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamUGC", {
+        STEAMUGC_INTERFACE_VERSION,
+        STEAMUGC_INTERFACE_VERSION001,
+        STEAMUGC_INTERFACE_VERSION002,
+        STEAMUGC_INTERFACE_VERSION003,
+        STEAMUGC_INTERFACE_VERSION004,
+        STEAMUGC_INTERFACE_VERSION005,
+        STEAMUGC_INTERFACE_VERSION006,
+        STEAMUGC_INTERFACE_VERSION007,
+        STEAMUGC_INTERFACE_VERSION008,
+        STEAMUGC_INTERFACE_VERSION009,
+        STEAMUGC_INTERFACE_VERSION010,
+        STEAMUGC_INTERFACE_VERSION011,
+        STEAMUGC_INTERFACE_VERSION012,
+        STEAMUGC_INTERFACE_VERSION013,
+        STEAMUGC_INTERFACE_VERSION014,
+        STEAMUGC_INTERFACE_VERSION015,
+        STEAMUGC_INTERFACE_VERSION016,
+        STEAMUGC_INTERFACE_VERSION018,
+        STEAMUGC_INTERFACE_VERSION019,
+        STEAMUGC_INTERFACE_VERSION020,
+        STEAMUGC_INTERFACE_VERSION021
+    }, [&](const char *version) { return client->GetISteamUGC(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamHTMLSurface", {
+        STEAMHTMLSURFACE_INTERFACE_VERSION_001,
+        STEAMHTMLSURFACE_INTERFACE_VERSION_002,
+        STEAMHTMLSURFACE_INTERFACE_VERSION_003,
+        STEAMHTMLSURFACE_INTERFACE_VERSION_004,
+        STEAMHTMLSURFACE_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamHTMLSurface(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamInventory", {
+        STEAMINVENTORY_INTERFACE_V001,
+        STEAMINVENTORY_INTERFACE_V002,
+        STEAMINVENTORY_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamInventory(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamVideo", {
+        STEAMVIDEO_INTERFACE_V007
+    }, [&](const char *version) { return client->GetISteamVideo(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamInput", {
+        SteamInput001,
+        SteamInput002,
+        SteamInput005,
+        STEAMINPUT_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamInput(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamRemotePlay", {
+        STEAMREMOTEPLAY_INTERFACE_VERSION002
+    }, [&](const char *version) { return client->GetISteamRemotePlay(user, pipe, version); }, &generic_direct_versions);
+    check_supported_versions("GetISteamGenericInterface (direct-family routes)", generic_direct_versions,
+        [&](const char *version) { return client->GetISteamGenericInterface(user, pipe, version); });
+    check_supported_versions("GetISteamGenericInterface (generic-only routes)", {
+        SteamNetworkingSocketsSerialized002,
+        SteamNetworkingSocketsSerialized003,
+        SteamNetworkingSocketsSerialized004,
+        SteamNetworkingSocketsSerialized005,
+        SteamNetworkingSockets001,
+        SteamNetworkingSockets002,
+        SteamNetworkingSockets003,
+        SteamNetworkingSockets004,
+        SteamNetworkingSockets006,
+        SteamNetworkingSockets008,
+        SteamNetworkingSockets009,
+        SteamNetworkingSockets010,
+        SteamNetworkingSockets013,
+        STEAMNETWORKINGSOCKETS_INTERFACE_VERSION,
+        STEAMNETWORKINGMESSAGES_INTERFACE_VERSION,
+        SteamGameCoordinator001,
+        STEAMGAMECOORDINATOR_INTERFACE_VERSION,
+        STEAMTV_INTERFACE_VERSION,
+        STEAMGAMESERVERITEMS_INTERFACE_VERSION001,
+        STEAMGAMESERVERITEMS_INTERFACE_VERSION002,
+        STEAMGAMESERVERITEMS_INTERFACE_VERSION003,
+        STEAMGAMESERVERITEMS_INTERFACE_VERSION004,
+        STEAMUSERITEMS_INTERFACE_VERSION001,
+        STEAMUSERITEMS_INTERFACE_VERSION002,
+        STEAMUSERITEMS_INTERFACE_VERSION003,
+        STEAMUSERITEMS_INTERFACE_VERSION004,
+        SteamNetworkingUtils001,
+        SteamNetworkingUtils002,
+        SteamNetworkingUtils003,
+        STEAMNETWORKINGUTILS_INTERFACE_VERSION
+    }, [&](const char *version) { return client->GetISteamGenericInterface(user, pipe, version); });
 
     SteamNetworkingIPAddr addr = {};
     SteamParamStringArray_t tags = {};
