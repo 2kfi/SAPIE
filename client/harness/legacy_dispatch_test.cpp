@@ -190,6 +190,16 @@ int main()
           client->GetISteamApps(user, pipe, "STEAMAPPS_INTERFACE_VERSION009") == NULL);
     check("STEAMREMOTEPLAY_INTERFACE_VERSION003 returns NULL",
           client->GetISteamRemotePlay(user, pipe, "STEAMREMOTEPLAY_INTERFACE_VERSION003") == NULL);
+    check("SteamMatchMaking001 returns NULL (no verified historical layout)",
+          client->GetISteamMatchmaking(user, pipe, "SteamMatchMaking001") == NULL);
+    check("generic SteamMatchMaking001 returns NULL",
+          client->GetISteamGenericInterface(user, pipe, "SteamMatchMaking001") == NULL);
+    check("SteamUtils001 returns NULL (no verified historical layout)",
+          client->GetISteamUtils(pipe, "SteamUtils001") == NULL);
+    check("generic SteamUtils001 returns NULL",
+          client->GetISteamGenericInterface(user, pipe, "SteamUtils001") == NULL);
+    check("SteamInput007 returns NULL (no verified historical layout)",
+          client->GetISteamInput(user, pipe, "SteamInput007") == NULL);
 
     client->BReleaseSteamPipe(pipe);
     SteamAPI_Shutdown();

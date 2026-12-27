@@ -566,10 +566,9 @@ ISteamUtils *Steam_Client::GetISteamUtils( HSteamPipe hSteamPipe, const char *pc
         steam_utils_temp = steam_utils;
     }
 
-    // SteamUtils001/002 match the initial slots of the local ISteamUtils002 vtable.
-    if (steam_interface_version_matches(pchVersion, "SteamUtils001")) {
-        return (ISteamUtils *)(void *)(ISteamUtils002 *)steam_utils_temp;
-    } else if (steam_interface_version_matches(pchVersion, "SteamUtils002")) {
+    // SteamUtils001 has no authoritative historical interface declaration in
+    // the vendored SDK. Do not advertise a prefix alias to the v002 vtable.
+    if (steam_interface_version_matches(pchVersion, "SteamUtils002")) {
         return (ISteamUtils *)(void *)(ISteamUtils002 *)steam_utils_temp;
     } else if (steam_interface_version_matches(pchVersion, "SteamUtils003")) {
         return (ISteamUtils *)(void *)(ISteamUtils003 *)steam_utils_temp;
@@ -604,10 +603,9 @@ ISteamMatchmaking *Steam_Client::GetISteamMatchmaking( HSteamUser hSteamUser, HS
     PRINT_DEBUG("GetISteamMatchmaking %s\n", pchVersion ? pchVersion : "(null)");
     if (!pchVersion || !steam_pipes.count(hSteamPipe) || !hSteamUser) return NULL;
 
-    if (steam_interface_version_matches(pchVersion, "SteamMatchMaking001")) {
-        //TODO
-        return (ISteamMatchmaking *)(void *)(ISteamMatchmaking002 *)steam_matchmaking;
-    } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking002")) {
+    // SteamMatchMaking001 has no authoritative vendored ABI declaration.
+    // Do not alias it to the 002 vtable; unmatched versions fail closed.
+    if (steam_interface_version_matches(pchVersion, "SteamMatchMaking002")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking002 *)steam_matchmaking;
     } else if (steam_interface_version_matches(pchVersion, "SteamMatchMaking003")) {
         return (ISteamMatchmaking *)(void *)(ISteamMatchmaking003 *)steam_matchmaking;
@@ -1496,8 +1494,9 @@ ISteamInput *Steam_Client::GetISteamInput( HSteamUser hSteamUser, HSteamPipe hSt
         return (ISteamInput *)(void *)(ISteamInput002 *)steam_controller;
     } else if (steam_interface_version_matches(pchVersion, "SteamInput005")) {
         return (ISteamInput *)(void *)(ISteamInput005 *)steam_controller;
-    } else if (steam_interface_version_matches(pchVersion, "SteamInput007")) { // All 48 slots match the local ISteamInput v006 layout.
-        return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
+    } else if (steam_interface_version_matches(pchVersion, "SteamInput007")) {
+        PRINT_DEBUG("SteamInput007 unavailable: no authoritative v007 SDK declaration is vendored; refusing v006 alias\n");
+        return NULL;
     } else if (steam_interface_version_matches(pchVersion, STEAMINPUT_INTERFACE_VERSION)) {
         return (ISteamInput *)(void *)(ISteamInput *)steam_controller;
     } else {
