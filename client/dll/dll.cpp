@@ -196,7 +196,9 @@ static void *create_client_interface(const char *ver)
         void *steam_client;
 
         if (strcmp(ver, "SteamClient007") == 0) {
-            steam_client = (ISteamClient007 *)get_steam_client();
+            // SKYNET spec has 22 methods; the vendored SDK header has 21.
+            PRINT_DEBUG("SteamClient007 unavailable: spec/header method counts differ; returning NULL\n");
+            steam_client = NULL;
         } else if (strcmp(ver, "SteamClient008") == 0) {
             steam_client = (ISteamClient008 *)get_steam_client();
         } else if (strcmp(ver, "SteamClient009") == 0) {

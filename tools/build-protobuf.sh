@@ -33,8 +33,41 @@ mkdir -p "$tmp"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Building protobuf-lite ($PROTOBUF_TAG) for $target into $prefix"
-git clone --depth 1 --branch "$PROTOBUF_TAG" https://github.com/protocolbuffers/protobuf.git "$tmp/src" \
-  || { echo "error: git clone of protobuf $PROTOBUF_TAG failed" >&2; exit 1; }
+# Pin the release tag to its immutable upstream commit as well as its
+# human-readable version. If Git's smart-HTTP endpoint is temporarily denied,
+# fall back to GitHub's codeload archive for that exact commit.
+readonly PROTOBUF_COMMIT=f377bfefc5e2cfab68b816903c25b23e091c439d
+
+clone_ok=0
+for attempt in 1 2 3; do
+  if git -c http.version=HTTP/1.1 clone --depth 1 --branch "$PROTOBUF_TAG" \
+      https://github.com/protocolbuffers/protobuf.git "$tmp/src"; then
+    clone_ok=1
+    break
+  fi
+  rm -rf "$tmp/src"
+  if (( attempt < 3 )); then
+    echo "warning: Protobuf clone attempt $attempt failed; retrying" >&2
+    sleep "$((attempt * 2))"
+  fi
+done
+
+if (( clone_ok )); then
+  actual_commit="$(git -C "$tmp/src" rev-parse HEAD)"
+  if [[ "$actual_commit" != "$PROTOBUF_COMMIT" ]]; then
+    echo "error: Protobuf $PROTOBUF_TAG resolved to unexpected commit $actual_commit" >&2
+    exit 1
+  fi
+else
+  echo "warning: Git clone unavailable; using pinned codeload source archive" >&2
+  source_archive="$tmp/protobuf-source.tar.gz"
+  source_url="https://codeload.github.com/protocolbuffers/protobuf/tar.gz/$PROTOBUF_COMMIT"
+  curl -fL --connect-timeout 20 --retry 5 --retry-all-errors --retry-delay 2 \
+    "$source_url" -o "$source_archive" \
+    || { echo "error: could not download Protobuf $PROTOBUF_TAG source archive" >&2; exit 1; }
+  mkdir -p "$tmp/src"
+  tar -xzf "$source_archive" --strip-components=1 -C "$tmp/src"
+fi
 
 # Use the upstream prebuilt compiler from the same pinned Protobuf release as
 # the cross-compiled headers/runtime. SHA-256 values are from the v36.1
