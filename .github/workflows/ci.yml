@@ -73,7 +73,7 @@ jobs:
             ${{ runner.os }}-sapie-ccache-v1-${{ matrix.target }}-${{ matrix.era }}-
       - name: Toolchain
         run: |
-          pacman -Syu --noconfirm cmake ninja git go python protobuf curl ccache mingw-w64-gcc aarch64-linux-gnu-gcc lib32-glibc lib32-gcc-libs
+          pacman -Syu --noconfirm binutils cmake ninja git go python protobuf curl ccache mingw-w64-gcc aarch64-linux-gnu-gcc lib32-glibc lib32-gcc-libs
           ccache --max-size=150M
           ccache --zero-stats
       - name: Protobuf for target
@@ -98,6 +98,25 @@ jobs:
             -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/out/${{ matrix.target }}-${{ matrix.era }}" \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build/${{ matrix.target }}-${{ matrix.era }} --parallel
+      - name: Verify compiled Steamworks exports
+        run: |
+          set -euo pipefail
+          target="${{ matrix.target }}"
+          era="${{ matrix.era }}"
+          outdir="out/${target}-${era}"
+          case "$target" in
+            windows-x86) binary="$outdir/steam_api.dll" ;;
+            windows-x64) binary="$outdir/steam_api64.dll" ;;
+            linux-x86|linux-x64|linux-arm64) binary="$outdir/libsteam_api.so" ;;
+            *) echo "Unsupported client target: $target" >&2; exit 2 ;;
+          esac
+          python3 tools/verify_steamworks_exports.py \
+            --binary "$binary" \
+            --manifest client/steamworks-exports.json \
+            --target "$target" \
+            --era "$era" \
+            --report-out "$outdir/steamworks-export-report.json"
+
       - name: Run native client tests
         if: matrix.target == 'linux-x64'
         run: ctest --test-dir build/${{ matrix.target }}-${{ matrix.era }} --output-on-failure
@@ -106,6 +125,23 @@ jobs:
       # error"). The old-client sim therefore runs only via the native
       # linux-x64 ctest step above; Win32 runtime validation would need a
       # separate non-container Windows job or Wine (not claimed here).
+      - name: Prove callbacks (Go harness + native C++ Steamworks callback runtime)
+        run: |
+          set -euo pipefail
+          # Harness starts a SAPIE server in-process and runs two clients through
+          # TicketRequest/Response + TicketValidate/Response + StatsSet/StatsSetResponse
+          # flows, proving callback-driving frames and ack semantics.
+          # On native linux-x64 it also runs the compiled C++ callback_runtime_test
+          # which asserts GetAuthSessionTicketResponse_t, ValidateAuthTicketResponse_t,
+          # and UserStatsStored_t are emitted at runtime by the Steamworks client code.
+          if [ "${{ matrix.target }}" = "linux-x64" ]; then
+            OUTDIR="$PWD/out/${{ matrix.target }}-${{ matrix.era }}"
+            export SAPIE_CALLBACK_RUNTIME_TEST_BIN="$OUTDIR/sapie_callback_runtime_test"
+            export LD_LIBRARY_PATH="$OUTDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            test -x "$SAPIE_CALLBACK_RUNTIME_TEST_BIN"
+          fi
+          cd tools/harness
+          go run .
       - name: C++ compiler cache statistics
         if: always()
         run: ccache --show-stats
@@ -518,7 +554,10 @@ jobs:
           fi
           echo "Verified: synchronous dbus-secret-service is active; zbus and async secret-service are not."
       - name: Cargo vulnerabilities
-        run: cd launcher && cargo audit --ignore RUSTSEC-2026-0724
+        run: |
+          cd launcher
+          # RUSTSEC-2026-0724 (zbus < 6.9.0): keyring 4.2.0 pulls zbus-secret-service-keyring-store ^1 -> zbus ^5; zbus 6.9.0 fix is not semver-compatible in that chain. Remove this ignore when upstream releases a compatible fix.
+          cargo audit --ignore RUSTSEC-2026-0724
       - name: Verify the active Linux keyring backend (native)
         run: |
           set -euo pipefail
@@ -537,7 +576,10 @@ jobs:
           fi
           echo "Verified: synchronous dbus-secret-service is active; zbus and async secret-service are not."
       - name: Native launcher dependency audit
-        run: cd launcher/native && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0724
+        run: |
+          cd launcher/native
+          # RUSTSEC-2026-0724: same zbus/keyring chain as launcher workspace. Remove when upstream releases a compatible fix.
+          cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0724
       - name: npm vulnerabilities
         run: |
           set -euo pipefail

@@ -375,7 +375,7 @@ func TestSetStatsRejectsInvalidBatchAtomically(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name string
+		name  string
 		appid uint32
 		stats []Stat
 	}{
@@ -1048,11 +1048,11 @@ func TestValidateTicketConsumesSingleUse(t *testing.T) {
 		t.Fatalf("fresh ticket verify = %v, %v; want true", valid, err)
 	}
 	for _, tc := range []struct {
-		name       string
-		ticket     []byte
-		steamID    uint64
-		appid      uint32
-		number     uint32
+		name    string
+		ticket  []byte
+		steamID uint64
+		appid   uint32
+		number  uint32
 	}{
 		{"wrong user", ticket, bob, 480, 1},
 		{"wrong app", ticket, alice, 900, 1},

@@ -4,8 +4,8 @@ package session
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"crypto/rand"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -37,15 +37,15 @@ func (s *Server) accountAllowed(steamID uint64) (bool, error) {
 }
 
 type Session struct {
-	steamID      uint64
-	personaName  string
-	appid        uint32
-	conn         net.Conn
-	writeMu      sync.Mutex
-	done         chan struct{}
-	closeOnce    sync.Once
-	ticketNumber uint32 // owned by the frame loop
-	gameServerRegistered bool // owned by the frame loop
+	steamID              uint64
+	personaName          string
+	appid                uint32
+	conn                 net.Conn
+	writeMu              sync.Mutex
+	done                 chan struct{}
+	closeOnce            sync.Once
+	ticketNumber         uint32 // owned by the frame loop
+	gameServerRegistered bool   // owned by the frame loop
 
 	endpointsMu sync.RWMutex
 	endpoints   *protocol.EndpointReport
@@ -647,7 +647,6 @@ func stampSourceHint(remote net.Addr, msg *protocol.Common_Message) {
 		msg.SourcePort = uint32(tcp.Port)
 	}
 }
-
 
 // handleTicketRequest issues a SAPIE ticket to the authenticated session's
 // own account. Every failure path replies with an empty ticket and number 0
