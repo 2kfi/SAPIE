@@ -160,11 +160,11 @@ Keep each workstream in reviewable changes with focused tests. Avoid combining b
 
 These are the twelve release gates from the compatibility checklist. A gate is checked only when the complete criterion is verified with evidence; an open PR, partial implementation, or queued/running CI is not sufficient.
 
-**Verified release gates: 0/12**
+**Verified release gates: 1/12**
 
 - [ ] Every advertised interface version has a verified layout.
 - [ ] Unknown interface versions are safely rejected.
-- [ ] Exported DLL symbols are verified across supported architectures.
+- [x] Exported DLL symbols are verified across supported architectures.
 - [ ] ABI regression tests cover historical interface versions.
 - [ ] Callback and call-result lifecycles pass regression tests.
 - [ ] Unsupported methods do not falsely report success.
@@ -180,8 +180,8 @@ These are the twelve release gates from the compatibility checklist. A gate is c
 | Gate | Status | Evidence / remaining work |
 |---|---|---|
 | Interface layouts | Not verified | PR #100 rejects the unverified `SteamMatchMaking001`, `SteamUtils001`, and `SteamInput007` routes. This removes known unsafe aliases, but does not prove the remaining historical layouts. The spec/header harness checks only selected versions and currently tolerates unknown signature fields; vtable order, calling conventions, inheritance adjustment, ABI-visible structure layout, and enum values still need evidence. |
-| Unknown-version rejection | In progress | PR #72's exact matcher is reused. PR #103 guards null strings in `create_client_interface`, `SteamInternal_CreateInterface`, both `SteamInternal_FindOrCreate*Interface` paths, and `SteamGameServerInternal_CreateInterface`. The dispatch harness now covers null and empty inputs across all 27 public `ISteamClient` direct getters, plus unknown/malformed inputs for all direct getter families and SteamInternal wrappers. The current expanded test head needs fresh full CI before this gate can be marked verified. |
-| Exported symbols | In progress | The current CI builds Windows x86/x64 and Linux x86/x64/ARM64 for both eras, but it does not inspect the resulting export tables. Manual inspection of release run `51844685457` found 1,244 named PE exports on both Windows architectures and all those names present on Linux; Linux additionally exposes internal/runtime symbols. A frozen manifest, strict policy, report, and CI verifier are still required. |
+| Unknown-version rejection | In progress | PR #72's exact matcher is reused. PR #103 guards null strings in `create_client_interface`, `SteamInternal_CreateInterface`, both `SteamInternal_FindOrCreate*Interface` paths, and `SteamGameServerInternal_CreateInterface`. The dispatch harness covers null and empty inputs across all 27 public `ISteamClient` direct getters, plus unknown/malformed inputs for all direct getter families and SteamInternal wrappers. On pre-C-sync head `39afeb63`, `ci_new` passed all ten client targets; `ci` had one infrastructure failure while cloning Protobuf v36.1 (GitHub returned HTTP 403), before compilation. That job must be retried against the merged base before this gate can be marked verified. Positive supported-version coverage remains selective. |
+| Exported symbols | Verified | Current PR #102 head `05fd0518` passed [ci_new #52063625477](https://github.com/2kfi/SAPIE/actions/runs/52063625477) and [ci #52063625521](https://github.com/2kfi/SAPIE/actions/runs/52063625521). All ten client architecture/era builds passed exact comparison against the 1,244-name manifest: zero missing and zero unexpected exports. This verifies exported names/architecture only, not interface vtable/method ABI. |
 | Historical ABI tests | Not started | Current tests cover version-string matching, not historical vtable dispatch, struct layout, or calling conventions. |
 | Callback/call-result lifecycles | Not started | No complete lifecycle regression suite recorded. |
 | Honest unsupported behavior | In progress | The inventory identifies stubs and misleading behavior, but a complete method-by-method correction and verification is outstanding. |
@@ -213,9 +213,11 @@ Audit baseline: `dev-client` at `e2ba80120828fc549061c50e1c24ea1f922e5b9c`. PRs 
 
 #### V1-01C — compiled export verification
 
-- `.github/workflows/ci_new.yml` already builds the five requested target architectures for both `legacy` and `modern` interface eras and uploads each compiled client artifact. It currently runs no export-table inspection.
-- The release artifacts from Actions run [`51844685457`](https://github.com/2kfi/SAPIE/actions/runs/51844685457) were inspected directly. Windows x86 and x64 each contain 1,244 named exports; the two Windows architectures and both interface eras have identical name sets. Each Linux artifact contains all 1,244 Windows names, but also exposes additional internal/runtime symbols. This manual observation is a baseline only, not an automated release check.
-- Gate 3 requires a frozen machine-readable manifest, platform/architecture-aware inspection of each built binary, an explicit policy for extra ELF exports, CI failure on missing or unexpected names, and a readable artifact report. Source declarations alone do not satisfy this gate.
+- `.github/workflows/ci_new.yml` already builds all five requested target architectures for both `legacy` and `modern` interface eras. V1-01C adds a verifier step to each client matrix job and stores its JSON report in the uploaded artifact.
+- The source-derived manifest is `client/steamworks-exports.json` (1,244 unique names). Its sorted-name fingerprint `fnv1a32:991beece` matches the PE exports extracted from both Windows architectures in the existing release artifacts. The set is built from the flat SteamAPI header, public/internal SteamAPI headers, and exported client definitions in `dll.cpp`/ `flat.cpp`.
+- Inspection of all ten existing release artifacts from Actions run [`51844685457`](https://github.com/2kfi/SAPIE/actions/runs/51844685457): Windows x86/x64, both eras, each contain exactly 1,244 expected named exports. Every one of those names is present on Linux x86/x64/ARM64, both eras, but Linux also exports 9,783–15,784 extra dynamic symbols depending on target. This is the concrete reason V1-01C adds `client/steamworks-exports.map` with a local catch-all.
+- `tools/verify_steamworks_exports.py` checks PE export names with `objdump`, ELF defined dynamic symbols with `nm`, architecture with `objdump -f`/`readelf -h`, and writes a report including missing/unexpected names and the binary SHA-256. Fresh builds must demonstrate that the link map yields exact parity.
+- Gate 3 is verified on current PR #102 head `05fd0518`: both [ci_new run #52063625477](https://github.com/2kfi/SAPIE/actions/runs/52063625477) and [ci run #52063625521](https://github.com/2kfi/SAPIE/actions/runs/52063625521) passed all ten client target/era builds. Every compiled PE/ELF export verifier reported exact equality with the 1,244-name manifest: zero missing and zero unexpected exports. The job artifacts include JSON reports; the Linux x64 legacy job also passed all six native client tests and the callback proof harness. This gate verifies exported names and architecture only, not interface method ABI.
 
 #### Separate existing release-build failure (not part of V1-01)
 
