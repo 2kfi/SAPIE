@@ -586,7 +586,7 @@ func (s *Server) handleGameServerDirectoryRequest(session *Session, requestID ui
 			Version: server.Version,
 		}
 		response := &protocol.Common_Message{
-			SourceId: server.SteamID, DestId: requestID,
+			SourceId: 0, DestId: requestID,
 			Messages: &protocol.Common_Message_Gameserver{Gameserver: advertisement},
 		}
 		if err := session.Send(&protocol.Frame{Payload: &protocol.Frame_Steam{Steam: response}}); err != nil {
