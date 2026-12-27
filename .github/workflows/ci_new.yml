@@ -302,14 +302,19 @@ jobs:
           from pathlib import Path
 
           output = Path(sys.argv[1])
-          expected = {"Rune", "gilrs", "rfd", "fs2", "keyring", "ureq"}
+          expected = {"Rune", "gilrs", "rfd", "fs2", "keyring-core", "ureq"}
+          platform_stores = {
+              "launcher-windows": "windows-native-keyring-store",
+              "launcher-linux": "dbus-secret-service-keyring-store",
+          }
           rune_revision = "6e57ad774e94b3409cd24ba138678b43e7e9ff5a"
 
           for family in ("launcher-windows", "launcher-linux"):
               path = output / f"SBOM-ci-{family}.spdx.json"
               packages = json.loads(path.read_text())["packages"]
               by_name = {package["name"]: package for package in packages}
-              missing = sorted(expected - by_name.keys())
+              required = expected | {platform_stores[family]}
+              missing = sorted(required - by_name.keys())
               if missing:
                   raise SystemExit(f"{family} SBOM is missing dependencies: {missing}")
               if by_name["Rune"]["versionInfo"] != rune_revision:
