@@ -5,17 +5,15 @@
  *   - supported versions return non-NULL with every vtable slot in
  *     [0, spec_count) non-NULL;
  *   - unsupported versions return NULL;
- *   - discriminating slots differ between a legacy adapter and the
- *     modern interface (NetworkingSockets013 slot 12, UGC018 slot 48).
+ *   - the accepted NetworkingSockets010 and 013 adapters expose distinct
+ *     SendMessages implementations at slot 12 (3 arguments vs. 4).
  *
  * Slot counts are max-slot-index + 1 from tools/skynet/specs/*.txt
  * (those files may carry several leading '#' comment lines, so the
  * count is derived from the slot indices, not the line count):
  *   SteamNetworkingSockets010.txt                          46
- *   SteamNetworkingSockets012.txt (modern)                 47
  *   SteamNetworkingSockets013.txt                          47
  *   STEAMUGC_INTERFACE_VERSION011.txt                      75
- *   STEAMUGC_INTERFACE_VERSION017.txt (modern)             90
  *   STEAMUGC_INTERFACE_VERSION018.txt                      90
  *   STEAMUGC_INTERFACE_VERSION019.txt                      91
  *   STEAMUGC_INTERFACE_VERSION020.txt                      94
@@ -28,10 +26,12 @@
  *   SteamFriends001.txt                                    27
  *   SteamFriends018.txt                                    78
  *
- * Modern version strings are the SDK macros
- * STEAMNETWORKINGSOCKETS_INTERFACE_VERSION ("SteamNetworkingSockets012",
- * sdk_includes/isteamnetworkingsockets.h) and STEAMUGC_INTERFACE_VERSION
- * ("STEAMUGC_INTERFACE_VERSION017", sdk_includes/isteamugc.h).
+ * The shared SDK header still advertises SteamNetworkingSockets012 as its
+ * current macro, but that route is rejected because the SKYNET spec declares
+ * 47 methods while the SDK header declares 46. UGC012–016 are deliberately
+ * rejected because the SKYNET specs reverse overloaded method slots relative
+ * to the vendored SDK declarations. UGC017 is also rejected: its SKYNET spec
+ * has 90 methods while the vendored SDK class has 89.
  */
 
 #include <steam_api.h>
@@ -133,22 +133,24 @@ int main()
     }
     printf("INFO: pipe %d user %d\n", (int)pipe, (int)user);
 
-    // SteamNetworkingSockets010 / 013 (generic) + modern 012.
+    // 010 and 013 are both verified generic adapter routes. Current 012 is
+    // rejected: the SKYNET spec declares 47 methods while the shared SDK
+    // header declares 46.
+    void *networking_sockets_010 =
+        client->GetISteamGenericInterface(user, pipe, "SteamNetworkingSockets010");
     void *networking_sockets_013 =
         client->GetISteamGenericInterface(user, pipe, "SteamNetworkingSockets013");
-    void *networking_sockets_modern =
-        client->GetISteamGenericInterface(user, pipe, "SteamNetworkingSockets012");
-    check_iface("SteamNetworkingSockets010",
-                client->GetISteamGenericInterface(user, pipe, "SteamNetworkingSockets010"), 46);
+    check_iface("SteamNetworkingSockets010", networking_sockets_010, 46);
     check_iface("SteamNetworkingSockets013", networking_sockets_013, 47);
-    check_iface("SteamNetworkingSockets012 (modern)", networking_sockets_modern, 47);
-    // Slot 12 is SendMessages: 013 adds bDeleteFailedMessages (4 args vs 3).
-    check_slot_differs("SteamNetworkingSockets013", networking_sockets_013,
-                       networking_sockets_modern, 12);
+    check_null("SteamNetworkingSockets012 (current macro, 47/46 mismatch)",
+               client->GetISteamGenericInterface(user, pipe, "SteamNetworkingSockets012"));
+    // Slot 12 is SendMessages: 010 has 3 args; 013 adds
+    // bDeleteFailedMessages as a fourth argument.
+    check_slot_differs("SteamNetworkingSockets013 vs 010", networking_sockets_013,
+                       networking_sockets_010, 12);
 
-    // STEAMUGC 011 / 018 / 019 / 020 / 021 + modern 017.
+    // STEAMUGC 011 / 018 / 019 / 020 / 021.
     void *ugc_018 = client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION018");
-    void *ugc_modern = client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION017");
     check_iface("STEAMUGC_INTERFACE_VERSION011",
                 client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION011"), 75);
     check_iface("STEAMUGC_INTERFACE_VERSION018", ugc_018, 90);
@@ -158,12 +160,14 @@ int main()
                 client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION020"), 94);
     check_iface("STEAMUGC_INTERFACE_VERSION021",
                 client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION021"), 99);
-    // NOTE: spec017 lists 90 slots, but the vendored modern ISteamUGC header/
-    // object implements only 89 virtuals (slot 89, added in spec017, is not
-    // present); only the slot-48 comparison below needs the modern pointer.
-    check_iface("STEAMUGC_INTERFACE_VERSION017 (modern)", ugc_modern, 89);
-    // Slot 48 is SetItemTags: 018 adds bAllowAdminTags (3 args vs 2).
-    check_slot_differs("STEAMUGC_INTERFACE_VERSION018", ugc_018, ugc_modern, 48);
+    // UGC012–017 are rejected: their overload orders or method counts do not
+    // match the vendored SDK declarations used by the source ABI checker.
+    for (int version = 12; version <= 17; ++version) {
+        char interface_version[64];
+        std::snprintf(interface_version, sizeof(interface_version),
+                      "STEAMUGC_INTERFACE_VERSION%03d", version);
+        check_null(interface_version, client->GetISteamUGC(user, pipe, interface_version));
+    }
 
     // SteamUser001 / 008.
     check_iface("SteamUser001", client->GetISteamUser(user, pipe, "SteamUser001"), 28);
