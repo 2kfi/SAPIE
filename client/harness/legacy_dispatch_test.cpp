@@ -239,6 +239,10 @@ int main()
     CHECK_NULL_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects null", SteamInternal_FindOrCreateGameServerInterface(user, NULL));
     CHECK_NULL_VERSION("SteamInternal_FindOrCreateUserInterface rejects malformed", SteamInternal_FindOrCreateUserInterface(user, "SteamUser023-extra"));
     CHECK_NULL_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects malformed", SteamInternal_FindOrCreateGameServerInterface(user, "SteamGameServer014-extra"));
+    CHECK_NULL_VERSION("GetISteamUnifiedMessages rejects null", client->GetISteamUnifiedMessages(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamTimeline rejects null/unsupported", client->GetISteamTimeline(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamMasterServerUpdater rejects null", client->GetISteamMasterServerUpdater(user, pipe, NULL));
+    CHECK_NULL_VERSION("GetISteamContentServer rejects null/unsupported", client->GetISteamContentServer(user, pipe, NULL));
 #undef CHECK_NULL_VERSION
 
     /* Unknown and malformed versions are rejected by every direct getter. */
@@ -302,6 +306,48 @@ int main()
     CHECK_REJECTED_VERSION("SteamGameServerInternal_CreateInterface rejects malformed", SteamGameServerInternal_CreateInterface("SteamGameServer014-extra"));
 #undef CHECK_REJECTED_VERSION
 
+    /* Empty version strings must never be treated as a default/current version. */
+#define CHECK_EMPTY_VERSION(label, expression) check(label, (expression) == NULL)
+    CHECK_EMPTY_VERSION("GetISteamUser rejects empty version", client->GetISteamUser(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamGameServer rejects empty version", client->GetISteamGameServer(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamFriends rejects empty version", client->GetISteamFriends(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamUtils rejects empty version", client->GetISteamUtils(pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamMatchmaking rejects empty version", client->GetISteamMatchmaking(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamMatchmakingServers rejects empty version", client->GetISteamMatchmakingServers(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamGenericInterface rejects empty version", client->GetISteamGenericInterface(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamUserStats rejects empty version", client->GetISteamUserStats(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamGameServerStats rejects empty version", client->GetISteamGameServerStats(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamApps rejects empty version", client->GetISteamApps(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamNetworking rejects empty version", client->GetISteamNetworking(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamRemoteStorage rejects empty version", client->GetISteamRemoteStorage(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamScreenshots rejects empty version", client->GetISteamScreenshots(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamGameSearch rejects empty version", client->GetISteamGameSearch(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamHTTP rejects empty version", client->GetISteamHTTP(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamController rejects empty version", client->GetISteamController(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamUGC rejects empty version", client->GetISteamUGC(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamAppList rejects empty version", client->GetISteamAppList(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamMusic rejects empty version", client->GetISteamMusic(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamMusicRemote rejects empty version", client->GetISteamMusicRemote(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamHTMLSurface rejects empty version", client->GetISteamHTMLSurface(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamInventory rejects empty version", client->GetISteamInventory(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamVideo rejects empty version", client->GetISteamVideo(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamParentalSettings rejects empty version", client->GetISteamParentalSettings(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamInput rejects empty version", client->GetISteamInput(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamParties rejects empty version", client->GetISteamParties(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamRemotePlay rejects empty version", client->GetISteamRemotePlay(user, pipe, ""));
+    CHECK_EMPTY_VERSION("SteamInternal_CreateInterface rejects empty version", SteamInternal_CreateInterface(""));
+    CHECK_EMPTY_VERSION("SteamInternal_FindOrCreateUserInterface rejects empty version", SteamInternal_FindOrCreateUserInterface(user, ""));
+    CHECK_EMPTY_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects empty version", SteamInternal_FindOrCreateGameServerInterface(user, ""));
+    CHECK_EMPTY_VERSION("GetISteamUnifiedMessages rejects empty version", client->GetISteamUnifiedMessages(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamTimeline rejects empty version", client->GetISteamTimeline(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamMasterServerUpdater rejects empty version", client->GetISteamMasterServerUpdater(user, pipe, ""));
+    CHECK_EMPTY_VERSION("GetISteamContentServer rejects empty version", client->GetISteamContentServer(user, pipe, ""));
+    CHECK_EMPTY_VERSION("SteamInternal_CreateInterface rejects empty version", SteamInternal_CreateInterface(""));
+    CHECK_EMPTY_VERSION("SteamInternal_FindOrCreateUserInterface rejects empty version", SteamInternal_FindOrCreateUserInterface(user, ""));
+    CHECK_EMPTY_VERSION("SteamInternal_FindOrCreateGameServerInterface rejects empty version", SteamInternal_FindOrCreateGameServerInterface(user, ""));
+    CHECK_EMPTY_VERSION("SteamGameServerInternal_CreateInterface rejects empty version", SteamGameServerInternal_CreateInterface(""));
+#undef CHECK_EMPTY_VERSION
+
     /* Direct factories must not accept a family prefix plus an unknown suffix. */
     check("GetISteamUser rejects malformed suffix",
           client->GetISteamUser(user, pipe, "SteamUser023-extra") == NULL);
@@ -315,6 +361,19 @@ int main()
           client->GetISteamUGC(user, pipe, "STEAMUGC_INTERFACE_VERSION021-extra") == NULL);
     check("GetISteamGenericInterface rejects malformed socket suffix",
           client->GetISteamGenericInterface(user, pipe, "SteamNetworkingSockets013-extra") == NULL);
+
+    check("GetISteamUnifiedMessages rejects unknown version",
+          client->GetISteamUnifiedMessages(user, pipe, "STEAMUNIFIEDMESSAGES_INTERFACE_VERSION999") == NULL);
+    check("GetISteamUnifiedMessages rejects malformed version",
+          client->GetISteamUnifiedMessages(user, pipe, "STEAMUNIFIEDMESSAGES_INTERFACE_VERSION-extra") == NULL);
+    check("GetISteamTimeline remains explicitly unsupported",
+          client->GetISteamTimeline(user, pipe, "STEAMTIMELINE_INTERFACE_V004") == NULL);
+    check("GetISteamMasterServerUpdater rejects unknown version",
+          client->GetISteamMasterServerUpdater(user, pipe, "STEAMMASTERSERVERUPDATER_INTERFACE_VERSION999") == NULL);
+    check("GetISteamMasterServerUpdater rejects malformed version",
+          client->GetISteamMasterServerUpdater(user, pipe, "STEAMMASTERSERVERUPDATER_INTERFACE_VERSION-extra") == NULL);
+    check("GetISteamContentServer remains explicitly unsupported",
+          client->GetISteamContentServer(user, pipe, "SteamContentServer001") == NULL);
 
     client->BReleaseSteamPipe(pipe);
     SteamAPI_Shutdown();
