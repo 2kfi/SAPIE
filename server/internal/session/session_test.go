@@ -1894,6 +1894,10 @@ func TestSAPIEInternetServerDirectoryQueryReturnsMatchingAppID(t *testing.T) {
 		if err := store.UpsertGameServer(server); err != nil { t.Fatal(err) }
 	}
 
+	if _, err := store.db.Exec(`UPDATE game_servers SET updated_at = ?`, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+
 	serverConn, clientConn := net.Pipe()
 	defer serverConn.Close()
 	defer clientConn.Close()
