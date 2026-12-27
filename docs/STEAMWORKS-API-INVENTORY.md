@@ -66,6 +66,18 @@ The table is a source audit of **currently returned pointers**, not a statement 
 
 Source links at the audited baseline: [steam_client.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_client.cpp), [interface_version.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/interface_version.h), [spec_abi_header_test.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/harness/spec_abi_header_test.cpp), [legacy_vtable_test.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/harness/legacy_vtable_test.cpp).
 
+## Compiled binary export contract
+
+Gate 3 uses `client/steamworks-exports.json` as the frozen expected export set: **1,244 unique names** derived from the flat SteamAPI declarations, public/internal SteamAPI declarations, and exported client definitions. The sorted-name fingerprint is `fnv1a32:991beece`. The actual Windows x86 and x64 export name tables from release run [`51844685457`](https://github.com/2kfi/SAPIE/actions/runs/51844685457), across legacy and modern builds, match that set exactly.
+
+The baseline Linux binaries exposed additional implementation/runtime symbols (9,783–15,784 unexpected names depending on architecture). V1-01C adds `client/steamworks-exports.map` to localize all symbols not in the manifest and `tools/verify_steamworks_exports.py` to inspect actual PE/ELF artifacts in each CI matrix leg. Each report records target, era, detected architecture, expected/actual counts, missing/unexpected names, and binary SHA-256.
+
+**Gate 3 verified:** Current PR #102 head `05fd0518` passed [ci_new #52063625477](https://github.com/2kfi/SAPIE/actions/runs/52063625477) and [ci #52063625521](https://github.com/2kfi/SAPIE/actions/runs/52063625521). All ten client architecture/era jobs passed with exact parity to the 1,244-name manifest: zero missing and zero unexpected exports. All ten reports were uploaded. The Linux x64 legacy job also passed all six native client tests and the callback proof harness.
+
+The check is intentionally exact: a required missing export or an unexpected dynamic export fails CI. This gate verifies export names and machine architecture only; it does not prove interface vtable layouts, method signatures/calling conventions, pointer adjustments, or semantic compatibility.
+
+See [ABI export verification](ABI-EXPORT-VERIFICATION.md).
+
 ## Priority interface/method inventory
 
 ### ISteamUser: identity, tickets, and authentication
