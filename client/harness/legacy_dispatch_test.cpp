@@ -37,8 +37,8 @@ static void check(const char *name, bool ok)
     if (!ok) ++failures;
 }
 
-template <typename Range, typename Lookup>
-static void check_supported_versions(const char *factory, const Range &versions, Lookup lookup,
+template <typename Lookup>
+static void check_supported_versions(const char *factory, std::initializer_list<const char *> versions, Lookup lookup,
                                      std::vector<const char *> *generic_versions = NULL)
 {
     unsigned int checked = 0;
