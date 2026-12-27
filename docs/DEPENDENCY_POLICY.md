@@ -29,9 +29,16 @@ explained in `docs/SECURITY.md`.
 | GHSA-rq7h-c2jc-7f22 | Dev-only npm tooling, fix needs a major vitest bump |
 | GHSA-v6wh-96g9-6wx3 | Dev-only npm tooling, fix needs a major vitest bump |
 
-Go and Cargo have no allowlist. `govulncheck` fails on any finding.
-`cargo audit` warnings are printed for review and must be recorded in
-`docs/SECURITY.md` before they can be treated as accepted.
+Go has no advisory allowlist. Cargo has one narrowly scoped exception:
+`RUSTSEC-2026-0724`, which flags `zbus 4.4.0` even though it is only an optional,
+inactive backend in the launcher's resolved dependency graph. SAPIE enables
+keyring's synchronous `dbus-secret-service` backend, not its async `zbus` backend.
+Both CI workflows verify that `dbus-secret-service` is active and that `zbus` and
+`secret-service` are absent from the Linux target's normal dependency graph before
+running `cargo audit --ignore RUSTSEC-2026-0724`. That check must remain in place:
+if the async backend becomes active, CI fails before the advisory is ignored.
+`govulncheck` still fails on any Go finding. Cargo Audit warnings are printed for
+review and must be recorded in `docs/SECURITY.md` before they can be treated as accepted.
 
 ## Release evidence
 
