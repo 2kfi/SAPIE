@@ -124,6 +124,32 @@ Every desktop screen uses a `max-w-[1280px] mx-auto px-7` container with the **F
 - **Selected Inspector Drawer**: `lg:col-span-4` sticky card (`bg-cinema-surface border border-cinema-border rounded-2xl overflow-hidden`) featuring a full-bleed `h-48` hero header, 3-column quick stats (`Playtime`, `Last Played`, `Disk Size`), Critic Score bar, genre/App ID pills, and primary `Play` (ivory pill) + `Details` + `Folder` + `More` actions.
 - **List View**: Structured table inside `rounded-2xl bg-cinema-surface border border-cinema-border` with `TITLE`, `PLAYTIME`, `STORAGE`, and `STATUS & ACTION` columns. Keep primary `Play` / `Install` actions visible at rest (never `opacity-0` until hover).
 
+## UI Craft, Layout & Anti-Slop Rules
+
+- **Visual hierarchy first:** Surface the single primary metric, title, or state before secondary metadata.
+- **8-point spacing grid:** Use consistent 8px spacing multiples across sections, cards, and toolbars. Never mix arbitrary gaps (e.g., 32px in one panel and 8px in an adjacent panel).
+- **Constrained type scale:** Limit views to ~4 intentional font sizes rather than scattering ad-hoc sizes, weights, and colors.
+- **Restrained color & depth:** Avoid default/generic purple gradients and loud chrome. Use neutral surfaces with intentional accents, subtle ambient lighting, full-bleed hero media where appropriate, and translucent layered surfaces for overlaid details.
+- **No filler or duplicated chrome:** Omit oversized welcome banners and cut redundant KPI rows when the same metric is already prominently visible in the main view.
+- **Action placement & clarity:** Keep primary actions accessible near the top of the view. Use hover labels to clarify context where helpful (e.g., specifying which month/item an action applies to).
+- **Grouping & navigation:** Group related cards together and give distinct categories their own breathing room. Prefer lighter top navigation over heavy sidebars where it simplifies hierarchy and reclaims space.
+- **Data polish:** Include meaningful detail in charts/graphs, visually stack grouped cards when helpful, and use recognizable logos/icons instead of generic placeholders.
+
+## Motion & Micro-Interaction Guidelines
+
+- **Button press feedback:** Scale buttons down slightly on press and bounce back smoothly on release.
+- **Sliding tab indicator:** Animate the active tab highlight across tabs instead of snapping.
+- **Animated number counters:** Count numbers up/down smoothly when values change instead of jumping instantaneously.
+- **Origin-anchored expansion:** Expand cards/panels from their original position so users retain spatial context.
+- **Pointer polish (subtle, desktop):** Use subtle magnetic pull on key CTAs and soft cursor-tracking spotlight glows on cards where it fits the native/desktop feel.
+- **Icon morphing:** Smoothly transition icons between states (e.g., menu ↔ close, play ↔ pause, plus ↔ check) instead of hard-swapping.
+- **Expanding icon buttons:** Reveal labels smoothly on hover for compact icon-only action buttons.
+- **Directional slide transitions:** Match motion to navigation direction—forward enters from the right, back enters from the left.
+- **Animated sorting & reflow:** Animate items moving to their new positions when sorting or filtering lists.
+- **Fluid drag-and-drop:** Shift surrounding items smoothly out of the way while dragging.
+- **Interruptible animations:** Ensure transitions can reverse cleanly mid-flight when user input changes direction.
+- **Animated undo:** Animate removed items out, and animate them back into their exact previous slot when undone.
+
 ---
 
 ## 7. Anti-Patterns (Avoid)
