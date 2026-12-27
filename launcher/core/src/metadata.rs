@@ -175,7 +175,7 @@ impl GameMetadata {
 fn fill(target: &mut Option<String>, source: Option<String>) {
     if target
         .as_ref()
-        .map_or(true, |value| value.trim().is_empty())
+        .is_none_or(|value| value.trim().is_empty())
     {
         *target = source;
     }
