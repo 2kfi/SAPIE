@@ -1176,7 +1176,12 @@ void Server_Connection::pump()
             network->fire_stats_callbacks(response.steam_id(), sapie::local_mirror().consume_stats_store_result());
         } else if (frame.has_steam()) {
             Common_Message *steam = frame.mutable_steam();
-            steam->set_dest_id(0);
+            // A nonzero destination on a Gameserver message is the SAPIE
+            // directory-query correlation ID. Other routed server messages
+            // retain the existing broadcast callback behavior.
+            if (!steam->has_gameserver() || steam->dest_id() == 0) {
+                steam->set_dest_id(0);
+            }
             network->do_callbacks_message(steam);
             sapie::local_mirror().apply_steam_message(steam);
         }
@@ -1716,6 +1721,11 @@ bool Networking::send_steam(Common_Message *msg, bool reliable, bool all)
     }
 
     return all ? sendToAllIndividuals(msg, reliable) : sendTo(msg, reliable);
+}
+
+bool Networking::send_sapie_steam(Common_Message *msg)
+{
+    return server_connection && server_connection->connected() && server_connection->send_steam(msg);
 }
 
 bool Networking::sendToAllIndividuals(Common_Message *msg, bool reliable)

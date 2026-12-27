@@ -741,7 +741,10 @@ void Steam_GameServer::RunCallbacks()
         server_data.set_appid(settings->get_local_game_id().AppID());
         msg.set_allocated_gameserver(new Gameserver(server_data));
         msg.mutable_gameserver()->set_num_players(ticket_manager->countInboundAuth());
-        network->sendToAllIndividuals(&msg, true);
+        // Registration is owned by the SAPIE server directory, not LAN peer
+        // broadcast. No successful fallback is reported when the server session
+        // is unavailable; the Go session removes stale registrations on disconnect.
+        network->send_sapie_steam(&msg);
         last_sent_server_info = std::chrono::high_resolution_clock::now();
     }
 
@@ -755,7 +758,7 @@ void Steam_GameServer::RunCallbacks()
             msg.set_source_id(settings->get_local_steam_id().ConvertToUint64());
             msg.set_allocated_gameserver(new Gameserver(server_data));
             msg.mutable_gameserver()->set_offline(true);
-            network->sendToAllIndividuals(&msg, true);
+            network->send_sapie_steam(&msg);
         }
     }
 }
