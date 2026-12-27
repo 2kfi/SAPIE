@@ -107,7 +107,7 @@ int main()
         "SteamUser020",
         "SteamUser021",
         "SteamUser022",
-        STEAMUSER_INTERFACE_VERSION
+        "SteamUser023"
     }, [&](const char *version) { return client->GetISteamUser(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamGameServer", {
         "SteamGameServer001",
@@ -122,7 +122,7 @@ int main()
         "SteamGameServer012",
         "SteamGameServer013",
         "SteamGameServer014",
-        STEAMGAMESERVER_INTERFACE_VERSION
+        "SteamGameServer015"
     }, [&](const char *version) { return client->GetISteamGameServer(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamFriends", {
         "SteamFriends001",
@@ -141,8 +141,8 @@ int main()
         "SteamFriends014",
         "SteamFriends015",
         "SteamFriends016",
-        "SteamFriends018",
-        STEAMFRIENDS_INTERFACE_VERSION
+        "SteamFriends017",
+        "SteamFriends018"
     }, [&](const char *version) { return client->GetISteamFriends(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamUtils", {
         "SteamUtils002",
@@ -153,7 +153,7 @@ int main()
         "SteamUtils007",
         "SteamUtils008",
         "SteamUtils009",
-        STEAMUTILS_INTERFACE_VERSION
+        "SteamUtils010"
     }, [&](const char *version) { return client->GetISteamUtils(pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamMatchmaking", {
         "SteamMatchMaking002",
@@ -163,38 +163,36 @@ int main()
         "SteamMatchMaking006",
         "SteamMatchMaking007",
         "SteamMatchMaking008",
-        STEAMMATCHMAKING_INTERFACE_VERSION
+        "SteamMatchMaking009"
     }, [&](const char *version) { return client->GetISteamMatchmaking(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamMatchmakingServers", {
         "SteamMatchMakingServers001",
-        STEAMMATCHMAKINGSERVERS_INTERFACE_VERSION
+        "SteamMatchMakingServers002"
     }, [&](const char *version) { return client->GetISteamMatchmakingServers(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamUserStats", {
-        STEAMUSERSTATS_INTERFACE_VERSION001,
-        STEAMUSERSTATS_INTERFACE_VERSION002,
-        STEAMUSERSTATS_INTERFACE_VERSION003,
-        STEAMUSERSTATS_INTERFACE_VERSION004,
-        STEAMUSERSTATS_INTERFACE_VERSION005,
-        STEAMUSERSTATS_INTERFACE_VERSION006,
-        STEAMUSERSTATS_INTERFACE_VERSION007,
-        STEAMUSERSTATS_INTERFACE_VERSION008,
-        STEAMUSERSTATS_INTERFACE_VERSION009,
-        STEAMUSERSTATS_INTERFACE_VERSION010,
-        STEAMUSERSTATS_INTERFACE_VERSION011,
-        STEAMUSERSTATS_INTERFACE_VERSION012,
-        STEAMUSERSTATS_INTERFACE_VERSION013,
-        STEAMUSERSTATS_INTERFACE_VERSION
+        "STEAMUSERSTATS_INTERFACE_VERSION001",
+        "STEAMUSERSTATS_INTERFACE_VERSION002",
+        "STEAMUSERSTATS_INTERFACE_VERSION003",
+        "STEAMUSERSTATS_INTERFACE_VERSION004",
+        "STEAMUSERSTATS_INTERFACE_VERSION005",
+        "STEAMUSERSTATS_INTERFACE_VERSION006",
+        "STEAMUSERSTATS_INTERFACE_VERSION007",
+        "STEAMUSERSTATS_INTERFACE_VERSION008",
+        "STEAMUSERSTATS_INTERFACE_VERSION009",
+        "STEAMUSERSTATS_INTERFACE_VERSION010",
+        "STEAMUSERSTATS_INTERFACE_VERSION011",
+        "STEAMUSERSTATS_INTERFACE_VERSION012",
+        "STEAMUSERSTATS_INTERFACE_VERSION013"
     }, [&](const char *version) { return client->GetISteamUserStats(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamApps", {
-        STEAMAPPS_INTERFACE_VERSION001,
-        STEAMAPPS_INTERFACE_VERSION002,
-        STEAMAPPS_INTERFACE_VERSION003,
-        STEAMAPPS_INTERFACE_VERSION004,
-        STEAMAPPS_INTERFACE_VERSION005,
-        STEAMAPPS_INTERFACE_VERSION006,
-        STEAMAPPS_INTERFACE_VERSION007,
-        STEAMAPPS_INTERFACE_VERSION008,
-        STEAMAPPS_INTERFACE_VERSION
+        "STEAMAPPS_INTERFACE_VERSION001",
+        "STEAMAPPS_INTERFACE_VERSION002",
+        "STEAMAPPS_INTERFACE_VERSION003",
+        "STEAMAPPS_INTERFACE_VERSION004",
+        "STEAMAPPS_INTERFACE_VERSION005",
+        "STEAMAPPS_INTERFACE_VERSION006",
+        "STEAMAPPS_INTERFACE_VERSION007",
+        "STEAMAPPS_INTERFACE_VERSION008"
     }, [&](const char *version) { return client->GetISteamApps(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamNetworking", {
         "SteamNetworking001",
@@ -202,88 +200,88 @@ int main()
         "SteamNetworking003",
         "SteamNetworking004",
         "SteamNetworking005",
-        STEAMNETWORKING_INTERFACE_VERSION
+        "SteamNetworking006"
     }, [&](const char *version) { return client->GetISteamNetworking(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamRemoteStorage", {
-        STEAMREMOTESTORAGE_INTERFACE_VERSION001,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION002,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION003,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION004,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION005,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION006,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION007,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION008,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION009,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION010,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION011,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION012,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION013,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION014,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION015,
-        STEAMREMOTESTORAGE_INTERFACE_VERSION
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION001",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION002",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION003",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION004",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION005",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION006",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION007",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION008",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION009",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION010",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION011",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION012",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION013",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION014",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION015",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION016"
     }, [&](const char *version) { return client->GetISteamRemoteStorage(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamScreenshots", {
-        STEAMSCREENSHOTS_INTERFACE_VERSION001
+        "STEAMSCREENSHOTS_INTERFACE_VERSION001"
     }, [&](const char *version) { return client->GetISteamScreenshots(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamHTTP", {
-        STEAMHTTP_INTERFACE_VERSION001,
-        STEAMHTTP_INTERFACE_VERSION002,
-        STEAMHTTP_INTERFACE_VERSION
+        "STEAMHTTP_INTERFACE_VERSION001",
+        "STEAMHTTP_INTERFACE_VERSION002",
+        "STEAMHTTP_INTERFACE_VERSION003"
     }, [&](const char *version) { return client->GetISteamHTTP(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamController", {
-        STEAMCONTROLLER_INTERFACE_VERSION,
         "SteamController003",
         "SteamController004",
         "SteamController005",
         "SteamController006",
-        "SteamController007"
+        "SteamController007",
+        "SteamController008"
     }, [&](const char *version) { return client->GetISteamController(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamUGC", {
-        STEAMUGC_INTERFACE_VERSION,
-        STEAMUGC_INTERFACE_VERSION001,
-        STEAMUGC_INTERFACE_VERSION002,
-        STEAMUGC_INTERFACE_VERSION003,
-        STEAMUGC_INTERFACE_VERSION004,
-        STEAMUGC_INTERFACE_VERSION005,
-        STEAMUGC_INTERFACE_VERSION006,
-        STEAMUGC_INTERFACE_VERSION007,
-        STEAMUGC_INTERFACE_VERSION008,
-        STEAMUGC_INTERFACE_VERSION009,
-        STEAMUGC_INTERFACE_VERSION010,
-        STEAMUGC_INTERFACE_VERSION011,
-        STEAMUGC_INTERFACE_VERSION012,
-        STEAMUGC_INTERFACE_VERSION013,
-        STEAMUGC_INTERFACE_VERSION014,
-        STEAMUGC_INTERFACE_VERSION015,
-        STEAMUGC_INTERFACE_VERSION016,
-        STEAMUGC_INTERFACE_VERSION018,
-        STEAMUGC_INTERFACE_VERSION019,
-        STEAMUGC_INTERFACE_VERSION020,
-        STEAMUGC_INTERFACE_VERSION021
+        "STEAMUGC_INTERFACE_VERSION017",
+        "STEAMUGC_INTERFACE_VERSION001",
+        "STEAMUGC_INTERFACE_VERSION002",
+        "STEAMUGC_INTERFACE_VERSION003",
+        "STEAMUGC_INTERFACE_VERSION004",
+        "STEAMUGC_INTERFACE_VERSION005",
+        "STEAMUGC_INTERFACE_VERSION006",
+        "STEAMUGC_INTERFACE_VERSION007",
+        "STEAMUGC_INTERFACE_VERSION008",
+        "STEAMUGC_INTERFACE_VERSION009",
+        "STEAMUGC_INTERFACE_VERSION010",
+        "STEAMUGC_INTERFACE_VERSION011",
+        "STEAMUGC_INTERFACE_VERSION012",
+        "STEAMUGC_INTERFACE_VERSION013",
+        "STEAMUGC_INTERFACE_VERSION014",
+        "STEAMUGC_INTERFACE_VERSION015",
+        "STEAMUGC_INTERFACE_VERSION016",
+        "STEAMUGC_INTERFACE_VERSION018",
+        "STEAMUGC_INTERFACE_VERSION019",
+        "STEAMUGC_INTERFACE_VERSION020",
+        "STEAMUGC_INTERFACE_VERSION021"
     }, [&](const char *version) { return client->GetISteamUGC(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamHTMLSurface", {
-        STEAMHTMLSURFACE_INTERFACE_VERSION_001,
-        STEAMHTMLSURFACE_INTERFACE_VERSION_002,
-        STEAMHTMLSURFACE_INTERFACE_VERSION_003,
-        STEAMHTMLSURFACE_INTERFACE_VERSION_004,
-        STEAMHTMLSURFACE_INTERFACE_VERSION
+        "STEAMHTMLSURFACE_INTERFACE_VERSION_001",
+        "STEAMHTMLSURFACE_INTERFACE_VERSION_002",
+        "STEAMHTMLSURFACE_INTERFACE_VERSION_003",
+        "STEAMHTMLSURFACE_INTERFACE_VERSION_004",
+        "STEAMHTMLSURFACE_INTERFACE_VERSION_005"
     }, [&](const char *version) { return client->GetISteamHTMLSurface(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamInventory", {
-        STEAMINVENTORY_INTERFACE_V001,
-        STEAMINVENTORY_INTERFACE_V002,
-        STEAMINVENTORY_INTERFACE_VERSION
+        "STEAMINVENTORY_INTERFACE_V001",
+        "STEAMINVENTORY_INTERFACE_V002",
+        "STEAMINVENTORY_INTERFACE_V003"
     }, [&](const char *version) { return client->GetISteamInventory(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamVideo", {
-        STEAMVIDEO_INTERFACE_V007
+        "STEAMVIDEO_INTERFACE_V007"
     }, [&](const char *version) { return client->GetISteamVideo(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamInput", {
         "SteamInput001",
         "SteamInput002",
         "SteamInput005",
-        STEAMINPUT_INTERFACE_VERSION
+        "SteamInput006"
     }, [&](const char *version) { return client->GetISteamInput(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamRemotePlay", {
-        STEAMREMOTEPLAY_INTERFACE_VERSION002
+        "STEAMREMOTEPLAY_INTERFACE_VERSION002"
     }, [&](const char *version) { return client->GetISteamRemotePlay(user, pipe, version); }, &generic_direct_versions);
     check_supported_versions("GetISteamGenericInterface (direct-family routes)", generic_direct_versions,
         [&](const char *version) { return client->GetISteamGenericInterface(user, pipe, version); });
@@ -301,23 +299,22 @@ int main()
         "SteamNetworkingSockets009",
         "SteamNetworkingSockets010",
         "SteamNetworkingSockets013",
-        STEAMNETWORKINGSOCKETS_INTERFACE_VERSION,
-        STEAMNETWORKINGMESSAGES_INTERFACE_VERSION,
+        "SteamNetworkingSockets012",
+        "SteamNetworkingMessages002",
         "SteamGameCoordinator001",
-        STEAMGAMECOORDINATOR_INTERFACE_VERSION,
-        STEAMTV_INTERFACE_VERSION,
-        STEAMGAMESERVERITEMS_INTERFACE_VERSION001,
-        STEAMGAMESERVERITEMS_INTERFACE_VERSION002,
-        STEAMGAMESERVERITEMS_INTERFACE_VERSION003,
-        STEAMGAMESERVERITEMS_INTERFACE_VERSION004,
-        STEAMUSERITEMS_INTERFACE_VERSION001,
-        STEAMUSERITEMS_INTERFACE_VERSION002,
-        STEAMUSERITEMS_INTERFACE_VERSION003,
-        STEAMUSERITEMS_INTERFACE_VERSION004,
+        "STEAMTV_INTERFACE_V001",
+        "STEAMGAMESERVERITEMS_INTERFACE_VERSION001",
+        "STEAMGAMESERVERITEMS_INTERFACE_VERSION002",
+        "STEAMGAMESERVERITEMS_INTERFACE_VERSION003",
+        "STEAMGAMESERVERITEMS_INTERFACE_VERSION004",
+        "STEAMUSERITEMS_INTERFACE_VERSION001",
+        "STEAMUSERITEMS_INTERFACE_VERSION002",
+        "STEAMUSERITEMS_INTERFACE_VERSION003",
+        "STEAMUSERITEMS_INTERFACE_VERSION004",
         "SteamNetworkingUtils001",
         "SteamNetworkingUtils002",
         "SteamNetworkingUtils003",
-        STEAMNETWORKINGUTILS_INTERFACE_VERSION
+        "SteamNetworkingUtils004"
     }, [&](const char *version) { return client->GetISteamGenericInterface(user, pipe, version); });
 
     SteamNetworkingIPAddr addr = {};
