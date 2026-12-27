@@ -508,9 +508,15 @@ jobs:
       - name: Go vulnerabilities
         run: cd server && govulncheck ./...
       - name: Cargo vulnerabilities
-        run: cd launcher && cargo audit
+        run: |
+          cd launcher
+          # RUSTSEC-2026-0724 (zbus < 6.9.0): keyring 4.2.0 pulls zbus-secret-service-keyring-store ^1 -> zbus ^5; zbus 6.9.0 fix is not semver-compatible in that chain. Remove this ignore when upstream releases a compatible fix.
+          cargo audit --ignore RUSTSEC-2026-0724
       - name: Native launcher dependency audit
-        run: cd launcher/native && cargo audit --file Cargo.lock
+        run: |
+          cd launcher/native
+          # RUSTSEC-2026-0724: same zbus/keyring chain as launcher workspace. Remove when upstream releases a compatible fix.
+          cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0724
       - name: npm vulnerabilities
         run: |
           set -euo pipefail
