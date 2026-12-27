@@ -8,7 +8,7 @@ This is a SAPIE-native protocol. No external master-server service is required f
 
 ## Registration lifecycle
 
-The client-side `Steam_GameServer` periodically sends its `Gameserver` status through `Networking::send_sapie_steam`. This method sends only over the authenticated SAPIE TCP connection and never falls back to a LAN broadcast.
+The client-side `Steam_GameServer` periodically sends its `Gameserver` status through two independent paths: `Networking::send_sapie_steam` registers with the central Go directory over the authenticated TCP session, and the existing `sendToAllIndividuals` peer advertisement remains available to the local/LAN cache. Either path can operate without being used as a fallback for the other.
 
 The Go session derives trusted identity and address data:
 

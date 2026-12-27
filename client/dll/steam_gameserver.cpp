@@ -744,7 +744,11 @@ void Steam_GameServer::RunCallbacks()
         // Registration is owned by the SAPIE server directory, not LAN peer
         // broadcast. No successful fallback is reported when the server session
         // is unavailable; the Go session removes stale registrations on disconnect.
+        // Central Internet/Friends directory registration and the independent
+        // local peer/LAN advertisement are both maintained. A missing SAPIE
+        // TCP session must not disable LAN server discovery.
         network->send_sapie_steam(&msg);
+        network->sendToAllIndividuals(&msg, true);
         last_sent_server_info = std::chrono::high_resolution_clock::now();
     }
 
@@ -759,6 +763,7 @@ void Steam_GameServer::RunCallbacks()
             msg.set_allocated_gameserver(new Gameserver(server_data));
             msg.mutable_gameserver()->set_offline(true);
             network->send_sapie_steam(&msg);
+            network->sendToAllIndividuals(&msg, true);
         }
     }
 }

@@ -139,7 +139,7 @@ Sources: [steam_matchmaking.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc
 The current feature branch implements the first SAPIE-native Internet/Friends directory path. It is deliberately separate from LAN broadcasts, lobby matchmaking, and gameplay transport.
 
 - Game-server status is sent through the authenticated SAPIE TCP session using the existing `Common_Message.Gameserver` payload. The Go session stamps the owner identity from the authenticated account, derives the public IPv4 address from the TCP peer, and persists the registration in `game_servers`.
-- The game-server client sends periodic status updates through `send_sapie_steam`; it no longer relies on LAN broadcast to register with the central directory. The Go session deletes its registration on disconnect or an explicit offline advertisement.
+- The game-server client sends periodic status updates through `send_sapie_steam` for central registration and retains `sendToAllIndividuals` for the independent peer/LAN cache. The Go session deletes its central registration on disconnect or an explicit offline advertisement.
 - Internet requests query the Go server's directory by AppID. Friends requests use the same directory but include only registrations owned by the caller's persisted, block-aware friends.
 - LAN requests continue to use the local broadcast cache and do not query the Go directory.
 - Directory requests are correlated using `Common_Message.dest_id`; a server-authored response has `source_id=0`, includes the requested correlation ID, and ends with an explicit completion marker. A request that cannot be sent or completed within eight seconds fails rather than remaining active forever.
