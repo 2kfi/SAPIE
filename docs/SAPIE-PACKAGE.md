@@ -73,6 +73,18 @@ The metadata command also exposes the remaining schema-backed fields:
 
 `--metadata-source` is repeatable and records provenance; its format is `provider|URL|retrieved-at` with an RFC3339 timestamp. `--system-requirements` reads a JSON object from the specified file. The CLI records metadata manually; it does not fetch or normalize external provider data.
 
+## Per-build compatibility profiles
+
+Author one compatibility profile for each exact game build that SAPIE tests. Profiles are published in `metadata.json`, not in a separate, untracked sidecar. They include the executable SHA-256, the artifact ID containing those bytes, architecture and OS, interface versions, feature evidence, per-area statuses, limitations and reproduction steps.
+
+After `build-base` has generated its artifact write manifest, use:
+
+    SAPIE-package compatibility set --id 123456 --profile ./compatibility-profile.json
+    SAPIE-package build --id 123456
+    SAPIE-package validate --id 123456
+
+The CLI replaces an existing profile with the same `profile_id` or adds a new one. The package validator checks that the executable path and SHA-256 match the selected artifact's write manifest. Read [COMPATIBILITY-PROFILES.md](COMPATIBILITY-PROFILES.md) for the JSON contract and status rules.
+
 
 ## Multi-part base games
 
