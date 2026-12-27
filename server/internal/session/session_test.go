@@ -1870,3 +1870,68 @@ func TestSAPIEFriendsServerDirectoryQueryReturnsOnlyFriends(t *testing.T) {
 	}
 	<-done
 }
+
+
+func TestSAPIEInternetServerDirectoryQueryReturnsMatchingAppID(t *testing.T) {
+	store, err := state.Open(":memory:")
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+
+	requester, err := store.CreateAccount("internet-requester", "hash", "Requester")
+	if err != nil { t.Fatal(err) }
+	first, err := store.CreateAccount("internet-first", "hash", "First")
+	if err != nil { t.Fatal(err) }
+	second, err := store.CreateAccount("internet-second", "hash", "Second")
+	if err != nil { t.Fatal(err) }
+	otherApp, err := store.CreateAccount("internet-other-app", "hash", "Other App")
+	if err != nil { t.Fatal(err) }
+
+	for _, server := range []state.GameServer{
+		{SteamID: first, AppID: 480, IP: 0xcb007101, Port: 27015, QueryPort: 27016, Name: "First server"},
+		{SteamID: second, AppID: 480, IP: 0xcb007102, Port: 27015, QueryPort: 27016, Name: "Second server"},
+		{SteamID: otherApp, AppID: 730, IP: 0xcb007103, Port: 27015, QueryPort: 27016, Name: "Other App server"},
+	} {
+		if err := store.UpsertGameServer(server); err != nil { t.Fatal(err) }
+	}
+
+	serverConn, clientConn := net.Pipe()
+	defer serverConn.Close()
+	defer clientConn.Close()
+	srv := New(store, auth.NewLimiter(nil))
+	session := &Session{steamID: requester, appid: 480, conn: serverConn}
+	const requestID = uint64(84)
+	request := &protocol.Common_Message{
+		DestId: requestID,
+		Messages: &protocol.Common_Message_Gameserver{Gameserver: &protocol.Gameserver{
+			Appid: 480, Offline: true, Product: []byte(gameServerDirectoryQueryPrefix + "internet"),
+		}},
+	}
+	done := make(chan struct{})
+	go func() {
+		srv.handleGameServer(session, request, request.GetGameserver())
+		close(done)
+	}()
+
+	for _, expected := range []struct{id uint64; name string}{{first, "First server"}, {second, "Second server"}} {
+		frame, err := protocol.ReadFrame(clientConn)
+		if err != nil { t.Fatal(err) }
+		response := frame.GetSteam()
+		if response == nil || response.GetSourceId() != 0 || response.GetDestId() != requestID || response.GetGameserver() == nil {
+			t.Fatalf("unexpected directory result frame: %+v", frame)
+		}
+		if response.GetGameserver().GetId() != expected.id ||
+			string(response.GetGameserver().GetServerName()) != expected.name {
+			t.Fatalf("directory result = %+v, want %s (%d)", response.GetGameserver(), expected.name, expected.id)
+		}
+	}
+
+	completion, err := protocol.ReadFrame(clientConn)
+	if err != nil { t.Fatal(err) }
+	marker := completion.GetSteam()
+	if marker == nil || marker.GetDestId() != requestID || marker.GetGameserver() == nil ||
+		!marker.GetGameserver().GetOffline() ||
+		string(marker.GetGameserver().GetProduct()) != gameServerDirectoryResultPrefix+"complete" {
+		t.Fatalf("unexpected Internet directory completion: %+v", completion)
+	}
+	<-done
+}
