@@ -1505,8 +1505,8 @@ fn game_metadata_parses_optional_compatibility_profiles() {
             "reproduction_steps": ["Install the exact build.", "Launch through SAPIE."]
         }]
     }"#;
-    let metadata = serde_json::from_str::<GameMetadata>(metadata_json)
-        .expect("valid profile metadata");
+    let metadata =
+        serde_json::from_str::<GameMetadata>(metadata_json).expect("valid profile metadata");
     assert_eq!(metadata.compatibility_profiles.len(), 1);
     let profile = &metadata.compatibility_profiles[0];
     assert_eq!(profile.profile_id, "build-1-win64");
