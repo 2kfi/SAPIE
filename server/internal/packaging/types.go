@@ -36,6 +36,40 @@ type MetadataSource struct {
 	RetrievedAt string `json:"retrieved_at"`
 }
 
+// CompatibilityProfile is evidence for one exact executable build. It is
+// published as part of metadata.json and bound to the artifact containing the
+// verified executable bytes.
+type CompatibilityProfile struct {
+	ProfileID           string                    `json:"profile_id"`
+	Status              string                    `json:"status"`
+	GameBuild           string                    `json:"game_build"`
+	TestedAt            string                    `json:"tested_at"`
+	OperatingSystem     string                    `json:"operating_system"`
+	ClientArchitecture  string                    `json:"client_architecture"`
+	ServerArchitecture  string                    `json:"server_architecture"`
+	InterfaceVersions   []string                  `json:"interface_versions"`
+	Executable          CompatibilityExecutable    `json:"executable"`
+	Features            []CompatibilityFeature     `json:"features"`
+	Authentication      string                    `json:"authentication"`
+	Statistics          string                    `json:"statistics"`
+	Discovery           string                    `json:"discovery"`
+	Networking          string                    `json:"networking"`
+	Limitations         []string                  `json:"limitations"`
+	ReproductionSteps   []string                  `json:"reproduction_steps"`
+}
+
+type CompatibilityExecutable struct {
+	Path       string `json:"path"`
+	SHA256     string `json:"sha256"`
+	ArtifactID string `json:"artifact_id"`
+}
+
+type CompatibilityFeature struct {
+	Name     string   `json:"name"`
+	Status   string   `json:"status"`
+	Evidence []string `json:"evidence"`
+}
+
 type MetadataDetails struct {
 	ReleaseDate        string
 	SteamAppID         uint32
@@ -109,12 +143,13 @@ type Artifact struct {
 }
 
 type Project struct {
-	SchemaVersion   int              `json:"schema_version"`
-	GameID          string           `json:"game_id"`
-	Game            Game             `json:"game"`
-	MetadataSources []MetadataSource `json:"metadata_sources,omitempty"`
-	Assets          map[string]Asset `json:"metadata_art_assets"`
-	Artifacts       []Artifact       `json:"artifacts"`
+	SchemaVersion         int                    `json:"schema_version"`
+	GameID                string                 `json:"game_id"`
+	Game                  Game                   `json:"game"`
+	MetadataSources       []MetadataSource       `json:"metadata_sources,omitempty"`
+	CompatibilityProfiles []CompatibilityProfile `json:"compatibility_profiles,omitempty"`
+	Assets                map[string]Asset       `json:"metadata_art_assets"`
+	Artifacts             []Artifact             `json:"artifacts"`
 }
 
 type FileEntry struct {
@@ -147,11 +182,12 @@ type CatalogGame struct {
 }
 
 type GameMetadata struct {
-	SchemaVersion   int              `json:"schema_version"`
-	GameID          string           `json:"game_id"`
-	Game            Game             `json:"game"`
-	MetadataSources []MetadataSource `json:"metadata_sources,omitempty"`
-	MetadataArt     struct {
+	SchemaVersion         int                    `json:"schema_version"`
+	GameID                string                 `json:"game_id"`
+	Game                  Game                   `json:"game"`
+	MetadataSources       []MetadataSource       `json:"metadata_sources,omitempty"`
+	CompatibilityProfiles []CompatibilityProfile `json:"compatibility_profiles,omitempty"`
+	MetadataArt           struct {
 		Assets map[string]any `json:"assets"`
 	} `json:"metadata_art"`
 	Installation struct {
@@ -179,7 +215,11 @@ type PackageReceipt struct {
 }
 
 func newGameMetadata(project Project) GameMetadata {
-	result := GameMetadata{SchemaVersion: 1, GameID: project.GameID, Game: project.Game, MetadataSources: project.MetadataSources}
+	result := GameMetadata{SchemaVersion: 1, GameID: project.GameID, Game: project.Game, MetadataSources: project.MetadataSources,
+		CompatibilityProfiles: append([]CompatibilityProfile(nil), project.CompatibilityProfiles...)}
+	sort.Slice(result.CompatibilityProfiles, func(i, j int) bool {
+		return result.CompatibilityProfiles[i].ProfileID < result.CompatibilityProfiles[j].ProfileID
+	})
 	result.Installation.GameRoot = "${GAME_ROOT}"
 	result.MetadataArt.Assets = make(map[string]any, len(project.Assets))
 	var screenshots []Asset

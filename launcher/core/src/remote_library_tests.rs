@@ -47,6 +47,7 @@ fn metadata_with_required(artifacts: Vec<Artifact>, required: Vec<String>) -> Ga
             ..GameIdentity::default()
         },
         metadata_sources: Vec::new(),
+        compatibility_profiles: Vec::new(),
         metadata_art: MetadataArt::default(),
         installation: Installation {
             game_root: "${GAME_ROOT}".into(),
@@ -1466,4 +1467,65 @@ fn uninstall_preserves_modified_files_and_keeps_the_original_backup_for_recovery
         .join("base.json")
         .is_file());
     let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
+fn game_metadata_parses_optional_compatibility_profiles() {
+    let metadata_json = r#"{
+        "schema_version": 1,
+        "game_id": "123456",
+        "game": {"friendly_name": "Profile Test", "is_steam_game": false},
+        "metadata_art": {"assets": {}},
+        "installation": {"game_root": "${GAME_ROOT}", "required_artifacts": [], "artifacts": []},
+        "execution_policy": {},
+        "compatibility_profiles": [{
+            "profile_id": "build-1-win64",
+            "status": "partial",
+            "game_build": "1.0.0",
+            "tested_at": "2026-12-27T12:00:00Z",
+            "operating_system": "Windows 11",
+            "client_architecture": "x64",
+            "server_architecture": "x64",
+            "interface_versions": ["SteamClient020"],
+            "executable": {
+                "path": "bin/game.exe",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifact_id": "game-package-001"
+            },
+            "features": [{
+                "name": "SAPIE login",
+                "status": "verified",
+                "evidence": ["session_test.go::TestLoginHandshake"]
+            }],
+            "authentication": "verified",
+            "statistics": "partial",
+            "discovery": "untested",
+            "networking": "untested",
+            "limitations": ["Two-client networking is not verified."],
+            "reproduction_steps": ["Install the exact build.", "Launch through SAPIE."]
+        }]
+    }"#;
+    let metadata =
+        serde_json::from_str::<GameMetadata>(metadata_json).expect("valid profile metadata");
+    assert_eq!(metadata.compatibility_profiles.len(), 1);
+    let profile = &metadata.compatibility_profiles[0];
+    assert_eq!(profile.profile_id, "build-1-win64");
+    assert_eq!(profile.status, CompatibilityStatus::Partial);
+    assert_eq!(profile.executable.artifact_id, "game-package-001");
+    assert_eq!(profile.discovery, CompatibilityStatus::Untested);
+}
+
+#[test]
+fn older_game_metadata_defaults_to_no_compatibility_profiles() {
+    let metadata_json = r#"{
+        "schema_version": 1,
+        "game_id": "123456",
+        "game": {"friendly_name": "Older Metadata", "is_steam_game": false},
+        "metadata_art": {"assets": {}},
+        "installation": {"game_root": "${GAME_ROOT}", "required_artifacts": [], "artifacts": []},
+        "execution_policy": {}
+    }"#;
+    let metadata = serde_json::from_str::<GameMetadata>(metadata_json)
+        .expect("metadata without profiles remains valid");
+    assert!(metadata.compatibility_profiles.is_empty());
 }

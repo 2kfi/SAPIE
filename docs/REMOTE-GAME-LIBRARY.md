@@ -41,6 +41,10 @@ The routes are read-only and do not require a session or admin token. The UI lis
 
 Responses include `ETag`, `Last-Modified`, `Cache-Control: public, max-age=0, must-revalidate` and `X-Content-Type-Options: nosniff`. The server supports conditional requests and byte ranges, including `206 Partial Content` for resumable downloads. Artifact responses use attachment disposition. The ETag is a weak validator derived from file size and modification time; the published SHA-256 remains the content-integrity value.
 
+## Compatibility profile metadata
+
+A game's `metadata.json` may include an optional `compatibility_profiles` array. Each profile is bound to the executable bytes and artifact write manifest inside the published package. The launcher core deserializes the optional field while preserving support for older metadata that has no profiles. See [COMPATIBILITY-PROFILES.md](COMPATIBILITY-PROFILES.md).
+
 ## Version 1 validation and publication constraints
 
 The server accepts schema version 1 only.

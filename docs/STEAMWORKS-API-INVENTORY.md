@@ -134,24 +134,22 @@ Classification: **Implemented (SAPIE-backed), with semantic gaps to audit.**
 
 Sources: [steam_matchmaking.h](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_matchmaking.h), [sapie.proto](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/proto/sapie.proto), [session.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/session/session.go).
 
-### ISteamMatchmakingServers: server discovery
+### ISteamMatchmakingServers: SAPIE server discovery
 
-The current server-list implementation is not a provider-neutral Internet directory:
+The current feature branch implements the first SAPIE-native Internet/Friends directory path. It is deliberately separate from LAN broadcasts, lobby matchmaking, and gameplay transport.
 
-- `RequestInternetServerList`, `RequestFriendsServerList`, `RequestFavoritesServerList`, `RequestHistoryServerList`, and `RequestSpectatorServerList` all delegate to `RequestLANServerList`.
-- Those methods do not apply their supplied filters or select distinct Internet/friends/favorites/history sources.
-- The request callback path filters the in-memory `gameservers` collection by app ID.
-- Server ping is hard-coded to 10.
-- `RefreshQuery` is empty, `IsRefreshing` always returns false, and `RefreshServer` is TODO.
-- Player-detail completion is TODO. Rules and ping callbacks are only partially implemented against the collected server records.
+- Game-server status is sent through the authenticated SAPIE TCP session using the existing `Common_Message.Gameserver` payload. The Go session stamps the owner identity from the authenticated account, derives the public IPv4 address from the TCP peer, and persists the registration in `game_servers`.
+- The game-server client sends periodic status updates through `send_sapie_steam` for central registration and retains `sendToAllIndividuals` for the independent peer/LAN cache. The Go session deletes its central registration on disconnect or an explicit offline advertisement.
+- Internet requests query the Go server's directory by AppID. Friends requests use the same directory but include only registrations owned by the caller's persisted, block-aware friends.
+- LAN requests continue to use the local broadcast cache and do not query the Go directory.
+- Directory requests are correlated using `Common_Message.dest_id`; a server-authored response has `source_id=0`, includes the requested correlation ID, and ends with an explicit completion marker. A request that cannot be sent or completed within eight seconds fails rather than remaining active forever.
+- Directory entries older than 30 seconds are excluded. The server caps each result at 1,000 entries and orders them deterministically by update time and server identity.
 
-The server session handler currently does not accept a dedicated `Common_Message_Gameserver` case; its handled variants are Friend, Lobby, LobbyMessages, FriendMessages, and NetworkingSockets. The router's broadcast recipient selection handles friends and lobbies, not a Gameserver directory. Consequently, the present code does not establish an Internet master-server registration/query path.
+The first revision deliberately rejects filtered Internet/Friends queries and returns `eServerFailedToRespond` for Favorites, History, and Spectator. These modes are not aliased to LAN. `RefreshQuery` reissues remote queries and resets LAN queries; `IsRefreshing` reflects active state. `RefreshServer`, player-detail retrieval, and complete remote ping/rules semantics remain incomplete and must not be described as verified.
 
-Classification: **Partial local/in-memory list behavior; Internet directory integration is not implemented by the audited path.**
+Classification: **In progress — SAPIE Internet/Friends directory implementation; end-to-end client/runtime verification and full lifecycle tests remain required.**
 
-Priority: keep LAN discovery separate from Internet directory providers. Add an adapter only after the exact title's query/heartbeat wire behavior and the provider contract are verified.
-
-Source: [steam_matchmaking_servers.cpp](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/client/dll/steam_matchmaking_servers.cpp), [session.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/session/session.go), [router.go](https://github.com/2kfi/SAPIE/blob/e2ba80120828fc549061c50e1c24ea1f922e5b9c/server/internal/router/router.go).
+Source: `server/internal/state/game_servers.go`, `server/internal/session/session.go`, `client/dll/steam_gameserver.cpp`, `client/dll/network.cpp`, and `client/dll/steam_matchmaking_servers.cpp`.
 
 ### ISteamMasterServerUpdater: DP master-server registration
 

@@ -116,3 +116,39 @@ func (s *Store) GameServerCount() (int, error) {
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM game_servers`).Scan(&count)
 	return count, err
 }
+
+
+// GameServersByAppID returns the live directory entries for one title.
+// Registrations are refreshed by the authenticated game-server session; entries
+// older than 30 seconds are excluded so a crashed process does not remain listed.
+func (s *Store) GameServersByAppID(appID uint32) ([]GameServer, error) {
+	if appID == 0 {
+		return nil, ErrInvalidGameServer
+	}
+	rows, err := s.db.Query(`SELECT steam_id, appid, ip, port, query_port, server_name,
+		map_name, game_description, product, mod_dir, region, tags, gamedata,
+		dedicated, password_protected, secure, max_players, num_players, bot_players, version
+		FROM game_servers
+		WHERE appid = ? AND updated_at >= CAST(strftime('%s', 'now') AS INTEGER) - 30
+		ORDER BY updated_at DESC, steam_id ASC
+		LIMIT 1000`, appID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	servers := make([]GameServer, 0)
+	for rows.Next() {
+		var g GameServer
+		if err := rows.Scan(
+			&g.SteamID, &g.AppID, &g.IP, &g.Port, &g.QueryPort, &g.Name,
+			&g.Map, &g.Description, &g.Product, &g.ModDir, &g.Region, &g.Tags,
+			&g.GameData, &g.Dedicated, &g.PasswordProtected, &g.Secure,
+			&g.MaxPlayers, &g.Players, &g.BotPlayers, &g.Version,
+		); err != nil {
+			return nil, err
+		}
+		servers = append(servers, g)
+	}
+	return servers, rows.Err()
+}

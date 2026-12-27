@@ -216,6 +216,24 @@ two-client C++ to Go session is recorded in `docs/verification/0.4-two-client.md
 it predates the 0.5 punching work. Real NAT, direct UDP and relay path selection
 in a game are UNVERIFIED.
 
+## SAPIE game-server directory
+
+Game-server registration and client Internet discovery use the same authenticated game TCP session as other SAPIE game messages. This is the SAPIE-owned directory; it is not lobby matchmaking and it is not LAN broadcast.
+
+A game server periodically sends its `Common_Message.Gameserver` status through the authenticated session. The Go server assigns the owner SteamID from the session, derives the public IPv4 address from the TCP peer, validates the advertisement, and updates `game_servers`. An offline advertisement or session disconnect removes the registration. Queries exclude records that have not refreshed within 30 seconds.
+
+The current client sends a directory query by wrapping a `Gameserver` payload in `Common_Message`:
+
+| Field | Query value |
+| --- | --- |
+| `dest_id` | Nonzero request correlation ID |
+| `Gameserver.id` | `0` |
+| `Gameserver.offline` | `true` |
+| `Gameserver.appid` | Requested AppID |
+| `Gameserver.product` | `sapie.directory-query.v1:internet` or `sapie.directory-query.v1:friends` |
+
+Each returned server uses `Frame.Steam` with `Common_Message.source_id=0` and the same `dest_id`. The server ends the response with a zero-ID/offline marker whose product is `sapie.directory-result.v1:complete` or `sapie.directory-result.v1:failed`. This convention uses existing protobuf fields; it adds no new wire fields. See [SAPIE-SERVER-DISCOVERY.md](SAPIE-SERVER-DISCOVERY.md) for lifecycle, query semantics and current limitations.
+
 ## Not supported yet
 
 Tickets are validated/consumed server-side for SAPIE game auth (single-use) and can be revoked by the owning session. Admin verify is a non-consuming issuance/expiry/consumed check. No Steam ownership check exists.

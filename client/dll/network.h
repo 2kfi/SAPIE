@@ -219,6 +219,8 @@ public:
     bool sendToPeer(Common_Message *msg, IP_PORT endpoint);
     bool sendToAllIndividuals(Common_Message *msg, bool reliable);
     bool send_steam(Common_Message *msg, bool reliable, bool all = false);
+    // Send a control message only over an authenticated SAPIE session; never fall back to peer broadcast.
+    bool send_sapie_steam(Common_Message *msg);
     bool send_frame(const google::protobuf::MessageLite &message);
     bool sendToAll(Common_Message *msg, bool reliable);
     bool sendToIPPort(Common_Message *msg, uint32 ip, uint16 port, bool reliable);

@@ -20,6 +20,7 @@
 
 #define SERVER_TIMEOUT 10.0
 #define DIRECT_IP_DELAY 0.05
+#define SERVER_DIRECTORY_TIMEOUT 8.0
 
 struct Steam_Matchmaking_Servers_Direct_IP_Request {
 	HServerQuery id;
@@ -37,12 +38,28 @@ struct Steam_Matchmaking_Servers_Gameserver {
     std::chrono::high_resolution_clock::time_point last_recv;
 };
 
+enum Steam_Matchmaking_Request_Source {
+    STEAM_REQUEST_LAN,
+    STEAM_REQUEST_SAPIE_INTERNET,
+    STEAM_REQUEST_SAPIE_FRIENDS,
+    STEAM_REQUEST_UNSUPPORTED
+};
+
 struct Steam_Matchmaking_Request {
-    AppId_t appid;
-    HServerListRequest id;
-    ISteamMatchmakingServerListResponse *callbacks;
-	ISteamMatchmakingServerListResponse001 *old_callbacks;
-    bool completed, cancelled, released;
+    AppId_t appid = 0;
+    HServerListRequest id = nullptr;
+    ISteamMatchmakingServerListResponse *callbacks = nullptr;
+    ISteamMatchmakingServerListResponse001 *old_callbacks = nullptr;
+    Steam_Matchmaking_Request_Source source = STEAM_REQUEST_LAN;
+    uint32_t correlation_id = 0;
+    EMatchMakingServerResponse result = eNoServersListedOnMasterServer;
+    bool completed = false;
+    bool callback_sent = false;
+    bool cancelled = false;
+    bool released = false;
+    bool failed = false;
+    std::string query_mode;
+    std::chrono::high_resolution_clock::time_point created;
     std::vector <struct Steam_Matchmaking_Servers_Gameserver> gameservers_filtered;
 };
 
@@ -55,7 +72,13 @@ public ISteamMatchmakingServers001
     std::vector <struct Steam_Matchmaking_Servers_Gameserver> gameservers;
     std::vector <struct Steam_Matchmaking_Request> requests;
     std::vector <struct Steam_Matchmaking_Servers_Direct_IP_Request> direct_ip_requests;
-	void RequestOldServerList(AppId_t iApp, ISteamMatchmakingServerListResponse001 *pRequestServersResponse, EMatchMakingType type);
+	void RequestOldServerList(AppId_t iApp, ISteamMatchmakingServerListResponse001 *pRequestServersResponse, EMatchMakingType type, bool supported = true);
+    HServerListRequest RequestSapieServerList(AppId_t iApp,
+        ISteamMatchmakingServerListResponse *callbacks,
+        ISteamMatchmakingServerListResponse001 *old_callbacks,
+        HServerListRequest handle, uint32_t correlation_id,
+        const char *mode, bool supported);
+    bool SendDirectoryQuery(Steam_Matchmaking_Request &request);
 public:
     Steam_Matchmaking_Servers(class Settings *settings, class Networking *network);
 	// Request a new list of servers of a particular type.  These calls each correspond to one of the EMatchMakingType values.

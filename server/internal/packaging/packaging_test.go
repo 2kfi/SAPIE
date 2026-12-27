@@ -624,3 +624,94 @@ func TestNonSteamGamesDoNotRequireSteamAppIDs(t *testing.T) {
 		t.Fatal("non-Steam metadata contains a meaningless Steam identity")
 	}
 }
+
+
+func TestCompatibilityProfileIsPublishedAndBoundToExecutableManifest(t *testing.T) {
+	temp := t.TempDir()
+	work := filepath.Join(temp, "work")
+	source := filepath.Join(temp, "source")
+	executable := filepath.Join(source, "bin", "game.exe")
+	writeBytes(t, executable, []byte("verified executable build bytes"))
+	projectDirectory, err := InitProject(work, "741852", "Profile Test Game", source)
+	if err != nil { t.Fatal(err) }
+	if err := BuildBase(projectDirectory, defaultPartSize); err != nil { t.Fatal(err) }
+
+	project, err := loadProject(projectDirectory)
+	if err != nil { t.Fatal(err) }
+	if len(project.Artifacts) != 1 { t.Fatalf("base artifact count = %d, want 1", len(project.Artifacts)) }
+	_, executableHash, err := shaFile(executable)
+	if err != nil { t.Fatal(err) }
+
+	profile := CompatibilityProfile{
+		ProfileID: "profile-test-win64",
+		Status: "partial",
+		GameBuild: "1.0.0-test",
+		TestedAt: "2026-12-27T12:00:00Z",
+		OperatingSystem: "Windows 11 24H2",
+		ClientArchitecture: "x64",
+		ServerArchitecture: "x64",
+		InterfaceVersions: []string{"SteamClient020", "SteamUser023"},
+		Executable: CompatibilityExecutable{
+			Path: "bin/game.exe",
+			SHA256: executableHash,
+			ArtifactID: project.Artifacts[0].ID,
+		},
+		Features: []CompatibilityFeature{{
+			Name: "SAPIE server login",
+			Status: "verified",
+			Evidence: []string{"server/internal/session/session_test.go:TestLoginHandshake"},
+		}},
+		Authentication: "verified",
+		Statistics: "partial",
+		Discovery: "untested",
+		Networking: "untested",
+		Limitations: []string{"Two-client network gameplay has not been verified for this build."},
+		ReproductionSteps: []string{"Install this exact package build.", "Launch the executable with the SAPIE client DLL."},
+	}
+	profilePath := filepath.Join(temp, "compatibility-profile.json")
+	profileBytes, err := json.Marshal(profile)
+	if err != nil { t.Fatal(err) }
+	writeBytes(t, profilePath, profileBytes)
+
+	var output bytes.Buffer
+	if err := Run([]string{
+		"compatibility", "set",
+		"--id", "741852",
+		"--work-dir", work,
+		"--profile", profilePath,
+	}, &output); err != nil {
+		t.Fatalf("compatibility profile CLI: %v", err)
+	}
+	if !strings.Contains(output.String(), "profile-test-win64") {
+		t.Fatalf("unexpected compatibility output: %q", output.String())
+	}
+
+	built, err := BuildProject(projectDirectory, filepath.Join(temp, "dist", "741852"), defaultPartSize)
+	if err != nil { t.Fatalf("build package with profile: %v", err) }
+	if err := ValidateGameDir(built, "741852"); err != nil {
+		t.Fatalf("validate package with profile: %v", err)
+	}
+	metadataBytes, err := os.ReadFile(filepath.Join(built, "metadata.json"))
+	if err != nil { t.Fatal(err) }
+	var metadata map[string]any
+	if err := json.Unmarshal(metadataBytes, &metadata); err != nil { t.Fatal(err) }
+	profiles, ok := metadata["compatibility_profiles"].([]any)
+	if !ok || len(profiles) != 1 {
+		t.Fatalf("published compatibility profiles = %#v, want one profile", metadata["compatibility_profiles"])
+	}
+	published := profiles[0].(map[string]any)
+	if published["profile_id"] != profile.ProfileID || published["status"] != "partial" {
+		t.Fatalf("published compatibility profile = %#v", published)
+	}
+
+	// A profile cannot claim a different executable than the package manifest.
+	publishedExecutable := published["executable"].(map[string]any)
+	publishedExecutable["sha256"] = strings.Repeat("0", 64)
+	corrupt, err := json.Marshal(metadata)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(built, "metadata.json"), corrupt, 0o640); err != nil { t.Fatal(err) }
+	if err := ValidateGameDir(built, "741852"); err == nil ||
+		!strings.Contains(err.Error(), "does not match artifact") {
+		t.Fatalf("mismatched profile executable validation = %v, want manifest hash rejection", err)
+	}
+}

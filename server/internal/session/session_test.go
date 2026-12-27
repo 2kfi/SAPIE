@@ -1774,11 +1774,11 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 	defer peer.Close()
 	conn := gameServerRemoteConn{Conn: local, remote: &net.TCPAddr{IP: net.ParseIP("203.0.113.10"), Port: 45000}}
 	srv := New(store, auth.NewLimiter(nil))
-	session := &Session{steamID: id, appid: 480, conn: conn}
-	srv.handleGameServer(session, &protocol.Gameserver{
-		Id: id + 999, Appid: 480, Ip: 0xc0000201, Port: 27015, QueryPort: 27016,
-		ServerName: []byte("Dedicated test"), MapName: []byte("map_a"),
-		DedicatedServer: true, MaxPlayerCount: 16, NumPlayers: 3,
+	session := &Session{steamID:id, appid:480, conn:conn}
+	srv.handleGameServer(session, nil, &protocol.Gameserver{
+		Id:id+999, Appid:480, Ip:0xc0000201, Port:27015, QueryPort:27016,
+		ServerName:[]byte("Dedicated test"), MapName:[]byte("map_a"),
+		DedicatedServer:true, MaxPlayerCount:16, NumPlayers:3,
 	})
 	if !session.gameServerRegistered {
 		t.Fatal("successful registration was not tracked by its session")
@@ -1792,7 +1792,7 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 		registered.Players != 3 || registered.Name != "Dedicated test" {
 		t.Fatalf("stored server: %+v", registered)
 	}
-	srv.handleGameServer(session, &protocol.Gameserver{Offline: true})
+	srv.handleGameServer(session, nil, &protocol.Gameserver{Offline:true})
 	if session.gameServerRegistered {
 		t.Fatal("offline heartbeat left the session marked as registered")
 	}
@@ -1814,6 +1814,72 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 	if _, err := store.GameServerBySteamID(otherID); err != nil {
 		t.Fatal("ordinary session disconnect removed an unrelated server registration:", err)
 	}
+}
+
+
+
+func TestSAPIEFriendsServerDirectoryQueryReturnsOnlyFriends(t *testing.T) {
+	store, err := state.Open(":memory:")
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+
+	owner, err := store.CreateAccount("directory-owner", "hash", "Directory Owner")
+	if err != nil { t.Fatal(err) }
+	friend, err := store.CreateAccount("directory-friend", "hash", "Directory Friend")
+	if err != nil { t.Fatal(err) }
+	stranger, err := store.CreateAccount("directory-stranger", "hash", "Directory Stranger")
+	if err != nil { t.Fatal(err) }
+	if err := store.AddFriend(owner, friend); err != nil { t.Fatal(err) }
+
+	for _, server := range []state.GameServer{
+		{SteamID: friend, AppID: 480, IP: 0xcb007101, Port: 27015, QueryPort: 27016, Name: "Friend server"},
+		{SteamID: stranger, AppID: 480, IP: 0xcb007102, Port: 27015, QueryPort: 27016, Name: "Stranger server"},
+	} {
+		if err := store.UpsertGameServer(server); err != nil { t.Fatal(err) }
+	}
+
+	serverConn, clientConn := net.Pipe()
+	defer serverConn.Close()
+	defer clientConn.Close()
+	srv := New(store, auth.NewLimiter(nil))
+	session := &Session{steamID: owner, appid: 480, conn: serverConn}
+	const requestID = uint64(42)
+	request := &protocol.Common_Message{
+		DestId: requestID,
+		Messages: &protocol.Common_Message_Gameserver{Gameserver: &protocol.Gameserver{
+			Appid: 480, Offline: true, Product: []byte(gameServerDirectoryQueryPrefix + "friends"),
+		}},
+	}
+	done := make(chan struct{})
+	go func() {
+		srv.handleGameServer(session, request, request.GetGameserver())
+		close(done)
+	}()
+
+	first, err := protocol.ReadFrame(clientConn)
+	if err != nil { t.Fatal(err) }
+	firstSteam := first.GetSteam()
+	if firstSteam == nil || firstSteam.GetDestId() != requestID || firstSteam.GetGameserver() == nil {
+		t.Fatalf("unexpected first directory frame: %+v", first)
+	}
+	if got := firstSteam.GetGameserver().GetId(); got != friend {
+		t.Fatalf("returned server owner = %d, want friend %d", got, friend)
+	}
+	if got := string(firstSteam.GetGameserver().GetServerName()); got != "Friend server" {
+		t.Fatalf("returned server name = %q", got)
+	}
+
+	last, err := protocol.ReadFrame(clientConn)
+	if err != nil { t.Fatal(err) }
+	lastSteam := last.GetSteam()
+	if lastSteam == nil || lastSteam.GetDestId() != requestID || lastSteam.GetGameserver() == nil {
+		t.Fatalf("unexpected directory completion frame: %+v", last)
+	}
+	if !lastSteam.GetGameserver().GetOffline() ||
+		string(lastSteam.GetGameserver().GetProduct()) != gameServerDirectoryResultPrefix+"complete" {
+		t.Fatalf("directory completion marker = %+v", lastSteam.GetGameserver())
+	}
+	<-done
 }
 
 func TestTicketValidateCancelledAndUnknownOverTCP(t *testing.T) {

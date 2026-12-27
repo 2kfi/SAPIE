@@ -50,6 +50,8 @@ pub struct GameMetadata {
     #[serde(default)]
     pub metadata_sources: Vec<MetadataSource>,
     #[serde(default)]
+    pub compatibility_profiles: Vec<CompatibilityProfile>,
+    #[serde(default)]
     pub metadata_art: MetadataArt,
     pub installation: Installation,
     #[serde(default)]
@@ -101,6 +103,49 @@ pub struct MetadataSource {
     pub provider: String,
     pub url: String,
     pub retrieved_at: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CompatibilityStatus {
+    Verified,
+    Partial,
+    Unsupported,
+    Untested,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct CompatibilityExecutable {
+    pub path: String,
+    pub sha256: String,
+    pub artifact_id: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct CompatibilityFeature {
+    pub name: String,
+    pub status: CompatibilityStatus,
+    pub evidence: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct CompatibilityProfile {
+    pub profile_id: String,
+    pub status: CompatibilityStatus,
+    pub game_build: String,
+    pub tested_at: String,
+    pub operating_system: String,
+    pub client_architecture: String,
+    pub server_architecture: String,
+    pub interface_versions: Vec<String>,
+    pub executable: CompatibilityExecutable,
+    pub features: Vec<CompatibilityFeature>,
+    pub authentication: CompatibilityStatus,
+    pub statistics: CompatibilityStatus,
+    pub discovery: CompatibilityStatus,
+    pub networking: CompatibilityStatus,
+    pub limitations: Vec<String>,
+    pub reproduction_steps: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

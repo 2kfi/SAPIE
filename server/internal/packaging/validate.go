@@ -13,15 +13,17 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/sapie/sapie/server/internal/schema"
 )
 
 type rawMetadata struct {
-	SchemaVersion int    `json:"schema_version"`
-	GameID        string `json:"game_id"`
-	Game          Game   `json:"game"`
-	MetadataArt   struct {
+	SchemaVersion         int                    `json:"schema_version"`
+	CompatibilityProfiles []CompatibilityProfile `json:"compatibility_profiles,omitempty"`
+	GameID                string                 `json:"game_id"`
+	Game                  Game                   `json:"game"`
+	MetadataArt           struct {
 		Assets map[string]json.RawMessage `json:"assets"`
 	} `json:"metadata_art"`
 	Installation struct {
@@ -153,6 +155,9 @@ func ValidateGameDir(directory, expectedID string) error {
 		return err
 	}
 	if err := validateBaseInstallConflicts(directory, ids); err != nil {
+		return err
+	}
+	if err := validateCompatibilityProfiles(directory, metadata.CompatibilityProfiles, metadata.Installation.Artifacts); err != nil {
 		return err
 	}
 	return nil
@@ -355,6 +360,105 @@ func validateArtifact(directory string, item Artifact, ids map[string]Artifact, 
 	}
 	if err := verifyArchive(archivePath, item.ID, archivePaths); err != nil {
 		return err
+	}
+	return nil
+}
+
+
+
+func validCompatibilityStatus(value string) bool {
+	switch value {
+	case "verified", "partial", "unsupported", "untested":
+		return true
+	default:
+		return false
+	}
+}
+
+func validateCompatibilityProfiles(directory string, profiles []CompatibilityProfile, artifacts []Artifact) error {
+	seen := make(map[string]struct{}, len(profiles))
+	artifactByID := make(map[string]Artifact, len(artifacts))
+	for _, artifact := range artifacts {
+		artifactByID[artifact.ID] = artifact
+	}
+	for _, profile := range profiles {
+		if strings.TrimSpace(profile.ProfileID) == "" || strings.TrimSpace(profile.GameBuild) == "" {
+			return fmt.Errorf("compatibility profiles require profile_id and game_build")
+		}
+		if _, exists := seen[profile.ProfileID]; exists {
+			return fmt.Errorf("duplicate compatibility profile_id %q", profile.ProfileID)
+		}
+		seen[profile.ProfileID] = struct{}{}
+		if !validCompatibilityStatus(profile.Status) {
+			return fmt.Errorf("compatibility profile %s has invalid status %q", profile.ProfileID, profile.Status)
+		}
+		if _, err := time.Parse(time.RFC3339, profile.TestedAt); err != nil {
+			return fmt.Errorf("compatibility profile %s tested_at must be RFC3339", profile.ProfileID)
+		}
+		if profile.OperatingSystem == "" ||
+			(profile.ClientArchitecture != "x86" && profile.ClientArchitecture != "x64" && profile.ClientArchitecture != "arm64") ||
+			(profile.ServerArchitecture != "x86" && profile.ServerArchitecture != "x64" && profile.ServerArchitecture != "arm64") {
+			return fmt.Errorf("compatibility profile %s has an unsupported environment or architecture", profile.ProfileID)
+		}
+		if len(profile.InterfaceVersions) == 0 || len(profile.Features) == 0 || len(profile.ReproductionSteps) == 0 {
+			return fmt.Errorf("compatibility profile %s requires interfaces, features, and reproduction_steps", profile.ProfileID)
+		}
+		for _, status := range []string{profile.Authentication, profile.Statistics, profile.Discovery, profile.Networking} {
+			if !validCompatibilityStatus(status) {
+				return fmt.Errorf("compatibility profile %s has invalid feature status %q", profile.ProfileID, status)
+			}
+		}
+		for _, feature := range profile.Features {
+			if strings.TrimSpace(feature.Name) == "" || !validCompatibilityStatus(feature.Status) || len(feature.Evidence) == 0 {
+				return fmt.Errorf("compatibility profile %s has an incomplete feature record", profile.ProfileID)
+			}
+			for _, evidence := range feature.Evidence {
+				if strings.TrimSpace(evidence) == "" {
+					return fmt.Errorf("compatibility profile %s has empty feature evidence", profile.ProfileID)
+				}
+			}
+		}
+		if profile.Status == "verified" {
+			if profile.Authentication != "verified" || profile.Statistics != "verified" ||
+				profile.Discovery != "verified" || profile.Networking != "verified" {
+				return fmt.Errorf("compatibility profile %s cannot be verified while a release area is not verified", profile.ProfileID)
+			}
+			for _, feature := range profile.Features {
+				if feature.Status != "verified" {
+					return fmt.Errorf("compatibility profile %s cannot be verified while feature %s is %s", profile.ProfileID, feature.Name, feature.Status)
+				}
+			}
+		}
+		path, err := cleanRelative(profile.Executable.Path)
+		if err != nil || !isSHA256(profile.Executable.SHA256) {
+			return fmt.Errorf("compatibility profile %s has an unsafe or incomplete executable identity", profile.ProfileID)
+		}
+		artifact, exists := artifactByID[profile.Executable.ArtifactID]
+		if !exists {
+			return fmt.Errorf("compatibility profile %s references missing executable artifact %q", profile.ProfileID, profile.Executable.ArtifactID)
+		}
+		manifestPath, err := cleanRelative(artifact.Install.WriteManifest)
+		if err != nil {
+			return fmt.Errorf("compatibility profile %s executable manifest path is invalid", profile.ProfileID)
+		}
+		manifestBytes, err := os.ReadFile(filepath.Join(directory, filepath.FromSlash(manifestPath)))
+		if err != nil {
+			return fmt.Errorf("compatibility profile %s executable manifest: %w", profile.ProfileID, err)
+		}
+		var manifest FileManifest
+		if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
+			return fmt.Errorf("compatibility profile %s executable manifest: %w", profile.ProfileID, err)
+		}
+		matched := false
+		for _, entry := range manifest.Files {
+			if entry.Path == path && strings.EqualFold(entry.SHA256, profile.Executable.SHA256) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return fmt.Errorf("compatibility profile %s executable %s does not match artifact %s write manifest bytes", profile.ProfileID, path, artifact.ID)
+		}
 	}
 	return nil
 }
