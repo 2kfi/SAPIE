@@ -1770,7 +1770,7 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 	conn := gameServerRemoteConn{Conn:local, remote:&net.TCPAddr{IP:net.ParseIP("203.0.113.10"),Port:45000}}
 	srv := New(store, auth.NewLimiter(nil))
 	session := &Session{steamID:id, appid:480, conn:conn}
-	srv.handleGameServer(session, &protocol.Gameserver{
+	srv.handleGameServer(session, nil, &protocol.Gameserver{
 		Id:id+999, Appid:480, Ip:0xc0000201, Port:27015, QueryPort:27016,
 		ServerName:[]byte("Dedicated test"), MapName:[]byte("map_a"),
 		DedicatedServer:true, MaxPlayerCount:16, NumPlayers:3,
@@ -1785,7 +1785,7 @@ func TestGameServerHeartbeatUsesAuthenticatedIdentityAndPeerIP(t *testing.T) {
 		registered.Players != 3 || registered.Name != "Dedicated test" {
 		t.Fatalf("stored server: %+v", registered)
 	}
-	srv.handleGameServer(session, &protocol.Gameserver{Offline:true})
+	srv.handleGameServer(session, nil, &protocol.Gameserver{Offline:true})
 	if session.gameServerRegistered {
 		t.Fatal("offline heartbeat left the session marked as registered")
 	}

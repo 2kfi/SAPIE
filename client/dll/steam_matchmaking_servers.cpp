@@ -39,7 +39,6 @@ static uint32_t server_list_request;
 // separate from the UDP LAN cache used by RequestLANServerList.
 static const char kSapieDirectoryQueryPrefix[] = "sapie.directory-query.v1:";
 static const char kSapieDirectoryResultComplete[] = "sapie.directory-result.v1:complete";
-static const char kSapieDirectoryResultFailed[] = "sapie.directory-result.v1:failed";
 
 static HServerListRequest request_handle(uint32_t value)
 {
@@ -117,7 +116,7 @@ HServerListRequest Steam_Matchmaking_Servers::RequestInternetServerList(
     // Filters are not silently ignored: the first SAPIE directory revision
     // rejects filtered requests until the matching filter contract is implemented.
     return RequestSapieServerList(iApp, pRequestServersResponse, NULL,
-        request_handle(id), id, "internet", nFilters == 0 && ppchFilters == NULL);
+        request_handle(id), id, "internet", nFilters == 0);
 }
 
 HServerListRequest Steam_Matchmaking_Servers::RequestLANServerList(
