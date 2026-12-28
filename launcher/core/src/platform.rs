@@ -198,6 +198,153 @@ impl Keychain for SystemPlatform {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn quote_windows_argument(value: &str) -> String {
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('"');
+    let mut backslashes = 0usize;
+
+    for character in value.chars() {
+        if character == '\\' {
+            backslashes += 1;
+            continue;
+        }
+        if character == '"' {
+            quoted.push_str(&"\\".repeat(backslashes * 2 + 1));
+        } else {
+            quoted.push_str(&"\\".repeat(backslashes));
+        }
+        quoted.push(character);
+        backslashes = 0;
+    }
+
+    quoted.push_str(&"\\".repeat(backslashes * 2));
+    quoted.push('"');
+    quoted
+}
+
+#[cfg(target_os = "windows")]
+#[allow(dead_code)]
+#[repr(C)]
+union ShellExecuteInfoIcon {
+    h_icon: *mut std::ffi::c_void,
+    h_monitor: *mut std::ffi::c_void,
+}
+
+#[cfg(target_os = "windows")]
+#[allow(dead_code)]
+#[cfg_attr(target_arch = "x86", repr(C, packed(1)))]
+#[cfg_attr(not(target_arch = "x86"), repr(C))]
+struct ShellExecuteInfoW {
+    cb_size: u32,
+    f_mask: u32,
+    hwnd: *mut std::ffi::c_void,
+    lp_verb: *const u16,
+    lp_file: *const u16,
+    lp_parameters: *const u16,
+    lp_directory: *const u16,
+    n_show: i32,
+    h_inst_app: *mut std::ffi::c_void,
+    lp_id_list: *mut std::ffi::c_void,
+    lp_class: *const u16,
+    hkey_class: *mut std::ffi::c_void,
+    dw_hot_key: u32,
+    icon: ShellExecuteInfoIcon,
+    h_process: *mut std::ffi::c_void,
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn ShellExecuteExW(info: *mut ShellExecuteInfoW) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_elevated_windows(exe: &Path, dir: &Path, args: &[String]) -> std::io::Result<u32> {
+    use std::mem::size_of;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Com::{
+            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+        },
+        System::Threading::GetProcessId,
+        UI::Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS},
+    };
+
+    let wide = |value: &std::ffi::OsStr| {
+        value
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect::<Vec<u16>>()
+    };
+    let verb = wide(std::ffi::OsStr::new("runas"));
+    let file = wide(exe.as_os_str());
+    let directory = wide(dir.as_os_str());
+    let parameters = args
+        .iter()
+        .map(|argument| quote_windows_argument(argument))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let parameters = parameters
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect::<Vec<u16>>();
+
+    // ShellExecuteEx may delegate to COM-based shell extensions. This worker thread
+    // owns its apartment for the duration of the elevation request.
+    let com_result = unsafe {
+        CoInitializeEx(
+            std::ptr::null(),
+            (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+        )
+    };
+
+    let mut info: ShellExecuteInfoW = unsafe { std::mem::zeroed() };
+    info.cb_size = size_of::<ShellExecuteInfoW>() as u32;
+    info.f_mask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lp_verb = verb.as_ptr();
+    info.lp_file = file.as_ptr();
+    info.lp_parameters = parameters.as_ptr();
+    info.lp_directory = directory.as_ptr();
+    info.n_show = 1;
+
+    let launched = unsafe { ShellExecuteExW(&mut info) };
+    let launch_error = if launched == 0 {
+        Some(std::io::Error::last_os_error())
+    } else {
+        None
+    };
+
+    let process_handle = unsafe { std::ptr::addr_of!(info.h_process).read_unaligned() };
+    let pid = if launched != 0 && !process_handle.is_null() {
+        let process_id = unsafe { GetProcessId(process_handle) };
+        let _ = unsafe { CloseHandle(process_handle) };
+        process_id
+    } else {
+        0
+    };
+
+    if com_result >= 0 {
+        unsafe { CoUninitialize() };
+    }
+    if let Some(error) = launch_error {
+        if error.raw_os_error() == Some(1223) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "The administrator permission request was cancelled.",
+            ));
+        }
+        return Err(error);
+    }
+    if pid == 0 {
+        return Err(std::io::Error::other(
+            "Windows started the elevated game without returning a process handle.",
+        ));
+    }
+    Ok(pid)
+}
+
 impl Process for SystemPlatform {
     fn spawn(
         &self,
@@ -214,10 +361,24 @@ impl Process for SystemPlatform {
         }
         #[cfg(not(target_os = "linux"))]
         let _ = ld_preload;
-        let child = command.spawn().map_err(|e| {
-            CommandError::new(ErrorKind::Process, format!("Could not start the game: {e}"))
-        })?;
-        Ok(child.id())
+        match command.spawn() {
+            Ok(child) => Ok(child.id()),
+            Err(error) => {
+                #[cfg(target_os = "windows")]
+                if error.raw_os_error() == Some(740) {
+                    return spawn_elevated_windows(exe, dir, args).map_err(|elevated_error| {
+                        CommandError::new(
+                            ErrorKind::Process,
+                            format!("Could not start the game with the required permissions: {elevated_error}"),
+                        )
+                    });
+                }
+                Err(CommandError::new(
+                    ErrorKind::Process,
+                    format!("Could not start the game: {error}"),
+                ))
+            }
+        }
     }
 }
 
